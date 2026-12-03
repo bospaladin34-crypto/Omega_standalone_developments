@@ -1,14 +1,16 @@
 #![no_std]
 #![allow(unknown_lints, linker_messages)]
 // =============================================================================
-// OmegaTriEngine.addon64 v1.9.0 - Zero-CRT #![no_std] Win64 ReShade Add-on DLL
+// OmegaTriEngine.addon64 v1.9.1 - Zero-CRT #![no_std] Win64 ReShade Add-on DLL
 // SPDX-License-Identifier: BSD-3-Clause OR MIT
 // Zero external crates. Zero MSVC CRT (imports ONLY KERNEL32.dll).
-// Verified against ReShade 6.8.0 (API v20) reshade_api.hpp & namespacereshade:
-//   - reshade::api::effect_runtime inherits device_object -> api_object ONLY
-//     (NOT swapchain! Exact vtable slots across 5.x & 6.0..6.8+: [19/22/25/27/33])
-//   - Supports both 384B (U0..U19) and 512B OTRI v1.8 (U0..U27 + TopBar + MenuFade)
-//   - Measures microsecond Skyrim AE FPS & frametime via QueryPerformanceCounter
+// Verified against ReShade 6.8.0 (API v20) reshade_api.hpp & reshade_api_device.hpp:
+//   - api_object [0..2], device_object [3], effect_runtime [4..79]
+//   - Exact input vtable slots: [12] is_key_down, [13] is_key_pressed
+//   - Exact uniform vtable slots: [19] enumerate, [22] name, [25] ann_int,
+//     [27] ann_str, [33] set_uniform_value_float (delta = 0 across API v9..v20+)
+//   - Standalone 512B OTRI v1.9 auto-bootstrap via CreateFileMappingW + in-game
+//     conflict-free hotkeys (F10/Ins, ]/F11/PgDn, [/PgUp, \/End, ;, ', =, -)
 // =============================================================================
 
 use core::ffi::c_void;
@@ -114,7 +116,7 @@ pub static OMEGA_ADDON_EXPORT_NAME: ExportCStr = ExportCStr(b"OmegaTriEngine\0".
 
 #[no_mangle]
 pub static OMEGA_ADDON_EXPORT_DESC: ExportCStr = ExportCStr(
-    b"Zero-CRT Win64 ReShade Add-on v1.9.0 streaming 512B Local\\OmegaTriEngineUniforms into U0..U27 + live QPC FPS (vtable[19/22/25/27/33]).\0"
+    b"Zero-CRT Win64 ReShade Add-on v1.9.1 streaming 512B Local\\OmegaTriEngineUniforms (U0..U27) + native in-game hotkeys via vtable[12/13/19/22/25/27/33].\0"
         .as_ptr(),
 );
 
@@ -132,22 +134,62 @@ pub static OMEGA_ADDON_EXPORT_ISSUES: ExportCStr = ExportCStr(
 pub static OMEGA_ADDON_EXPORT_AUTHOR: ExportCStr =
     ExportCStr(b"ACT-Omega Unified Labs (BSD-3-Clause)\0".as_ptr());
 
+const PAGE_READWRITE: u32 = 0x0004;
 const FILE_MAP_WRITE: u32 = 0x0002;
 const FILE_MAP_READ: u32 = 0x0004;
+const TOTAL_MAP_BYTES: usize = 512;
 const UNIFORM_BYTES: usize = 320;
+const TRAILER_OFFSET: usize = 320;
 const EXT_OFFSET: usize = 384;
 const EXT_BYTES: usize = 128;
 const MAX_U_SLOTS: usize = 28;
 const MAX_FLOATS: usize = 112;
 const MAGIC_OTRI: u32 = 0x4F54_5249;
 const CONTRACT_V180: u32 = 0x0001_0800;
+const CONTRACT_V191: u32 = 0x0001_0901;
+const MASK_RESHADE_ADDON: u32 = 1 << 4;
 const DLL_PROCESS_DETACH: u32 = 0;
 const DLL_PROCESS_ATTACH: u32 = 1;
 const EV_DESTROY_EFFECT_RUNTIME: u32 = 11;
 
+// Win32 Virtual-Key Codes polled via reshade::api::effect_runtime vtable[12..13]
+const VK_MENU: u32 = 0x12;
+const VK_ESCAPE: u32 = 0x1B;
+const VK_PRIOR: u32 = 0x21;   // PageUp -> Cycle Symmetry 0..7
+const VK_NEXT: u32 = 0x22;    // PageDown -> Cycle Persona 0..3
+const VK_END: u32 = 0x23;     // End -> Toggle Master Shader Bypass
+const VK_INSERT: u32 = 0x2D;  // Insert -> Toggle 28px Top HUD Strip
+const VK_F2: u32 = 0x71;
+const VK_F3: u32 = 0x72;
+const VK_F5: u32 = 0x74;
+const VK_F6: u32 = 0x75;
+const VK_F7: u32 = 0x76;
+const VK_F8: u32 = 0x77;
+const VK_F9: u32 = 0x78;
+const VK_F10: u32 = 0x79;     // F10 -> Toggle 28px Top HUD Strip
+const VK_F11: u32 = 0x7A;     // F11 -> Cycle Persona 0..3
+const VK_LMENU: u32 = 0xA4;
+const VK_RMENU: u32 = 0xA5;
+const VK_OEM_1: u32 = 0xBA;   // ';' -> Toggle 250ms Menu Auto-Fade
+const VK_OEM_PLUS: u32 = 0xBB;// '=' -> Cycle & Pulse Spell-School Chroma 0..5
+const VK_OEM_MINUS: u32 = 0xBD;// '-' -> Cycle HDR Bloom & Aurora Gain
+const VK_OEM_3: u32 = 0xC0;   // '~' -> Skyrim Console latch guard
+const VK_OEM_4: u32 = 0xDB;   // '[' -> Cycle Symmetry 0..7
+const VK_OEM_5: u32 = 0xDC;   // '\' -> Toggle Master Shader Bypass
+const VK_OEM_6: u32 = 0xDD;   // ']' -> Cycle Persona 0..3
+const VK_OEM_7: u32 = 0xDE;   // ''' -> Fire Live Thu'um Cymatic Shockwave
+
 #[link(name = "kernel32")]
 extern "system" {
     fn DisableThreadLibraryCalls(module: *mut c_void) -> i32;
+    fn CreateFileMappingW(
+        file: *mut c_void,
+        attrs: *mut c_void,
+        protect: u32,
+        max_high: u32,
+        max_low: u32,
+        name: *const u16,
+    ) -> *mut c_void;
     fn OpenFileMappingW(desired_access: u32, inherit_handle: i32, name: *const u16) -> *mut c_void;
     fn MapViewOfFile(
         file_mapping: *mut c_void,
@@ -179,6 +221,8 @@ type FnReShadeRegisterAddon = unsafe extern "C" fn(*mut c_void, u32) -> bool;
 type FnReShadeUnregisterAddon = unsafe extern "C" fn(*mut c_void);
 type FnReShadeRegisterEvent = unsafe extern "C" fn(u32, *const c_void);
 type FnReShadeUnregisterEvent = unsafe extern "C" fn(u32, *const c_void);
+
+type FnIsKey = unsafe extern "C" fn(runtime: *const ReShadeEffectRuntime, keycode: u32) -> u8;
 
 type FnEnumerateUniforms = unsafe extern "C" fn(
     runtime: *mut ReShadeEffectRuntime,
@@ -238,6 +282,12 @@ static G_LAST_QPC: AtomicU64 = AtomicU64::new(0);
 static G_QPC_FREQ: AtomicU64 = AtomicU64::new(0);
 static G_EMA_FPS_BITS: AtomicU32 = AtomicU32::new(0x4270_0000);
 static G_EMA_MS_BITS: AtomicU32 = AtomicU32::new(0x4185_5555);
+static G_LAST_DT_BITS: AtomicU32 = AtomicU32::new(0x3C88_8889); // ~0.01667s
+
+static G_CONSOLE_OPEN: AtomicBool = AtomicBool::new(false);
+static G_HOTKEY_EVENTS: AtomicU32 = AtomicU32::new(0);
+static G_ADDON_THUUM_ACTIVE: AtomicBool = AtomicBool::new(false);
+static G_ADDON_THUUM_AGE_BITS: AtomicU32 = AtomicU32::new(0);
 
 macro_rules! atomic_u32_112 {
     () => {
@@ -310,6 +360,31 @@ static MOD_OPENGL32: [u16; 13] = [
 ];
 
 #[inline]
+pub fn omega_exp_neg_f32(mut x: f32) -> f32 {
+    if x <= 0.0 {
+        return 1.0;
+    }
+    if x >= 16.0 {
+        return 0.0;
+    }
+    let mut steps = 0u32;
+    while x > 0.5 {
+        x *= 0.5;
+        steps += 1;
+    }
+    let x2 = x * x;
+    let x3 = x2 * x;
+    let num = 1.0 - 0.5 * x + 0.1 * x2 - (1.0 / 120.0) * x3;
+    let den = 1.0 + 0.5 * x + 0.1 * x2 + (1.0 / 120.0) * x3;
+    let mut e = num / den;
+    while steps > 0 {
+        e *= e;
+        steps -= 1;
+    }
+    e
+}
+
+#[inline]
 unsafe fn purge_cached_uniform_handles() {
     G_CACHE_DIRTY.store(true, Ordering::Release);
     G_CACHED_RUNTIME.store(ptr::null_mut(), Ordering::Release);
@@ -321,7 +396,7 @@ unsafe fn purge_cached_uniform_handles() {
 }
 
 #[inline]
-unsafe fn sample_qpc_fps_and_ms() -> (f32, f32) {
+unsafe fn sample_qpc_fps_and_ms() -> (f32, f32, f32) {
     let mut freq = G_QPC_FREQ.load(Ordering::Relaxed);
     if freq == 0 {
         let mut fq_i64: i64 = 0;
@@ -334,7 +409,7 @@ unsafe fn sample_qpc_fps_and_ms() -> (f32, f32) {
     if freq > 0 && QueryPerformanceCounter(&mut now_i64) != 0 && now_i64 > 0 {
         let now_u64 = now_i64 as u64;
         let prev = G_LAST_QPC.swap(now_u64, Ordering::AcqRel);
-        if prev > 0 && now_u64 > prev {
+        if prev > 0 && now_u64 >= prev {
             let dt_sec = ((now_u64 - prev) as f32) / (freq as f32);
             if dt_sec >= 0.0002 && dt_sec <= 1.0 {
                 let inst_fps = 1.0 / dt_sec;
@@ -345,13 +420,22 @@ unsafe fn sample_qpc_fps_and_ms() -> (f32, f32) {
                 let ema_ms = prev_ms * 0.85 + inst_ms * 0.15;
                 G_EMA_FPS_BITS.store(ema_fps.to_bits(), Ordering::Relaxed);
                 G_EMA_MS_BITS.store(ema_ms.to_bits(), Ordering::Relaxed);
-                return (ema_fps, ema_ms);
+                G_LAST_DT_BITS.store(dt_sec.to_bits(), Ordering::Relaxed);
+                return (ema_fps, ema_ms, dt_sec);
+            }
+            if dt_sec < 0.0002 {
+                return (
+                    f32::from_bits(G_EMA_FPS_BITS.load(Ordering::Relaxed)),
+                    f32::from_bits(G_EMA_MS_BITS.load(Ordering::Relaxed)),
+                    dt_sec,
+                );
             }
         }
     }
     (
         f32::from_bits(G_EMA_FPS_BITS.load(Ordering::Relaxed)),
         f32::from_bits(G_EMA_MS_BITS.load(Ordering::Relaxed)),
+        0.0166667,
     )
 }
 
@@ -476,9 +560,104 @@ unsafe fn find_reshade_module() -> *mut c_void {
     found
 }
 
-unsafe fn open_view_for_name(utf16_name: *const u16) -> (*mut c_void, *mut u8, bool) {
+unsafe fn seed_ext_v2_defaults(view: *mut u8) {
+    let mut ez = 0usize;
+    while ez < EXT_BYTES {
+        ptr::write_volatile(view.add(EXT_OFFSET + ez) as *mut u32, 0);
+        ez += 4;
+    }
+    // U20 = (persona=0, contrast=1.0, vignette=0.14, hdrBloomMult=1.0)
+    ptr::write_volatile(view.add(EXT_OFFSET + 0) as *mut f32, 0.0);
+    ptr::write_volatile(view.add(EXT_OFFSET + 4) as *mut f32, 1.0);
+    ptr::write_volatile(view.add(EXT_OFFSET + 8) as *mut f32, 0.14);
+    ptr::write_volatile(view.add(EXT_OFFSET + 12) as *mut f32, 1.0);
+    // U21 = (waterElev=-0.14, waterRipple=1.0, spellSchool=0, spellIntensity=0.0)
+    ptr::write_volatile(view.add(EXT_OFFSET + 16) as *mut f32, -0.14);
+    ptr::write_volatile(view.add(EXT_OFFSET + 20) as *mut f32, 1.0);
+    // U22 = (lahiriAyanamsaDeg=24.21, rashi=0, nakshatra=0, eclipse=0)
+    ptr::write_volatile(view.add(EXT_OFFSET + 32) as *mut f32, 24.21);
+    // U24 = (inShaderTopBar=1, shaderMaster=1, autoMenuFade=1, clickThrough=0)
+    ptr::write_volatile(view.add(EXT_OFFSET + 64) as *mut f32, 1.0);
+    ptr::write_volatile(view.add(EXT_OFFSET + 68) as *mut f32, 1.0);
+    ptr::write_volatile(view.add(EXT_OFFSET + 72) as *mut f32, 1.0);
+    // U25 = (fps=60.0, ms=16.67, menuFadeAlpha=1.0, menuOpen=0)
+    ptr::write_volatile(view.add(EXT_OFFSET + 80) as *mut f32, 60.0);
+    ptr::write_volatile(view.add(EXT_OFFSET + 84) as *mut f32, 16.67);
+    ptr::write_volatile(view.add(EXT_OFFSET + 88) as *mut f32, 1.0);
+    // U26 = (symOverride=-1, auroraMult=1.0, causticMult=1.0, thuumTrigger=0)
+    ptr::write_volatile(view.add(EXT_OFFSET + 96) as *mut f32, -1.0);
+    ptr::write_volatile(view.add(EXT_OFFSET + 100) as *mut f32, 1.0);
+    ptr::write_volatile(view.add(EXT_OFFSET + 104) as *mut f32, 1.0);
+    // U27 = (sentinel=180.0, stationCount=1.0, rsLive=1.0, skLive=0.0)
+    ptr::write_volatile(view.add(EXT_OFFSET + 112) as *mut f32, 180.0);
+    ptr::write_volatile(view.add(EXT_OFFSET + 116) as *mut f32, 1.0);
+    ptr::write_volatile(view.add(EXT_OFFSET + 120) as *mut f32, 1.0);
+}
+
+unsafe fn ensure_standalone_otri_initialized(view: *mut u8) {
+    if view.is_null() {
+        return;
+    }
+    let magic = ptr::read_volatile(view.add(TRAILER_OFFSET) as *const u32);
+    if magic != MAGIC_OTRI {
+        let dst_f = view as *mut f32;
+        let mut i = 0usize;
+        while i < 80 {
+            ptr::write_volatile(dst_f.add(i), 0.0);
+            i += 1;
+        }
+        ptr::write_volatile(dst_f.add(0), 1920.0);
+        ptr::write_volatile(dst_f.add(1), 1080.0);
+        ptr::write_volatile(dst_f.add(3), 0.6249);
+        ptr::write_volatile(dst_f.add(5), 2.35);
+        ptr::write_volatile(dst_f.add(6), -10.2);
+        ptr::write_volatile(dst_f.add(27), 1.0);
+        ptr::write_volatile(dst_f.add(37), 0.85);
+        ptr::write_volatile(dst_f.add(47), MASK_RESHADE_ADDON as f32);
+        ptr::write_volatile(dst_f.add(59), 0.78);
+        ptr::write_volatile(dst_f.add(60), 1.0);
+        ptr::write_volatile(dst_f.add(61), 1.0);
+        ptr::write_volatile(dst_f.add(62), 0.85);
+        ptr::write_volatile(dst_f.add(63), 1.54);
+        ptr::write_volatile(dst_f.add(67), 1.0);
+        ptr::write_volatile(dst_f.add(68), 0.42);
+        ptr::write_volatile(dst_f.add(69), 0.78);
+        ptr::write_volatile(dst_f.add(70), -0.46);
+        ptr::write_volatile(dst_f.add(71), 0.013);
+        ptr::write_volatile(dst_f.add(74), 1.0);
+        ptr::write_volatile(dst_f.add(75), 1.12);
+        ptr::write_volatile(dst_f.add(76), 1.0);
+        ptr::write_volatile(dst_f.add(79), 0.35);
+
+        let mut t = 24usize;
+        while t < 64 {
+            ptr::write_volatile(view.add(TRAILER_OFFSET + t) as *mut u32, 0);
+            t += 4;
+        }
+        seed_ext_v2_defaults(view);
+        let crc = crc32_ieee_ptr(view as *const u8, UNIFORM_BYTES);
+        ptr::write_volatile(view.add(TRAILER_OFFSET + 0) as *mut u32, MAGIC_OTRI);
+        ptr::write_volatile(view.add(TRAILER_OFFSET + 4) as *mut u32, CONTRACT_V191);
+        ptr::write_volatile(view.add(TRAILER_OFFSET + 16) as *mut u32, MASK_RESHADE_ADDON);
+        ptr::write_volatile(view.add(TRAILER_OFFSET + 20) as *mut u32, crc);
+        let seq_atom = view.add(TRAILER_OFFSET + 8) as *const AtomicU64;
+        (*seq_atom).store(2, Ordering::Release);
+    }
+}
+
+unsafe fn open_view_for_name(utf16_name: *const u16, create_if_missing: bool) -> (*mut c_void, *mut u8, bool) {
     let mut writable = true;
     let mut h = OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, 0, utf16_name);
+    if h.is_null() && create_if_missing {
+        h = CreateFileMappingW(
+            (-1isize) as *mut c_void,
+            ptr::null_mut(),
+            PAGE_READWRITE,
+            0,
+            TOTAL_MAP_BYTES as u32,
+            utf16_name,
+        );
+    }
     if h.is_null() {
         writable = false;
         h = OpenFileMappingW(FILE_MAP_READ, 0, utf16_name);
@@ -492,13 +671,209 @@ unsafe fn open_view_for_name(utf16_name: *const u16) -> (*mut c_void, *mut u8, b
         CloseHandle(h);
         return (ptr::null_mut(), ptr::null_mut(), false);
     }
+    if writable && create_if_missing {
+        ensure_standalone_otri_initialized(view);
+    }
     (h, view, writable)
 }
 
-unsafe fn read_seqlock_from_view(view: *mut u8, writable: bool, out_floats112: *mut f32) -> bool {
+#[inline]
+unsafe fn runtime_key_down(runtime: *const ReShadeEffectRuntime, fn_down: FnIsKey, vk: u32) -> bool {
+    (fn_down(runtime, vk) & 1u8) != 0
+}
+
+#[inline]
+unsafe fn runtime_key_pressed(runtime: *const ReShadeEffectRuntime, fn_press: FnIsKey, vk: u32) -> bool {
+    (fn_press(runtime, vk) & 1u8) != 0
+}
+
+unsafe fn poll_runtime_hotkeys_on_bus(
+    runtime: *mut ReShadeEffectRuntime,
+    view: *mut u8,
+    writable: bool,
+    dt_sec: f32,
+) {
+    if !writable || view.is_null() || runtime.is_null() || (*runtime).vtable.is_null() {
+        return;
+    }
+    let vtbl = (*runtime).vtable;
+    let p_down = *vtbl.add(12);
+    let p_press = *vtbl.add(13);
+    if p_down.is_null() || p_press.is_null() {
+        return;
+    }
+    let fn_down: FnIsKey = core::mem::transmute(p_down);
+    let fn_press: FnIsKey = core::mem::transmute(p_press);
+
+    // Ensure 512B V2 extended contract is active before applying hotkey state
+    let ver_now = ptr::read_volatile(view.add(TRAILER_OFFSET + 4) as *const u32);
+    let sent_now = ptr::read_volatile(view.add(EXT_OFFSET + 112) as *const f32);
+    if ver_now < CONTRACT_V180 || !(sent_now > 179.5 && sent_now < 180.5) {
+        seed_ext_v2_defaults(view);
+        ptr::write_volatile(view.add(TRAILER_OFFSET + 4) as *mut u32, CONTRACT_V191);
+    }
+
+    // Track Skyrim '~' console latch so typing console commands never triggers punctuation keys
+    if runtime_key_pressed(runtime, fn_press, VK_OEM_3) {
+        let prev_c = G_CONSOLE_OPEN.load(Ordering::Relaxed);
+        G_CONSOLE_OPEN.store(!prev_c, Ordering::Relaxed);
+    }
+    if runtime_key_pressed(runtime, fn_press, VK_ESCAPE) {
+        G_CONSOLE_OPEN.store(false, Ordering::Relaxed);
+    }
+
+    let alt_down = runtime_key_down(runtime, fn_down, VK_MENU)
+        || runtime_key_down(runtime, fn_down, VK_LMENU)
+        || runtime_key_down(runtime, fn_down, VK_RMENU);
+    let allow_punct = !G_CONSOLE_OPEN.load(Ordering::Relaxed) && !alt_down;
+
+    let mut mutated = false;
+
+    // 1. Toggle 28px Top Diagnostics HUD Strip (F10 | Insert | Alt+F2) -> U24.x
+    if runtime_key_pressed(runtime, fn_press, VK_F10)
+        || runtime_key_pressed(runtime, fn_press, VK_INSERT)
+        || (alt_down && runtime_key_pressed(runtime, fn_press, VK_F2))
+    {
+        let cur = ptr::read_volatile(view.add(EXT_OFFSET + 64) as *const f32);
+        let next = if cur >= 0.5 { 0.0f32 } else { 1.0f32 };
+        ptr::write_volatile(view.add(EXT_OFFSET + 64) as *mut f32, next);
+        mutated = true;
+    }
+
+    // 2. Cycle Aesthetic Persona 0..3 (']' | F11 | PageDown | Alt+F8) -> U20.xyz
+    if (allow_punct && runtime_key_pressed(runtime, fn_press, VK_OEM_6))
+        || runtime_key_pressed(runtime, fn_press, VK_F11)
+        || runtime_key_pressed(runtime, fn_press, VK_NEXT)
+        || (alt_down && runtime_key_pressed(runtime, fn_press, VK_F8))
+    {
+        let cur_f = ptr::read_volatile(view.add(EXT_OFFSET + 0) as *const f32);
+        let cur_i = if cur_f < 0.0 { 0i32 } else { (cur_f + 0.5) as i32 };
+        let next_i = (cur_i + 1) & 3;
+        let (contrast, vig) = if next_i == 0 {
+            (1.00f32, 0.14f32)
+        } else if next_i == 1 {
+            (1.18f32, 0.30f32)
+        } else if next_i == 2 {
+            (0.94f32, 0.22f32)
+        } else {
+            (1.24f32, 0.28f32)
+        };
+        ptr::write_volatile(view.add(EXT_OFFSET + 0) as *mut f32, next_i as f32);
+        ptr::write_volatile(view.add(EXT_OFFSET + 4) as *mut f32, contrast);
+        ptr::write_volatile(view.add(EXT_OFFSET + 8) as *mut f32, vig);
+        mutated = true;
+    }
+
+    // 3. Cycle 8-Mode Symmetry 0..7 ('[' | PageUp | Alt+F3) -> U26.x
+    if (allow_punct && runtime_key_pressed(runtime, fn_press, VK_OEM_4))
+        || runtime_key_pressed(runtime, fn_press, VK_PRIOR)
+        || (alt_down && runtime_key_pressed(runtime, fn_press, VK_F3))
+    {
+        let ov_f = ptr::read_volatile(view.add(EXT_OFFSET + 96) as *const f32);
+        let base_f = if ov_f >= -0.25 {
+            ov_f
+        } else {
+            ptr::read_volatile((view as *const f32).add(36))
+        };
+        let cur_s = if base_f < 0.0 { 0i32 } else { ((base_f + 0.5) as i32) & 7 };
+        let next_s = (cur_s + 1) & 7;
+        ptr::write_volatile(view.add(EXT_OFFSET + 96) as *mut f32, next_s as f32);
+        mutated = true;
+    }
+
+    // 4. Toggle Master Omega Shader Bypass ('\' | End | Alt+F5) -> U24.y
+    if (allow_punct && runtime_key_pressed(runtime, fn_press, VK_OEM_5))
+        || runtime_key_pressed(runtime, fn_press, VK_END)
+        || (alt_down && runtime_key_pressed(runtime, fn_press, VK_F5))
+    {
+        let cur = ptr::read_volatile(view.add(EXT_OFFSET + 68) as *const f32);
+        let next = if cur >= 0.5 { 0.0f32 } else { 1.0f32 };
+        ptr::write_volatile(view.add(EXT_OFFSET + 68) as *mut f32, next);
+        mutated = true;
+    }
+
+    // 5. Toggle 250ms Skyrim Menu Auto-Fade (';' | Alt+F6) -> U24.z
+    if (allow_punct && runtime_key_pressed(runtime, fn_press, VK_OEM_1))
+        || (alt_down && runtime_key_pressed(runtime, fn_press, VK_F6))
+    {
+        let cur = ptr::read_volatile(view.add(EXT_OFFSET + 72) as *const f32);
+        let next = if cur >= 0.5 { 0.0f32 } else { 1.0f32 };
+        ptr::write_volatile(view.add(EXT_OFFSET + 72) as *mut f32, next);
+        if next < 0.5 {
+            ptr::write_volatile(view.add(EXT_OFFSET + 88) as *mut f32, 1.0);
+        }
+        mutated = true;
+    }
+
+    // 6. Fire Live Thu'um Cymatic Shockwave (''' | Alt+F7) -> U26.w + standalone wavefront
+    if (allow_punct && runtime_key_pressed(runtime, fn_press, VK_OEM_7))
+        || (alt_down && runtime_key_pressed(runtime, fn_press, VK_F7))
+    {
+        let cur_trig = ptr::read_volatile(view.add(EXT_OFFSET + 108) as *const f32);
+        let next_trig = if cur_trig >= 1.0 && cur_trig < 10000.0 { cur_trig + 1.0 } else { 1.0 };
+        ptr::write_volatile(view.add(EXT_OFFSET + 108) as *mut f32, next_trig);
+        G_ADDON_THUUM_AGE_BITS.store(0.02f32.to_bits(), Ordering::Release);
+        G_ADDON_THUUM_ACTIVE.store(true, Ordering::Release);
+        mutated = true;
+    }
+
+    // 7. Cycle & Pulse Spell-School Chromatic Tint 0..5 ('=' | Alt+F9) -> U21.zw
+    if (allow_punct && runtime_key_pressed(runtime, fn_press, VK_OEM_PLUS))
+        || (alt_down && runtime_key_pressed(runtime, fn_press, VK_F9))
+    {
+        let cur_sp_f = ptr::read_volatile(view.add(EXT_OFFSET + 24) as *const f32);
+        let cur_sp = if cur_sp_f < 0.0 { 0u32 } else { (cur_sp_f + 0.5) as u32 };
+        let next_sp = (cur_sp + 1) % 6;
+        let next_str = if next_sp == 0 { 0.0f32 } else { 1.25f32 };
+        ptr::write_volatile(view.add(EXT_OFFSET + 24) as *mut f32, next_sp as f32);
+        ptr::write_volatile(view.add(EXT_OFFSET + 28) as *mut f32, next_str);
+        mutated = true;
+    } else {
+        // Smooth flash-to-ambient decay on spell chroma intensity (1.25 -> 0.42 steady aura)
+        let cur_sp_f = ptr::read_volatile(view.add(EXT_OFFSET + 24) as *const f32);
+        let cur_str = ptr::read_volatile(view.add(EXT_OFFSET + 28) as *const f32);
+        if cur_sp_f >= 0.5 && cur_str > 0.43 {
+            let step_dt = if dt_sec >= 0.0 && dt_sec <= 0.10 { dt_sec } else { 0.016 };
+            let decayed = 0.42 + (cur_str - 0.42) * omega_exp_neg_f32(step_dt * 1.40);
+            ptr::write_volatile(view.add(EXT_OFFSET + 28) as *mut f32, decayed);
+        }
+    }
+
+    // 8. Cycle HDR Dual-Kawase Bloom & Aurora Gain ('-') -> U20.w & U26.y
+    if allow_punct && runtime_key_pressed(runtime, fn_press, VK_OEM_MINUS) {
+        let cur_hdr = ptr::read_volatile(view.add(EXT_OFFSET + 12) as *const f32);
+        let next_hdr = if cur_hdr < 0.80 {
+            1.00f32
+        } else if cur_hdr < 1.25 {
+            1.45f32
+        } else {
+            0.60f32
+        };
+        ptr::write_volatile(view.add(EXT_OFFSET + 12) as *mut f32, next_hdr);
+        ptr::write_volatile(view.add(EXT_OFFSET + 100) as *mut f32, next_hdr);
+        mutated = true;
+    }
+
+    if mutated {
+        G_HOTKEY_EVENTS.fetch_add(1, Ordering::AcqRel);
+    }
+}
+
+unsafe fn read_seqlock_from_view(
+    runtime_for_keys: *mut ReShadeEffectRuntime,
+    poll_keys: bool,
+    view: *mut u8,
+    writable: bool,
+    out_floats112: *mut f32,
+) -> bool {
     if view.is_null() || out_floats112.is_null() {
         return false;
     }
+    let (ema_fps, ema_ms, dt_sec) = sample_qpc_fps_and_ms();
+    if poll_keys {
+        poll_runtime_hotkeys_on_bus(runtime_for_keys, view, writable, dt_sec);
+    }
+
     let seq_ptr = view.add(328) as *const AtomicU64;
     let magic_ptr = view.add(320) as *const u32;
     let ver_ptr = view.add(324) as *const u32;
@@ -537,13 +912,42 @@ unsafe fn read_seqlock_from_view(view: *mut u8, writable: bool, out_floats112: *
         let s2 = (*seq_ptr).load(Ordering::Acquire);
         if s1 == s2 && magic == MAGIC_OTRI {
             if crc32_ieee_ptr(dst_bytes as *const u8, UNIFORM_BYTES) == expected_crc {
-                let (ema_fps, ema_ms) = sample_qpc_fps_and_ms();
                 if contract_ver >= CONTRACT_V180 {
                     *out_floats112.add(100) = ema_fps;
                     *out_floats112.add(101) = ema_ms;
                     *out_floats112.add(108) = 180.0;
                     *out_floats112.add(110) = 1.0;
                 }
+
+                // Overlay standalone in-game Thu'um shockwave envelope if fired via ''' or Alt+F7
+                if G_ADDON_THUUM_ACTIVE.load(Ordering::Acquire) {
+                    let cur_age = f32::from_bits(G_ADDON_THUUM_AGE_BITS.load(Ordering::Relaxed));
+                    if cur_age >= 0.0 && cur_age < 6.0 {
+                        let live_str = 1.45 * omega_exp_neg_f32(cur_age * 0.58);
+                        let wave_rad = 0.45 + cur_age * 14.5;
+                        if *out_floats112.add(56) < live_str {
+                            let cx = *out_floats112.add(4);
+                            let cy = *out_floats112.add(5);
+                            let cz = *out_floats112.add(6);
+                            let fx = *out_floats112.add(72);
+                            let fy = *out_floats112.add(73);
+                            let fz = *out_floats112.add(74);
+                            let f_abs = if fx * fx + fy * fy + fz * fz > 0.05 { 1.8 } else { 0.0 };
+                            *out_floats112.add(52) = cx + fx * f_abs;
+                            *out_floats112.add(53) = cy + fy * f_abs;
+                            *out_floats112.add(54) = cz + (if f_abs > 0.0 { fz * f_abs } else { 1.8 });
+                            *out_floats112.add(55) = cur_age;
+                            *out_floats112.add(56) = live_str;
+                            *out_floats112.add(57) = wave_rad;
+                            *out_floats112.add(58) = 11.2;
+                        }
+                        let step = if dt_sec >= 0.0 && dt_sec <= 0.10 { dt_sec } else { 0.016 };
+                        G_ADDON_THUUM_AGE_BITS.store((cur_age + step).to_bits(), Ordering::Release);
+                    } else {
+                        G_ADDON_THUUM_ACTIVE.store(false, Ordering::Release);
+                    }
+                }
+
                 let mut k = 0usize;
                 while k < MAX_FLOATS {
                     let bits = (*out_floats112.add(k)).to_bits();
@@ -672,7 +1076,7 @@ unsafe extern "C" fn on_reshade_begin_effects(
 ) {
     let mut view = G_MAP_VIEW.load(Ordering::Acquire);
     if view.is_null() {
-        let (h, v, w) = open_view_for_name(DEFAULT_MMF_UTF16.as_ptr());
+        let (h, v, w) = open_view_for_name(DEFAULT_MMF_UTF16.as_ptr(), true);
         if !v.is_null() {
             if G_MAP_VIEW
                 .compare_exchange(ptr::null_mut(), v, Ordering::AcqRel, Ordering::Acquire)
@@ -692,7 +1096,13 @@ unsafe extern "C" fn on_reshade_begin_effects(
         return;
     }
     let mut snap = [0.0f32; MAX_FLOATS];
-    if read_seqlock_from_view(view, G_MAP_WRITABLE.load(Ordering::Relaxed), snap.as_mut_ptr()) {
+    if read_seqlock_from_view(
+        runtime,
+        true,
+        view,
+        G_MAP_WRITABLE.load(Ordering::Relaxed),
+        snap.as_mut_ptr(),
+    ) {
         let _ = inject_uniforms_into_runtime(runtime, snap.as_ptr());
     }
 }
@@ -820,7 +1230,7 @@ pub unsafe extern "C" fn OmegaAddonInjectRuntime(
     } else {
         custom_map_utf16
     };
-    let (h, v, w) = open_view_for_name(name_ptr);
+    let (h, v, w) = open_view_for_name(name_ptr, false);
     if v.is_null() {
         return 0;
     }
@@ -829,12 +1239,44 @@ pub unsafe extern "C" fn OmegaAddonInjectRuntime(
     }
     let mut snap = [0.0f32; MAX_FLOATS];
     let mut count = 0u32;
-    if read_seqlock_from_view(v, w, snap.as_mut_ptr()) {
+    if read_seqlock_from_view(runtime, false, v, w, snap.as_mut_ptr()) {
         count = inject_uniforms_into_runtime(runtime, snap.as_ptr());
     }
     UnmapViewOfFile(v as *const c_void);
     CloseHandle(h);
     count
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn OmegaAddonPollAndInjectRuntime(
+    runtime: *mut ReShadeEffectRuntime,
+    custom_map_utf16: *const u16,
+) -> u32 {
+    let name_ptr = if custom_map_utf16.is_null() {
+        DEFAULT_MMF_UTF16.as_ptr()
+    } else {
+        custom_map_utf16
+    };
+    let (h, v, w) = open_view_for_name(name_ptr, true);
+    if v.is_null() {
+        return 0;
+    }
+    if G_NEGOTIATED_API.load(Ordering::Relaxed) == 0 {
+        G_NEGOTIATED_API.store(20, Ordering::Relaxed);
+    }
+    let mut snap = [0.0f32; MAX_FLOATS];
+    let mut count = 0u32;
+    if read_seqlock_from_view(runtime, true, v, w, snap.as_mut_ptr()) {
+        count = inject_uniforms_into_runtime(runtime, snap.as_ptr());
+    }
+    UnmapViewOfFile(v as *const c_void);
+    CloseHandle(h);
+    count
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn OmegaAddonGetHotkeyEventCount() -> u32 {
+    G_HOTKEY_EVENTS.load(Ordering::Acquire)
 }
 
 #[no_mangle]
@@ -866,5 +1308,9 @@ pub unsafe extern "C" fn OmegaAddonReadLastSnapshot112(out_floats112: *mut f32) 
 #[no_mangle]
 pub unsafe extern "C" fn OmegaAddonResetCache() {
     purge_cached_uniform_handles();
+    G_LAST_QPC.store(0, Ordering::Release);
+    G_LAST_DT_BITS.store(0.0166667f32.to_bits(), Ordering::Release);
+    G_CONSOLE_OPEN.store(false, Ordering::Release);
+    G_ADDON_THUUM_ACTIVE.store(false, Ordering::Release);
     G_NEGOTIATED_API.store(20, Ordering::Release);
 }

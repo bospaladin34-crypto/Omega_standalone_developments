@@ -1,9 +1,9 @@
 #![no_std]
 #![allow(unknown_lints, linker_messages)]
 // =============================================================================
-// OmegaReShadeMockHost64.dll v1.7.7 - Zero-CRT #![no_std] ReShade Host Harness
+// OmegaReShadeMockHost64.dll v1.9.1 - Zero-CRT #![no_std] ReShade Host Harness
 // SPDX-License-Identifier: BSD-3-Clause OR MIT
-// Drives exact reshade::api::effect_runtime vtable[19/22/25/27/33] (delta = 0)
+// Drives exact reshade::api::effect_runtime vtable[12/13/19/22/25/27/33]
 // and addon_event 11 (destroy_effect_runtime), 86 (begin_effects), 88 (reload).
 // =============================================================================
 
@@ -120,8 +120,12 @@ pub struct MockEffectRuntime {
 
 static G_MAX_API_VER: AtomicU32 = AtomicU32::new(20);
 static G_ANNOTATED_MODE: AtomicBool = AtomicBool::new(true);
+static G_ENUM_SLOT_COUNT: AtomicU32 = AtomicU32::new(20);
 static G_NEGOTIATED_VER: AtomicU32 = AtomicU32::new(0);
 static G_ADDON_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+static G_QUEUED_VK: AtomicU32 = AtomicU32::new(0);
+static G_QUEUED_ALT: AtomicBool = AtomicBool::new(false);
 
 static G_CB_DESTROY_RT: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
 static G_CB_BEGIN: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
@@ -136,24 +140,42 @@ static G_STEP_FRAMES: AtomicU32 = AtomicU32::new(0);
 static mut G_VTBL_STORAGE: [*const c_void; 68] = [ptr::null(); 68];
 static mut G_RUNTIME_OBJ: MockEffectRuntime = MockEffectRuntime { vtable: ptr::null() };
 
-static G_UNIFORM_BITS: [AtomicU32; 80] = [
-    AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
-    AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
-    AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
-    AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
-    AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
-    AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
-    AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
-    AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
-    AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
-    AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
-    AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
-    AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
-    AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
-    AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
-    AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
-    AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
-];
+macro_rules! atomic_u32_112 {
+    () => {
+        [
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+            AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0),
+        ]
+    };
+}
+
+static G_UNIFORM_BITS: [AtomicU32; 112] = atomic_u32_112!();
 
 #[inline]
 unsafe fn cstr_eq(a: *const u8, target: &[u8]) -> bool {
@@ -174,6 +196,32 @@ unsafe extern "C" fn vtbl_noop(_this: *mut MockEffectRuntime) -> u64 {
     0
 }
 
+unsafe extern "C" fn vtbl_is_key_down(_this: *const MockEffectRuntime, keycode: u32) -> u8 {
+    if (keycode == 0x12 || keycode == 0xA4 || keycode == 0xA5) && G_QUEUED_ALT.load(Ordering::Acquire) {
+        return 1;
+    }
+    let q = G_QUEUED_VK.load(Ordering::Acquire);
+    if q != 0 && q == keycode {
+        1
+    } else {
+        0
+    }
+}
+
+unsafe extern "C" fn vtbl_is_key_pressed(_this: *const MockEffectRuntime, keycode: u32) -> u8 {
+    if keycode == 0 {
+        return 0;
+    }
+    if G_QUEUED_VK
+        .compare_exchange(keycode, 0, Ordering::AcqRel, Ordering::Acquire)
+        .is_ok()
+    {
+        1
+    } else {
+        0
+    }
+}
+
 unsafe extern "C" fn vtbl_enumerate_uniforms(
     this: *mut MockEffectRuntime,
     _effect_name: *const u8,
@@ -181,8 +229,9 @@ unsafe extern "C" fn vtbl_enumerate_uniforms(
     user_data: *mut c_void,
 ) {
     G_ENUM_CALLS.fetch_add(1, Ordering::Relaxed);
+    let max_s = G_ENUM_SLOT_COUNT.load(Ordering::Acquire) as u64;
     let mut i = 0u64;
-    while i < 20 {
+    while i < max_s {
         callback(this, 0x9000 + i, user_data);
         i += 1;
     }
@@ -195,7 +244,8 @@ unsafe extern "C" fn vtbl_get_uniform_name(
     io_size: *mut usize,
 ) {
     G_NAME_CALLS.fetch_add(1, Ordering::Relaxed);
-    if variable < 0x9000 || variable >= 0x9014 {
+    let max_s = G_ENUM_SLOT_COUNT.load(Ordering::Acquire) as u64;
+    if variable < 0x9000 || variable >= 0x9000 + max_s {
         if !io_size.is_null() {
             *io_size = 0;
         }
@@ -208,9 +258,14 @@ unsafe extern "C" fn vtbl_get_uniform_name(
         tmp[1] = b'0' + idx;
         tmp[2] = 0;
         3usize
-    } else {
+    } else if idx < 20 {
         tmp[1] = b'1';
         tmp[2] = b'0' + (idx - 10);
+        tmp[3] = 0;
+        4usize
+    } else {
+        tmp[1] = b'2';
+        tmp[2] = b'0' + (idx - 20);
         tmp[3] = 0;
         4usize
     };
@@ -237,7 +292,8 @@ unsafe extern "C" fn vtbl_get_annotation_int(
     if !G_ANNOTATED_MODE.load(Ordering::Relaxed) {
         return false;
     }
-    if variable < 0x9000 || variable >= 0x9014 || out_vals.is_null() || count == 0 {
+    let max_s = G_ENUM_SLOT_COUNT.load(Ordering::Acquire) as u64;
+    if variable < 0x9000 || variable >= 0x9000 + max_s || out_vals.is_null() || count == 0 {
         return false;
     }
     if !cstr_eq(ann_name, b"index\0") {
@@ -257,7 +313,8 @@ unsafe extern "C" fn vtbl_get_annotation_string(
     if !G_ANNOTATED_MODE.load(Ordering::Relaxed) {
         return false;
     }
-    if variable < 0x9000 || variable >= 0x9014 {
+    let max_s = G_ENUM_SLOT_COUNT.load(Ordering::Acquire) as u64;
+    if variable < 0x9000 || variable >= 0x9000 + max_s {
         return false;
     }
     if !cstr_eq(ann_name, b"source\0") {
@@ -284,10 +341,14 @@ unsafe extern "C" fn vtbl_set_uniform_float(
     count: usize,
     _array_index: usize,
 ) {
-    if variable < 0x9000 || variable >= 0x9014 || values.is_null() {
+    let max_s = G_ENUM_SLOT_COUNT.load(Ordering::Acquire) as u64;
+    if variable < 0x9000 || variable >= 0x9000 + max_s || values.is_null() {
         return;
     }
     let slot = (variable - 0x9000) as usize;
+    if slot >= 28 {
+        return;
+    }
     let lim = if count < 4 { count } else { 4 };
     let mut c = 0usize;
     while c < lim {
@@ -300,13 +361,14 @@ unsafe extern "C" fn vtbl_set_uniform_float(
 }
 
 unsafe fn rebuild_vtable(_api_ver: u32) {
-    // Exact reshade::api::effect_runtime vtable indices across ReShade 5.x & 6.0..6.8+: delta = 0!
     let vtbl_ptr = ptr::addr_of_mut!(G_VTBL_STORAGE) as *mut *const c_void;
     let mut i = 0usize;
     while i < 68 {
         *vtbl_ptr.add(i) = vtbl_noop as *const c_void;
         i += 1;
     }
+    *vtbl_ptr.add(12) = vtbl_is_key_down as *const c_void;
+    *vtbl_ptr.add(13) = vtbl_is_key_pressed as *const c_void;
     *vtbl_ptr.add(19) = vtbl_enumerate_uniforms as *const c_void;
     *vtbl_ptr.add(22) = vtbl_get_uniform_name as *const c_void;
     *vtbl_ptr.add(25) = vtbl_get_annotation_int as *const c_void;
@@ -392,11 +454,32 @@ pub unsafe extern "C" fn ReShadeUnregisterEvent(ev: u32, _callback: *const c_voi
 pub unsafe extern "C" fn MockReShadeConfigure(max_api_version: u32, annotated_mode: u32) {
     G_MAX_API_VER.store(max_api_version, Ordering::Release);
     G_ANNOTATED_MODE.store(annotated_mode != 0, Ordering::Release);
+    G_ENUM_SLOT_COUNT.store(20, Ordering::Release);
+    G_QUEUED_VK.store(0, Ordering::Release);
+    G_QUEUED_ALT.store(false, Ordering::Release);
     G_ENUM_CALLS.store(0, Ordering::Release);
     G_NAME_CALLS.store(0, Ordering::Release);
     G_SET_CALLS.store(0, Ordering::Release);
     G_SLOT_MASK.store(0, Ordering::Release);
     G_STEP_FRAMES.store(0, Ordering::Release);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn MockReShadeSetSlotCount(slot_count: u32) {
+    let clamped = if slot_count < 1 {
+        20
+    } else if slot_count > 28 {
+        28
+    } else {
+        slot_count
+    };
+    G_ENUM_SLOT_COUNT.store(clamped, Ordering::Release);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn MockReShadeQueueKeyPress(vk_code: u32, alt_down: u32) {
+    G_QUEUED_ALT.store(alt_down != 0, Ordering::Release);
+    G_QUEUED_VK.store(vk_code, Ordering::Release);
 }
 
 #[no_mangle]
@@ -429,6 +512,8 @@ pub unsafe extern "C" fn MockReShadeFireBeginEffects() -> u32 {
     let before = G_SET_CALLS.load(Ordering::Relaxed);
     let fn_begin: FnBeginEffects = core::mem::transmute(cb);
     fn_begin(ptr::addr_of_mut!(G_RUNTIME_OBJ), ptr::null_mut(), 0, 0);
+    G_QUEUED_VK.store(0, Ordering::Release);
+    G_QUEUED_ALT.store(false, Ordering::Release);
     let after = G_SET_CALLS.load(Ordering::Relaxed);
     G_STEP_FRAMES.fetch_add(1, Ordering::Relaxed);
     after.wrapping_sub(before)
@@ -459,6 +544,19 @@ pub unsafe extern "C" fn MockReShadeReadUniforms80(out_floats80: *mut f32) -> u3
         while i < 80 {
             let bits = (*G_UNIFORM_BITS.as_ptr().add(i)).load(Ordering::Acquire);
             *out_floats80.add(i) = f32::from_bits(bits);
+            i += 1;
+        }
+    }
+    G_STEP_FRAMES.load(Ordering::Relaxed)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn MockReShadeReadUniforms112(out_floats112: *mut f32) -> u32 {
+    if !out_floats112.is_null() {
+        let mut i = 0usize;
+        while i < 112 {
+            let bits = (*G_UNIFORM_BITS.as_ptr().add(i)).load(Ordering::Acquire);
+            *out_floats112.add(i) = f32::from_bits(bits);
             i += 1;
         }
     }

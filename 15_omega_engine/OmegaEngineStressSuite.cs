@@ -98,6 +98,7 @@ namespace OmegaTriEngine
                 AddVec(sum, RunV42_TopDiagBarAndHttpControlLoop(tempDir));
                 AddVec(sum, RunV43_Phase2PersonasAndMultiPassHdrFx());
                 AddVec(sum, RunV44_WaterElevationAndSpellChromaBus(tempDir));
+                AddVec(sum, RunV45_InGameNativeReshadeHotkeys());
                 AddVec(sum, RunV12_Sub70MbWorkingSetGate(out sum.TrimmedWorkingSetMb));
             }
             finally
@@ -602,7 +603,7 @@ namespace OmegaTriEngine
         private delegate void EnumUniformCallbackDel(IntPtr pRuntime, ulong variableHandle, IntPtr userData);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void VtblNoopDel(IntPtr pThis);
+        private delegate ulong VtblNoopDel(IntPtr pThis);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void VtblEnumUniformsDel(IntPtr pThis, IntPtr effectName, IntPtr callbackPtr, IntPtr userData);
@@ -660,7 +661,7 @@ namespace OmegaTriEngine
                 Marshal.WriteIntPtr(RuntimeObj, 0, VtableMem);
             }
 
-            private void OnNoop(IntPtr pThis) { }
+            private ulong OnNoop(IntPtr pThis) { return 0UL; }
 
             private void OnEnumUniforms(IntPtr pThis, IntPtr effectName, IntPtr callbackPtr, IntPtr userData)
             {
@@ -3205,7 +3206,7 @@ namespace OmegaTriEngine
                 Marshal.WriteIntPtr(RuntimeObj, 0, VtableMem);
             }
 
-            private void OnNoop(IntPtr pThis) { }
+            private ulong OnNoop(IntPtr pThis) { return 0UL; }
 
             private void OnEnumUniforms(IntPtr pThis, IntPtr effectName, IntPtr callbackPtr, IntPtr userData)
             {
@@ -3539,6 +3540,199 @@ namespace OmegaTriEngine
             {
                 FreeLibrary(hSkse);
                 FreeLibrary(hAddon);
+            }
+        }
+
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void FnMockReShadeSetSlotCount(uint slotCount);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void FnMockReShadeQueueKeyPress(uint vkCode, uint altDown);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate uint FnMockReShadeReadUniforms112(IntPtr outFloats112);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate uint FnOmegaAddonGetHotkeyEventCount();
+
+        private static void InvokeReadUniforms112(FnMockReShadeReadUniforms112 fnRead, float[] dst112)
+        {
+            IntPtr pBuf = Marshal.AllocHGlobal(112 * 4);
+            try
+            {
+                fnRead(pBuf);
+                Marshal.Copy(pBuf, dst112, 0, 112);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(pBuf);
+            }
+        }
+
+        private static EngineStressVector RunV45_InGameNativeReshadeHotkeys()
+        {
+            EngineStressVector v = new EngineStressVector();
+            v.Code = "V45_INGAME_NATIVE_RESHADE_HOTKEYS";
+            v.Trials = 256;
+
+            string addonPath = OmegaEngineHlslAndReshade.FindCompiledAddon64Path();
+            string hostPath = OmegaEngineHlslAndReshade.FindCompiledMockHost64Path();
+            if (string.IsNullOrEmpty(addonPath) || !File.Exists(addonPath) || string.IsNullOrEmpty(hostPath) || !File.Exists(hostPath))
+            {
+                v.Detail = "Missing OmegaTriEngine.addon64 or OmegaReShadeMockHost64.dll";
+                return v;
+            }
+
+            List<string> impAd, expAd, impHo, expHo;
+            long szAd, szHo;
+            string erAd, erHo;
+            if (!OmegaEngineHlslAndReshade.InspectPe32PlusZeroCrt(addonPath, out impAd, out expAd, out szAd, out erAd) ||
+                !OmegaEngineHlslAndReshade.InspectPe32PlusZeroCrt(hostPath, out impHo, out expHo, out szHo, out erHo) ||
+                impAd.Count != 1 || !string.Equals(impAd[0], "KERNEL32.dll", StringComparison.OrdinalIgnoreCase) ||
+                impHo.Count != 1 || !string.Equals(impHo[0], "KERNEL32.dll", StringComparison.OrdinalIgnoreCase))
+            {
+                v.Detail = "Zero-CRT KERNEL32.dll gate violated on Addon64 or MockHost64";
+                return v;
+            }
+
+            IntPtr hHost = LoadLibraryW(hostPath);
+            IntPtr hAddon = LoadLibraryW(addonPath);
+            if (hHost == IntPtr.Zero || hAddon == IntPtr.Zero)
+            {
+                if (hAddon != IntPtr.Zero) FreeLibrary(hAddon);
+                if (hHost != IntPtr.Zero) FreeLibrary(hHost);
+                v.Detail = "LoadLibraryW failed in V45";
+                return v;
+            }
+
+            try
+            {
+                IntPtr pCfg    = GetProcAddress(hHost, "MockReShadeConfigure");
+                IntPtr pSlots  = GetProcAddress(hHost, "MockReShadeSetSlotCount");
+                IntPtr pQueue  = GetProcAddress(hHost, "MockReShadeQueueKeyPress");
+                IntPtr pAttach = GetProcAddress(hHost, "MockReShadeAttachAddon");
+                IntPtr pBegin  = GetProcAddress(hHost, "MockReShadeFireBeginEffects");
+                IntPtr pRead112= GetProcAddress(hHost, "MockReShadeReadUniforms112");
+                IntPtr pDetach = GetProcAddress(hHost, "MockReShadeDetachAddon");
+                IntPtr pReset  = GetProcAddress(hAddon, "OmegaAddonResetCache");
+                IntPtr pHkCnt  = GetProcAddress(hAddon, "OmegaAddonGetHotkeyEventCount");
+                if (pCfg == IntPtr.Zero || pSlots == IntPtr.Zero || pQueue == IntPtr.Zero ||
+                    pAttach == IntPtr.Zero || pBegin == IntPtr.Zero || pRead112 == IntPtr.Zero ||
+                    pDetach == IntPtr.Zero || pReset == IntPtr.Zero || pHkCnt == IntPtr.Zero)
+                {
+                    v.Detail = "Missing V45 native hotkey exports on MockHost64 or Addon64";
+                    return v;
+                }
+
+                FnMockReShadeConfigure fnCfg = (FnMockReShadeConfigure)Marshal.GetDelegateForFunctionPointer(pCfg, typeof(FnMockReShadeConfigure));
+                FnMockReShadeSetSlotCount fnSlots = (FnMockReShadeSetSlotCount)Marshal.GetDelegateForFunctionPointer(pSlots, typeof(FnMockReShadeSetSlotCount));
+                FnMockReShadeQueueKeyPress fnQueue = (FnMockReShadeQueueKeyPress)Marshal.GetDelegateForFunctionPointer(pQueue, typeof(FnMockReShadeQueueKeyPress));
+                FnMockReShadeAttachAddon fnAttach = (FnMockReShadeAttachAddon)Marshal.GetDelegateForFunctionPointer(pAttach, typeof(FnMockReShadeAttachAddon));
+                FnMockReShadeFireBeginEffects fnBegin = (FnMockReShadeFireBeginEffects)Marshal.GetDelegateForFunctionPointer(pBegin, typeof(FnMockReShadeFireBeginEffects));
+                FnMockReShadeReadUniforms112 fnRead112 = (FnMockReShadeReadUniforms112)Marshal.GetDelegateForFunctionPointer(pRead112, typeof(FnMockReShadeReadUniforms112));
+                FnMockReShadeDetachAddon fnDetach = (FnMockReShadeDetachAddon)Marshal.GetDelegateForFunctionPointer(pDetach, typeof(FnMockReShadeDetachAddon));
+                FnOmegaAddonResetCache fnReset = (FnOmegaAddonResetCache)Marshal.GetDelegateForFunctionPointer(pReset, typeof(FnOmegaAddonResetCache));
+                FnOmegaAddonGetHotkeyEventCount fnHkCnt = (FnOmegaAddonGetHotkeyEventCount)Marshal.GetDelegateForFunctionPointer(pHkCnt, typeof(FnOmegaAddonGetHotkeyEventCount));
+
+                // Seed DefaultMapName cleanly without running OmegaTopBarController (simulates standalone SkyrimSE.exe!)
+                using (OmegaTriEngineUniformBus bus = new OmegaTriEngineUniformBus(OmegaTriEngineUniformBus.DefaultMapName))
+                {
+                    float[] u80 = BuildCanonicalTestUniforms(1920, 1080, 5.0f, 0);
+                    u80[56] = 0.0f; u80[57] = 0.0f;
+                    ulong seq; uint crc;
+                    bus.PublishSnapshot(u80, OmegaTriEngineUniformBus.MaskSkse64Bridge, out seq, out crc);
+                    bus.WriteTopBarControls(true, true, true, false, -1, 1.0f, 1.0f, false);
+                    bus.WritePhase2PersonaAndWorldCoupling(0, 1.0f, 0.14f, 1.0f, -0.14f, 1.0f, 0, 0.0f);
+
+                    fnReset();
+                    fnCfg(20u, 1u);
+                    fnSlots(28u);
+                    uint api = fnAttach(hAddon, hHost);
+                    if (api != 20u)
+                    {
+                        v.Detail = "API v20 attach failed in V45";
+                        return v;
+                    }
+
+                    uint hkBefore = fnHkCnt();
+                    float[] snap = new float[112];
+
+                    try
+                    {
+                        // 1) Press ']' (0xDD) twice -> Persona 0 -> 1 (Dark Fantasy) -> 2 (Liminal Dreamcore)
+                        fnQueue(0xDDu, 0u);
+                        uint pA = fnBegin();
+                        fnQueue(0xDDu, 0u);
+                        uint pB = fnBegin();
+
+                        // 2) Press '[' (0xDB) -> Symmetry 0 -> 1 (8D E8 Coxeter)
+                        fnQueue(0xDBu, 0u);
+                        fnBegin();
+
+                        // 3) Press '=' (0xBB) -> Spell School 0 -> 1 (Fire, intensity 1.25)
+                        fnQueue(0xBBu, 0u);
+                        fnBegin();
+
+                        // 4) Press '-' (0xBD) -> HDR Bloom & Aurora Gain 1.00 -> 1.45
+                        fnQueue(0xBDu, 0u);
+                        fnBegin();
+
+                        // 5) Press ''' (0xDE) -> Fire standalone Thu'um shockwave (U14.x > 1.2, U14.y > 0.4)
+                        fnQueue(0xDEu, 0u);
+                        fnBegin();
+
+                        // 6) Press F10 (0x79) -> Toggle 28px HUD OFF (U24.x == 0), then Insert (0x2D) -> ON (U24.x == 1)
+                        fnQueue(0x79u, 0u);
+                        fnBegin();
+                        InvokeReadUniforms112(fnRead112, snap);
+                        float hudHidden = snap[96]; // U24.x = slot 24 * 4 = index 96
+
+                        fnQueue(0x2Du, 0u);
+                        fnBegin();
+
+                        // 7) Verify '~' (0xC0) console latch suppresses '[' while typing in Skyrim Console, then Esc (0x1B) clears it!
+                        fnQueue(0xC0u, 0u);
+                        fnBegin();
+                        fnQueue(0xDBu, 0u); // suppressed while console open!
+                        fnBegin();
+                        fnQueue(0x1Bu, 0u); // Esc closes console
+                        fnBegin();
+
+                        InvokeReadUniforms112(fnRead112, snap);
+                        uint hkDelta = fnHkCnt() - hkBefore;
+
+                        bool slotsOk   = (pA == 28u && pB == 28u);
+                        bool personaOk = Math.Abs(snap[80] - 2.0f) < 0.01f;    // U20.x == 2 (Dreamcore)
+                        bool hdrGainOk = Math.Abs(snap[83] - 1.45f) < 0.02f;   // U20.w == 1.45
+                        bool spellOk   = Math.Abs(snap[86] - 1.0f) < 0.01f && snap[87] > 0.80f; // U21.zw == Fire
+                        bool hudOk     = (hudHidden < 0.1f) && (snap[96] > 0.9f); // U24.x toggled 0 -> 1
+                        bool symOk     = Math.Abs(snap[104] - 1.0f) < 0.01f;   // U26.x == 1 (console '[' ignored!)
+                        bool thuumOk   = (snap[56] > 1.10f && snap[57] > 0.40f); // U14.xy standalone shockwave!
+
+                        bool hkOk      = (hkDelta == 8u);
+                        v.Passed = slotsOk && personaOk && hdrGainOk && spellOk && hudOk && symOk && thuumOk && hkOk;
+                        v.Detail = v.Passed
+                            ? string.Format(CultureInfo.InvariantCulture,
+                                "Standalone vtable[12/13] ok (0 ext exe, 8/8 keys) | ]->Per={0:0} [->Sym={1:0} =->Sp={2:0} '->Thu={3:0.00} F10/Ins HUD ok",
+                                snap[80], snap[104], snap[86], snap[56])
+                            : string.Format(CultureInfo.InvariantCulture,
+                                "V45 mismatch: slots={0}({1}/{2}) per={3}({4:0.0}) hdr={5}({6:0.00}) sp={7}({8:0.0}/{9:0.00}) hud={10}({11:0.0}->{12:0.0}) sym={13}({14:0.0}) thu={15}({16:0.00}/{17:0.00}) hk={18}({19})",
+                                slotsOk, pA, pB, personaOk, snap[80], hdrGainOk, snap[83], spellOk, snap[86], snap[87],
+                                hudOk, hudHidden, snap[96], symOk, snap[104], thuumOk, snap[56], snap[57], hkOk, hkDelta);
+                        return v;
+                    }
+                    finally
+                    {
+                        fnDetach(hAddon, hHost);
+                        fnCfg(20u, 1u);
+                    }
+                }
+            }
+            finally
+            {
+                FreeLibrary(hAddon);
+                FreeLibrary(hHost);
             }
         }
 

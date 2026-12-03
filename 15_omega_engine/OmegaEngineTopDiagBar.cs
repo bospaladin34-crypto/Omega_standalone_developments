@@ -435,9 +435,18 @@ namespace OmegaTriEngine
                 }
             }
 
-            if (_bus != null)
+            if (_bus != null && _bus.ReadTopBarDiagnostics(out _lastSnap) && _lastSnap.V2Active && !explicitDtSec.HasValue)
             {
-                _bus.ReadTopBarDiagnostics(out _lastSnap);
+                InShaderHudEnabled = _lastSnap.InShaderHudEnabled;
+                ShaderMasterEnabled = _lastSnap.ShaderMasterEnabled;
+                AutoMenuFadeEnabled = _lastSnap.AutoMenuFadeEnabled;
+                SymmetryOverride = _lastSnap.SymmetryOverride;
+                AestheticPersona = _lastSnap.AestheticPersona;
+                if (_lastSnap.PersonaContrast > 0.1f) PersonaContrast = _lastSnap.PersonaContrast;
+                PersonaVignette = _lastSnap.PersonaVignette;
+                if (_lastSnap.HdrBloomMultiplier > 0.05f && _lastSnap.HdrBloomMultiplier <= 3.5f) HdrBloomMultiplier = _lastSnap.HdrBloomMultiplier;
+                ActiveSpellSchool = _lastSnap.SpellSchoolId;
+                SpellPulseIntensity = _lastSnap.SpellIntensity;
             }
             if (_barForm != null && !_barForm.IsDisposed && _barForm.Visible)
             {

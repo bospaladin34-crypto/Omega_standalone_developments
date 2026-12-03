@@ -147,7 +147,7 @@ namespace OmegaTriEngine
                 sb.Append("{");
                 sb.Append("\"ok\":true,");
                 sb.Append("\"station\":15,");
-                sb.Append("\"service\":\"OmegaEngine v1.9.0\",");
+                sb.Append("\"service\":\"OmegaEngine v1.9.1\",");
                 sb.Append("\"suite_version\":\"3.7.0\",");
                 sb.Append("\"port\":19795,");
                 if (extraShockFlag) sb.Append("\"shockwave_triggered\":true,");
@@ -262,7 +262,7 @@ namespace OmegaTriEngine
 
                     if (path.Equals("/api/health", StringComparison.OrdinalIgnoreCase))
                     {
-                        WriteHttp(ns, "application/json; charset=utf-8", "{\"ok\":true,\"station\":15,\"service\":\"OmegaEngine v1.9.0\",\"suite_version\":\"3.7.0\",\"port\":19795}");
+                        WriteHttp(ns, "application/json; charset=utf-8", "{\"ok\":true,\"station\":15,\"service\":\"OmegaEngine v1.9.1\",\"suite_version\":\"3.7.0\",\"port\":19795}");
                         return;
                     }
                     if (path.Equals("/api/status", StringComparison.OrdinalIgnoreCase))
@@ -840,7 +840,7 @@ namespace OmegaTriEngine
         {
             return "<!DOCTYPE html><html><head><meta charset='utf-8'/>" +
                    "<meta name='viewport' content='width=device-width,initial-scale=1'/>" +
-                   "<title>OmegaEngine v1.9.0 (:19795) Remote Pad</title>" +
+                   "<title>OmegaEngine v1.9.1 (:19795) Remote Pad</title>" +
                    "<style>body{margin:0;background:#070b14;color:#e2e8f0;font-family:Segoe UI,sans-serif;padding:16px;}" +
                    "h2{margin:0 0 10px 0;color:#38bdf8;font-size:16px;}" +
                    ".grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;}" +
@@ -1108,7 +1108,7 @@ namespace OmegaTriEngine
                 return mb;
             };
 
-            Text = "ACT-Omega Suite v3.9.0 :: Station 15 OmegaEngine v1.9.0 (:19795) [AI .omsh Co-Pilot (:19791) + Keyframe Turntable + QEF Dual-Contour + 2K PBR]";
+            Text = "ACT-Omega Suite v3.9.1 :: Station 15 OmegaEngine v1.9.1 (:19795) [AI .omsh Co-Pilot (:19791) + Keyframe Turntable + QEF Dual-Contour + 2K PBR]";
             Size = new Size(1560, 910);
             MinimumSize = new Size(1180, 720);
             StartPosition = FormStartPosition.CenterScreen;
@@ -1133,7 +1133,7 @@ namespace OmegaTriEngine
             _lblTopHud.TextAlign = ContentAlignment.MiddleLeft;
             _lblTopHud.Font = new Font("Consolas", 9.5f, FontStyle.Bold);
             _lblTopHud.ForeColor = C(56, 189, 248);
-            _lblTopHud.Text = "Station 15 OmegaEngine v1.9.0 (:19795) :: Loading SHA-256 DXBC Cache + FP16 HDR Pipeline...";
+            _lblTopHud.Text = "Station 15 OmegaEngine v1.9.1 (:19795) :: Loading SHA-256 DXBC Cache + FP16 HDR Pipeline...";
             _btnTopBarToggle = new Button();
             _btnTopBarToggle.Dock = DockStyle.Right;
             _btnTopBarToggle.Width = 148;
@@ -2700,7 +2700,7 @@ namespace OmegaTriEngine
                         {
                             EngineStressSummary sum = OmegaEngineStressSuite.RunAll12Vectors();
                             Console.WriteLine(string.Format(CultureInfo.InvariantCulture,
-                                "[OMEGAENGINE v1.8.0 44-VECTOR PHASE-2 AUDIT] {0}/{1} PASS | {2} trials | RAM={3:0.00} MB ({4:0.0} ms)",
+                                "[OMEGAENGINE v1.9.1 45-VECTOR PHASE-2 AUDIT] {0}/{1} PASS | {2} trials | RAM={3:0.00} MB ({4:0.0} ms)",
                                 sum.PassedCount, sum.TotalCount, sum.TotalTrials, sum.TrimmedWorkingSetMb, sum.TotalMs));
                             for (int k = 0; k < sum.Vectors.Count; k++)
                             {

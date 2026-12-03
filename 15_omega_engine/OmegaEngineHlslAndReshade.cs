@@ -2350,7 +2350,7 @@ void PostProcessVS(in uint id : SV_VertexID, out float4 position : SV_Position, 
         public static string GetCanonicalSkyrimAeWorldShaderFx()
         {
             return @"// =============================================================================
-// OmegaTriEngine_SkyrimAE.fx (Suite v3.9.0 / Station 15 OmegaEngine v1.9.0)
+// OmegaTriEngine_SkyrimAE.fx (Suite v3.9.1 / Station 15 OmegaEngine v1.9.1)
 // SPDX-License-Identifier: BSD-3-Clause OR MIT
 // Phase 2: 512B OTRI v1.9 Bus (U0..U27) + 28px Top-Screen Live Diagnostics Strip
 // + 4 Aesthetic Personas (Classic Sovngarde / Obsidian Dark Fantasy / Liminal
@@ -2397,15 +2397,15 @@ uniform float Timer < source = ""timer""; >;
 uniform float OmegaRsFrameMs < source = ""frametime""; >;
 
 uniform bool UiShowTopDiagBar <
-    ui_label = ""Show 28px Top-Screen Omega Diagnostics HUD Strip (Alt+F2)"";
+    ui_label = ""Show 28px Top-Screen Omega Diagnostics HUD Strip (F10 / Insert / Alt+F2)"";
 > = true;
 
 uniform bool UiAutoMenuFade <
-    ui_label = ""Auto-Fade Shader in Skyrim Menus over 250ms (Alt+F6)"";
+    ui_label = ""Auto-Fade Shader in Skyrim Menus over 250ms (; / Alt+F6)"";
 > = true;
 
 uniform bool UiFollowLivePersona <
-    ui_label = ""Follow Live Top-Bar / Bus Aesthetic Persona (U20.x / Alt+F8)"";
+    ui_label = ""Follow Live In-Game Hotkey Persona (] / F11 / PgDn / Alt+F8)"";
 > = true;
 
 uniform int UiAestheticPersona <
@@ -2415,7 +2415,7 @@ uniform int UiAestheticPersona <
 > = 0;
 
 uniform bool UiUseLiveBusSymmetry <
-    ui_label = ""Follow Live Station 15 / SKSE64 Symmetry Mode (U9.x / U26.x)"";
+    ui_label = ""Follow Live In-Game Symmetry Hotkey ([ / PgUp / Alt+F3)"";
 > = true;
 
 uniform int UiSymmetryMode <
@@ -3346,7 +3346,7 @@ float4 PS_OmegaTriEngine(float4 vpos : SV_Position, float2 texcoord : TEXCOORD) 
 }
 
 technique OmegaTriEngine <
-    ui_tooltip = ""Omega Tri-Engine v1.9.0 (Phase 2: 28px Top Bar + 4 Dark-Fantasy/Dreamcore/Nihilist Personas + Half-Res RGBA16F HDR Bloom/Godrays + Water/Spell Coupling)"";
+    ui_tooltip = ""Omega Tri-Engine v1.9.1 (Phase 2: 28px Top Bar + 4 Dark-Fantasy/Dreamcore/Nihilist Personas + Half-Res RGBA16F HDR Bloom/Godrays + Water/Spell Coupling)"";
 >
 {
     pass P0_HalfHdr
@@ -3409,6 +3409,19 @@ technique OmegaTriEngine <
                 "UiWorldSpaceLock=1\r\n" +
                 "UiSheafQuestGuard=1\r\n";
             File.WriteAllText(presetIniPath, presetIni, utf8NoBom);
+
+            // Mirror exported .fxh / .fx / Preset.ini into 15_omega_engine\exports so CLI & PowerShell paths never diverge!
+            try
+            {
+                string localExp = Path.Combine(AppDomain.CurrentDomain.BaseDirectory.TrimEnd((char)92, '/'), "exports");
+                if (Directory.Exists(localExp) && !string.Equals(Path.GetFullPath(exportsDir), Path.GetFullPath(localExp), StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Copy(fxhPath, Path.Combine(localExp, "ReShade.fxh"), true);
+                    File.Copy(fxPath, Path.Combine(localExp, "OmegaTriEngine_SkyrimAE.fx"), true);
+                    File.Copy(presetIniPath, Path.Combine(localExp, "OmegaTriEngine_Preset.ini"), true);
+                }
+            }
+            catch { }
 
             byte[] fxBytes = utf8NoBom.GetBytes(fxContent);
             using (SHA256 sha = SHA256.Create())
@@ -3680,10 +3693,10 @@ technique OmegaTriEngine <
                 copiedAddon = true;
             }
 
+            UTF8Encoding utf8NoBomCfg = new UTF8Encoding(false);
             string reshadeIni = Path.Combine(gameDir, "ReShade.ini");
             if (!File.Exists(reshadeIni))
             {
-                UTF8Encoding utf8NoBom = new UTF8Encoding(false);
                 string minIni =
                     "[ADDON]\r\n" +
                     "AddonPath=.\\\r\n" +
@@ -3698,7 +3711,41 @@ technique OmegaTriEngine <
                     "[INPUT]\r\n" +
                     "KeyOverlay=113,0,1,0\r\n" +
                     "KeyEffects=145,0,0,0\r\n";
-                File.WriteAllText(reshadeIni, minIni, utf8NoBom);
+                File.WriteAllText(reshadeIni, minIni, utf8NoBomCfg);
+            }
+            else
+            {
+                try
+                {
+                    string rsTxt = File.ReadAllText(reshadeIni, Encoding.UTF8);
+                    rsTxt = System.Text.RegularExpressions.Regex.Replace(rsTxt, @"(?m)^PerformanceMode\s*=\s*1\b", "PerformanceMode=0");
+                    File.WriteAllText(reshadeIni, rsTxt, utf8NoBomCfg);
+                    System.Text.RegularExpressions.Match mPre = System.Text.RegularExpressions.Regex.Match(rsTxt, @"(?m)^PresetPath\s*=\s*(.+)$");
+                    if (mPre.Success)
+                    {
+                        string relPre = mPre.Groups[1].Value.Trim();
+                        if (relPre.StartsWith(".\\", StringComparison.Ordinal) || relPre.StartsWith("./", StringComparison.Ordinal))
+                            relPre = relPre.Substring(2);
+                        string activePreset = Path.IsPathRooted(relPre) ? relPre : Path.Combine(gameDir, relPre);
+                        if (File.Exists(activePreset) && !string.Equals(Path.GetFullPath(activePreset), Path.GetFullPath(dstPreset), StringComparison.OrdinalIgnoreCase))
+                        {
+                            string apTxt = File.ReadAllText(activePreset, Encoding.UTF8);
+                            if (apTxt.IndexOf("OmegaTriEngine@OmegaTriEngine_SkyrimAE.fx", StringComparison.OrdinalIgnoreCase) < 0)
+                            {
+                                if (System.Text.RegularExpressions.Regex.IsMatch(apTxt, @"(?m)^Techniques="))
+                                    apTxt = System.Text.RegularExpressions.Regex.Replace(apTxt, @"(?m)^Techniques=(.*)$", delegate(System.Text.RegularExpressions.Match m) {
+                                        string curT = m.Groups[1].Value.Trim();
+                                        return string.IsNullOrEmpty(curT) ? "Techniques=OmegaTriEngine@OmegaTriEngine_SkyrimAE.fx" : ("Techniques=" + curT + ",OmegaTriEngine@OmegaTriEngine_SkyrimAE.fx");
+                                    });
+                                else
+                                    apTxt = "Techniques=OmegaTriEngine@OmegaTriEngine_SkyrimAE.fx\r\n" + apTxt;
+                            }
+                            apTxt = System.Text.RegularExpressions.Regex.Replace(apTxt, @"(?m)^UiShowTopDiagBar\s*=\s*0\b", "UiShowTopDiagBar=1");
+                            File.WriteAllText(activePreset, apTxt, utf8NoBomCfg);
+                        }
+                    }
+                }
+                catch { }
             }
 
             try

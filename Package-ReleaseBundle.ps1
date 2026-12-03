@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "v3.9.0",
+    [string]$Version = "v3.9.1",
     [string]$BaselineCommit = "",
     [switch]$SkipRebuild
 )
