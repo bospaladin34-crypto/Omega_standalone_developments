@@ -20,7 +20,7 @@ function Sync-SingleUnifiedDesktopShortcut {
     $CanonicalPath = Join-Path $DesktopDir $CanonicalName
     $ArchivedCount = 0
 
-    $StationExePattern = "(OmegaLabLauncher|OmegaMirror|OmegaBrowser|OmegaAV|OmegaSynth|OmegaSonar|OmegaSheaf|OmegaPenrose|OmegaSteg|OmegaForge|OmegaShell|OmegaConductor|OmegaTensor|OmegaBraidRE|OmegaEngine|OmegaWorkbench|OmegaPocket|OmegaVault|OmegaSpatial|OmegaRnD)"
+    $StationExePattern = "(OmegaLabLauncher|OmegaMirror|OmegaBrowser|OmegaAV|OmegaSynth|OmegaSonar|OmegaSheaf|OmegaPenrose|OmegaSteg|OmegaForge|OmegaShell|OmegaConductor|OmegaTensor|OmegaBraidRE|OmegaEngine|OmegaGlyph|OmegaWorkbench|OmegaPocket|OmegaVault|OmegaSpatial|OmegaRnD)"
     $LegacyNamePattern = "^(Omega\s*(Mirror|Browser|AV|Synth|Sonar|Sheaf|Penrose|Steg|Forge|Shell|Conductor|Tensor|BraidRE|Engine|Workbench|Pocket|Vault|Spatial|Standalone|RnD|R&D\s+Lab)|ACT-Omega\s+Lab\b)"
 
     $ScanDirs = @($DesktopDir, (Join-Path $env:USERPROFILE "Desktop"), [Environment]::GetFolderPath("CommonDesktopDirectory")) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and (Test-Path -LiteralPath $_) } | Select-Object -Unique
@@ -54,7 +54,7 @@ function Sync-SingleUnifiedDesktopShortcut {
     $Lnk.WorkingDirectory = $RootDir
     $Ico = Join-Path $IconDir "omega_lab.ico"
     if (Test-Path -LiteralPath $Ico) { $Lnk.IconLocation = $Ico }
-    $Lnk.Description = "Omega Unified Lab (Single Launcher for All 15 Stations & R&D Sub-Modes)"
+    $Lnk.Description = "Omega Unified Lab (Single Launcher for All 16 Stations & R&D Sub-Modes)"
     $Lnk.Save()
     Write-Host ("  [DESKTOP CLEAN] Single shortcut active: '{0}' (archived {1} redundant .lnk icons -> workspace\archived_desktop_shortcuts)" -f $CanonicalName, $ArchivedCount) -ForegroundColor Green
 }
@@ -76,14 +76,14 @@ if (-not (Test-Path $Csc)) {
 }
 
 Write-Host "=========================================================================" -ForegroundColor Cyan
-Write-Host " OMEGA UNIFIED LABS v3.9.1 :: ZERO-NUGET 16-PASS COMPILER & VERIFIER" -ForegroundColor Cyan
+Write-Host " OMEGA UNIFIED LABS v4.0.0 :: ZERO-NUGET 17-PASS COMPILER & VERIFIER" -ForegroundColor Cyan
 Write-Host "=========================================================================" -ForegroundColor Cyan
 
 # Stop any running station binaries before recompiling in place
 $StationNames = @(
     "OmegaLabLauncher","OmegaMirror","OmegaBrowser","OmegaAV","OmegaSynth",
     "OmegaSonar","OmegaSheaf","OmegaPenrose","OmegaSteg","OmegaForge",
-    "OmegaShell","OmegaConductor","OmegaTensor","OmegaBraidRE","OmegaEngine"
+    "OmegaShell","OmegaConductor","OmegaTensor","OmegaBraidRE","OmegaEngine","OmegaGlyph","omega_glyph"
 )
 foreach ($sn in $StationNames) {
     Get-Process -Name $sn -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
@@ -282,47 +282,117 @@ $EnExportsDir = Join-Path $EnDir "exports"
 $SharedEnExportsDir = Join-Path $RepoRoot "downloads\omega_engine_exports"
 New-Item -ItemType Directory -Force -Path $EnExportsDir | Out-Null
 New-Item -ItemType Directory -Force -Path $SharedEnExportsDir | Out-Null
+function Invoke-IsolatedCargoCommand {
+    param(
+        [string]$CargoExe,
+        [string]$WorkDir,
+        [string[]]$CargoArgs
+    )
+    $SavedVars = @{}
+    $IsoKeys = @(
+        "CARGO_INCREMENTAL",
+        "RUSTFLAGS",
+        "CARGO_ENCODED_RUSTFLAGS",
+        "CARGO_TARGET_DIR",
+        "CARGO_BUILD_TARGET",
+        "CARGO_PROFILE_RELEASE_OPT_LEVEL",
+        "CARGO_PROFILE_RELEASE_LTO",
+        "CARGO_PROFILE_RELEASE_STRIP"
+    )
+    foreach ($k in $IsoKeys) {
+        $SavedVars[$k] = [Environment]::GetEnvironmentVariable($k, "Process")
+        [Environment]::SetEnvironmentVariable($k, $null, "Process")
+    }
+    [Environment]::SetEnvironmentVariable("CARGO_INCREMENTAL", "0", "Process")
+    # Non-empty CARGO_ENCODED_RUSTFLAGS overrides BOTH [build].rustflags AND [target.*].rustflags in .cargo/config.toml!
+    [Environment]::SetEnvironmentVariable("CARGO_ENCODED_RUSTFLAGS", "-Awarnings", "Process")
+    Push-Location $WorkDir
+    try {
+        $LocalTargetDir = Join-Path $WorkDir "target"
+        & $CargoExe @CargoArgs --target-dir $LocalTargetDir | Out-Host
+        return $LASTEXITCODE
+    } finally {
+        Pop-Location
+        foreach ($k in $IsoKeys) {
+            [Environment]::SetEnvironmentVariable($k, $SavedVars[$k], "Process")
+        }
+    }
+}
+
 if (-not $SkipRust) {
     $Cgo = Get-Command "cargo.exe" -ErrorAction SilentlyContinue
-    if ($Cgo) {
+    $CgoExe = if ($Cgo) { $Cgo.Source } elseif (Test-Path "$env:USERPROFILE\.cargo\bin\cargo.exe") { "$env:USERPROFILE\.cargo\bin\cargo.exe" } else { "" }
+    if ($CgoExe -ne "") {
         $CdylibTargets = @(
             @("reshade_addon",    "omega_tri_engine_addon.dll",    "OmegaTriEngine.addon64"),
             @("reshade_mock_host","omega_reshade_mock_host.dll",   "OmegaReShadeMockHost64.dll"),
             @("skse64_bridge",    "omega_skyrim_world_bridge.dll", "OmegaSkyrimWorldBridge.dll"),
             @("skse64_mock_host", "omega_skse_mock_host.dll",      "OmegaSkseMockHost64.dll")
         )
-        $PrevInc = $env:CARGO_INCREMENTAL
-        $env:CARGO_INCREMENTAL = "0"
-        try {
-            foreach ($ct in $CdylibTargets) {
-                $CrateDir = Join-Path $EnDir $ct[0]
-                $DstExp   = Join-Path $EnExportsDir $ct[2]
-                $DstShr   = Join-Path $SharedEnExportsDir $ct[2]
-                if (Test-Path (Join-Path $CrateDir "Cargo.toml")) {
-                    Push-Location $CrateDir
-                    try {
-                        & $Cgo.Source build --release --quiet | Out-Host
-                        if ($LASTEXITCODE -ne 0) {
-                            throw ("cargo build --release failed on " + $ct[0])
-                        }
-                    } finally {
-                        Pop-Location
-                    }
-                    $BuiltDll = Join-Path (Join-Path (Join-Path $CrateDir "target") "release") $ct[1]
-                    if (-not (Test-Path $BuiltDll)) {
-                        throw ("Expected compiled cdylib missing: " + $BuiltDll)
-                    }
-                    Copy-Item -Path $BuiltDll -Destination $DstExp -Force
-                    Copy-Item -Path $BuiltDll -Destination $DstShr -Force
+        foreach ($ct in $CdylibTargets) {
+            $CrateDir = Join-Path $EnDir $ct[0]
+            $DstExp   = Join-Path $EnExportsDir $ct[2]
+            $DstShr   = Join-Path $SharedEnExportsDir $ct[2]
+            if (Test-Path (Join-Path $CrateDir "Cargo.toml")) {
+                if (Test-Path -LiteralPath $DstExp) { Remove-Item -LiteralPath $DstExp -Force -ErrorAction SilentlyContinue }
+                if (Test-Path -LiteralPath $DstShr) { Remove-Item -LiteralPath $DstShr -Force -ErrorAction SilentlyContinue }
+                $BuiltDll = Join-Path (Join-Path (Join-Path $CrateDir "target") "release") $ct[1]
+                if (Test-Path -LiteralPath $BuiltDll) { Remove-Item -LiteralPath $BuiltDll -Force -ErrorAction SilentlyContinue }
+                $rc = Invoke-IsolatedCargoCommand -CargoExe $CgoExe -WorkDir $CrateDir -CargoArgs @("build", "--release", "--quiet")
+                if ($rc -ne 0) {
+                    throw ("cargo build --release failed on " + $ct[0] + " (exit " + $rc + ")")
                 }
+                if (-not (Test-Path -LiteralPath $BuiltDll)) {
+                    throw ("Expected compiled cdylib missing: " + $BuiltDll)
+                }
+                Copy-Item -LiteralPath $BuiltDll -Destination $DstExp -Force
+                Copy-Item -LiteralPath $BuiltDll -Destination $DstShr -Force
             }
-        } finally {
-            $env:CARGO_INCREMENTAL = $PrevInc
         }
     }
 }
-$EnSrc = @($CommonCfg, $CommonTriBus) + @(Get-ChildItem -Path $EnDir -Filter "*.cs" | Sort-Object Name | ForEach-Object { $_.FullName })
+$CanonicalEnCs = @(
+    "OmegaEngineCoPilotAndTurntable.cs",
+    "OmegaEngineCockpitAndServer.cs",
+    "OmegaEngineDirectComputeGpu.cs",
+    "OmegaEngineHlslAndReshade.cs",
+    "OmegaEngineMathAndAudio.cs",
+    "OmegaEngineSkseModBuilder.cs",
+    "OmegaEngineStressSuite.cs",
+    "OmegaEngineTopDiagBar.cs",
+    "OmegaEngineUniformContract.cs"
+)
+$EnSrc = @($CommonCfg, $CommonTriBus)
+foreach ($csName in $CanonicalEnCs) {
+    $csFull = Join-Path $EnDir $csName
+    if (Test-Path -LiteralPath $csFull) { $EnSrc += $csFull }
+}
 if (-not (Invoke-StationBuild "15. OmegaEngine (:19795 3D Tri-Engine)" (Join-Path $EnDir "OmegaEngine.exe") (Join-Path $IconsDir "omega_engine.ico") @() $EnSrc)) { $FailCount++ }
+
+# 16. OmegaGlyph (:19796 Zero-Crate Rust Edge-Aware ASCII, 2x4 Braille & TrueColor Image/Video Engine)
+$GlDir = Join-Path $RepoRoot "16_omega_glyph"
+$GlExe = Join-Path $GlDir "OmegaGlyph.exe"
+if ((-not $SkipRust) -and (Test-Path (Join-Path $GlDir "Cargo.toml"))) {
+    $CgoGl = Get-Command "cargo.exe" -ErrorAction SilentlyContinue
+    $CgoGlExe = if ($CgoGl) { $CgoGl.Source } elseif (Test-Path "$env:USERPROFILE\.cargo\bin\cargo.exe") { "$env:USERPROFILE\.cargo\bin\cargo.exe" } else { "" }
+    if ($CgoGlExe -ne "") {
+        $rcGl = Invoke-IsolatedCargoCommand -CargoExe $CgoGlExe -WorkDir $GlDir -CargoArgs @("build", "--release", "--quiet")
+        if ($rcGl -ne 0) {
+            Write-Host "  [FAIL] 16. OmegaGlyph cargo build --release failed" -ForegroundColor Red
+            $FailCount++
+        } else {
+            $BuiltGl = Join-Path (Join-Path (Join-Path $GlDir "target") "release") "omega_glyph.exe"
+            if (Test-Path -LiteralPath $BuiltGl) {
+                Copy-Item -LiteralPath $BuiltGl -Destination $GlExe -Force
+                $glKb = [Math]::Round(((Get-Item $GlExe).Length / 1024.0), 1)
+                Write-Host ("  [PASS] 16. OmegaGlyph (:19796 Rust Glyph+3D)   -> {0,7} KB" -f $glKb) -ForegroundColor Green
+            } else {
+                Write-Host "  [FAIL] 16. OmegaGlyph missing release binary" -ForegroundColor Red
+                $FailCount++
+            }
+        }
+    }
+}
 
 # Optional Rust #![no_std] Zero-Crate Invariant Suites (00_core_rust_audit + 14_omega_braid_re\rust_braid_re_core)
 if (-not $SkipRust) {
@@ -332,25 +402,18 @@ if (-not $SkipRust) {
             @("00_core_rust_audit", (Join-Path $RepoRoot "00_core_rust_audit"), "10/10"),
             @("omega_braid_re_core", (Join-Path $ReDir "rust_braid_re_core"), "9/9"),
             @("omega_tri_engine_core", (Join-Path $EnDir "rust_tri_engine_core"), "8/8"),
-            @("omega_skyrim_world_bridge_core", (Join-Path $EnDir "rust_skse64_core"), "9/9")
+            @("omega_skyrim_world_bridge_core", (Join-Path $EnDir "rust_skse64_core"), "9/9"),
+            @("omega_glyph", $GlDir, "4/4")
         )
         foreach ($rs in $RustSuites) {
             if (Test-Path $rs[1]) {
-                Write-Host (">>> Verifying {0} (#![no_std] Zero-Crate {1} Suite)..." -f $rs[0], $rs[2]) -ForegroundColor Cyan
-                Push-Location $rs[1]
-                $OldInc = $env:CARGO_INCREMENTAL
-                $env:CARGO_INCREMENTAL = "0"
-                try {
-                    & $CargoCmd.Source test --quiet | Out-Host
-                    if ($LASTEXITCODE -eq 0) {
-                        Write-Host ("  [PASS] {0} -> {1} #![no_std] tests verified" -f $rs[0], $rs[2]) -ForegroundColor Green
-                    } else {
-                        Write-Host ("  [FAIL] {0} cargo test failed" -f $rs[0]) -ForegroundColor Red
-                        $FailCount++
-                    }
-                } finally {
-                    $env:CARGO_INCREMENTAL = $OldInc
-                    Pop-Location
+                Write-Host (">>> Verifying {0} (Zero-Crate {1} Suite)..." -f $rs[0], $rs[2]) -ForegroundColor Cyan
+                $rcTest = Invoke-IsolatedCargoCommand -CargoExe $CargoCmd.Source -WorkDir $rs[1] -CargoArgs @("test", "--quiet")
+                if ($rcTest -eq 0) {
+                    Write-Host ("  [PASS] {0} -> {1} Rust unit tests verified" -f $rs[0], $rs[2]) -ForegroundColor Green
+                } else {
+                    Write-Host ("  [FAIL] {0} cargo test failed" -f $rs[0]) -ForegroundColor Red
+                    $FailCount++
                 }
             }
         }
@@ -363,7 +426,7 @@ if ($FailCount -gt 0) {
 
 # Optional Headless Stress-Suite Verification (All 12 Audited Binaries!)
 if ($RunStressSuites) {
-    Write-Host ">>> Running Headless Stress Suites Across All 13 Audited Stations..." -ForegroundColor Magenta
+    Write-Host ">>> Running Headless Stress Suites Across All 14 Audited Stations..." -ForegroundColor Magenta
     $StressTargets = @(
         @("OmegaLabLauncher (:19800 Chaos)", $LauncherExe),
         @("01. OmegaMirror", (Join-Path $MirrorDir "OmegaMirror.exe")),
@@ -379,6 +442,9 @@ if ($RunStressSuites) {
         @("14. OmegaBraidRE", (Join-Path $ReDir "OmegaBraidRE.exe")),
         @("15. OmegaEngine 3D", (Join-Path $EnDir "OmegaEngine.exe"))
     )
+    if (Test-Path -LiteralPath $GlExe) {
+        $StressTargets += ,@("16. OmegaGlyph (:19796)", $GlExe)
+    }
     foreach ($st in $StressTargets) {
         $lbl = $st[0]
         $exe = $st[1]
@@ -424,4 +490,4 @@ if ($CreateDesktopShortcut) {
 if (-not $SkipLaunch) {
     Start-Process -FilePath $LauncherExe -WorkingDirectory $RepoRoot
 }
-Write-Host ">>> [ALL PASS] Unified Suite v3.9.1 (15 Stations + Rust Audits) Compiled Cleanly!" -ForegroundColor Green
+Write-Host ">>> [ALL PASS] Unified Suite v4.0.0 (16 Stations + Rust Audits) Compiled Cleanly!" -ForegroundColor Green

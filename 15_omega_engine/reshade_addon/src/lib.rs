@@ -202,6 +202,7 @@ extern "system" {
     fn CloseHandle(handle: *mut c_void) -> i32;
     fn GetModuleHandleW(module_name: *const u16) -> *mut c_void;
     fn GetProcAddress(module: *mut c_void, proc_name: *const u8) -> *mut c_void;
+    fn GetEnvironmentVariableW(lp_name: *const u16, lp_buffer: *mut u16, n_size: u32) -> u32;
     fn GetTickCount64() -> u64;
     fn QueryPerformanceCounter(lp_performance_count: *mut i64) -> i32;
     fn QueryPerformanceFrequency(lp_frequency: *mut i64) -> i32;
@@ -343,6 +344,28 @@ static DEFAULT_MMF_UTF16: [u16; 29] = [
     b'U' as u16, b'n' as u16, b'i' as u16, b'f' as u16, b'o' as u16, b'r' as u16, b'm' as u16, b's' as u16,
     0,
 ];
+
+static ENV_MMF_KEY_UTF16: [u16; 19] = [
+    b'O' as u16, b'M' as u16, b'E' as u16, b'G' as u16, b'A' as u16, b'_' as u16,
+    b'T' as u16, b'R' as u16, b'I' as u16, b'_' as u16, b'M' as u16, b'M' as u16,
+    b'F' as u16, b'_' as u16, b'N' as u16, b'A' as u16, b'M' as u16, b'E' as u16,
+    0,
+];
+
+#[inline]
+unsafe fn resolve_default_or_env_mmf_utf16(scratch: *mut u16, cap: usize) -> *const u16 {
+    if !scratch.is_null() && cap >= 8 {
+        #[cfg(not(test))]
+        {
+            let n = GetEnvironmentVariableW(ENV_MMF_KEY_UTF16.as_ptr(), scratch, (cap - 1) as u32) as usize;
+            if n > 0 && n < (cap - 1) {
+                *scratch.add(n) = 0;
+                return scratch as *const u16;
+            }
+        }
+    }
+    DEFAULT_MMF_UTF16.as_ptr()
+}
 
 static MOD_RESHADE64: [u16; 14] = [
     b'R' as u16, b'e' as u16, b'S' as u16, b'h' as u16, b'a' as u16, b'd' as u16, b'e' as u16,
@@ -1076,7 +1099,9 @@ unsafe extern "C" fn on_reshade_begin_effects(
 ) {
     let mut view = G_MAP_VIEW.load(Ordering::Acquire);
     if view.is_null() {
-        let (h, v, w) = open_view_for_name(DEFAULT_MMF_UTF16.as_ptr(), true);
+        let mut env_mmf_buf = [0u16; 96];
+        let mmf_ptr = resolve_default_or_env_mmf_utf16(env_mmf_buf.as_mut_ptr(), 96);
+        let (h, v, w) = open_view_for_name(mmf_ptr, true);
         if !v.is_null() {
             if G_MAP_VIEW
                 .compare_exchange(ptr::null_mut(), v, Ordering::AcqRel, Ordering::Acquire)
@@ -1225,8 +1250,9 @@ pub unsafe extern "C" fn OmegaAddonInjectRuntime(
     runtime: *mut ReShadeEffectRuntime,
     custom_map_utf16: *const u16,
 ) -> u32 {
+    let mut env_mmf_buf = [0u16; 96];
     let name_ptr = if custom_map_utf16.is_null() {
-        DEFAULT_MMF_UTF16.as_ptr()
+        resolve_default_or_env_mmf_utf16(env_mmf_buf.as_mut_ptr(), 96)
     } else {
         custom_map_utf16
     };
@@ -1252,8 +1278,9 @@ pub unsafe extern "C" fn OmegaAddonPollAndInjectRuntime(
     runtime: *mut ReShadeEffectRuntime,
     custom_map_utf16: *const u16,
 ) -> u32 {
+    let mut env_mmf_buf = [0u16; 96];
     let name_ptr = if custom_map_utf16.is_null() {
-        DEFAULT_MMF_UTF16.as_ptr()
+        resolve_default_or_env_mmf_utf16(env_mmf_buf.as_mut_ptr(), 96)
     } else {
         custom_map_utf16
     };

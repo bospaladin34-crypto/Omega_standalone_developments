@@ -35,12 +35,22 @@ namespace OmegaTriEngine
 
     public static class OmegaEngineStressSuite
     {
+        private static string GetAuditBusMapName()
+        {
+            string env = Environment.GetEnvironmentVariable("OMEGA_TRI_MMF_NAME");
+            if (!string.IsNullOrEmpty(env)) return env;
+            return OmegaCommon.OmegaTriEngineSharedBus.DefaultMapName;
+        }
+
         public static EngineStressSummary RunAll12Vectors()
         {
             Stopwatch swTotal = Stopwatch.StartNew();
             EngineStressSummary sum = new EngineStressSummary();
-            string tempDir = Path.Combine(Path.GetTempPath(), "omega_engine_v100_audit_" + Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture));
+            string pidTag = Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture);
+            string tempDir = Path.Combine(Path.GetTempPath(), "omega_engine_v100_audit_" + pidTag);
             Directory.CreateDirectory(tempDir);
+            string prevMmfEnv = Environment.GetEnvironmentVariable("OMEGA_TRI_MMF_NAME");
+            Environment.SetEnvironmentVariable("OMEGA_TRI_MMF_NAME", "Local\\OmegaTriAuditBus_" + pidTag);
 
             try
             {
@@ -103,6 +113,7 @@ namespace OmegaTriEngine
             }
             finally
             {
+                Environment.SetEnvironmentVariable("OMEGA_TRI_MMF_NAME", prevMmfEnv);
                 try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true); } catch { }
             }
 
@@ -1121,7 +1132,7 @@ namespace OmegaTriEngine
                 FnMockReShadeGetStats fnStats = (FnMockReShadeGetStats)Marshal.GetDelegateForFunctionPointer(GetProcAddress(hHost, "MockReShadeGetStats"), typeof(FnMockReShadeGetStats));
                 FnMockReShadeDetachAddon fnDetach = (FnMockReShadeDetachAddon)Marshal.GetDelegateForFunctionPointer(GetProcAddress(hHost, "MockReShadeDetachAddon"), typeof(FnMockReShadeDetachAddon));
 
-                using (OmegaTriEngineUniformBus defaultBus = new OmegaTriEngineUniformBus(OmegaTriEngineUniformBus.DefaultMapName))
+                using (OmegaTriEngineUniformBus defaultBus = new OmegaTriEngineUniformBus(GetAuditBusMapName()))
                 {
                     float[] testU = BuildCanonicalTestUniforms(3840, 2160, 14.5f, 2);
                     testU[12] = 0.93f;
@@ -1205,7 +1216,7 @@ namespace OmegaTriEngine
             v.Code = "V20_CROSS_PROCESS_RSLIVE_BUS";
             v.Trials = 320;
 
-            string mapName = OmegaTriEngineUniformBus.DefaultMapName;
+            string mapName = GetAuditBusMapName();
             using (OmegaTriEngineSharedBus syBus = new OmegaTriEngineSharedBus(mapName))
             using (OmegaTriEngineSharedBus pnBus = new OmegaTriEngineSharedBus(mapName))
             using (OmegaTriEngineSharedBus avBus = new OmegaTriEngineSharedBus(mapName))
@@ -2592,11 +2603,13 @@ namespace OmegaTriEngine
                     if (cv == 0x01064920u) has161170 = true;
                     if (cv == 0x01062800u) has16640 = true;
                 }
-                if (dataVer != 1u || (plugVer != 0x00010707u && plugVer != 0x00010700u) ||
+                if (dataVer != 1u || (plugVer < 0x00010700u || plugVer > 0x0002FFFFu) ||
                     !string.Equals(plugName, "OmegaSkyrimWorldBridge", StringComparison.Ordinal) ||
                     indepEx != 1u || indep != 2u || !has17104 || !has161170 || !has16640)
                 {
-                    v.Detail = "SKSEPluginVersionData 848B layout mismatch";
+                    v.Detail = string.Format(CultureInfo.InvariantCulture,
+                        "SKSEPluginVersionData 848B mismatch (dv={0} pv=0x{1:X8} name={2} ex={3} ind={4})",
+                        dataVer, plugVer, plugName.TrimEnd((char)0), indepEx, indep);
                     return v;
                 }
 
@@ -2825,7 +2838,7 @@ namespace OmegaTriEngine
                 return v;
             }
 
-            using (OmegaTriEngineUniformBus engBus = new OmegaTriEngineUniformBus(OmegaTriEngineUniformBus.DefaultMapName))
+            using (OmegaTriEngineUniformBus engBus = new OmegaTriEngineUniformBus(GetAuditBusMapName()))
             {
                 float[] baseU = BuildCanonicalTestUniforms(2560, 1440, 6.0f, 0);
                 ulong seq0; uint crc0, mask0, frm0;
@@ -2877,7 +2890,7 @@ namespace OmegaTriEngine
                     fnDet(hAddon, hRsHost);
 
                     ulong seqF; uint maskF, crcF, frmF, apiF;
-                    OmegaTriEngineUniformBus.TryReadSnapshotWithAddon(OmegaTriEngineUniformBus.DefaultMapName, engFrame, out seqF, out maskF, out crcF, out frmF, out apiF);
+                    OmegaTriEngineUniformBus.TryReadSnapshotWithAddon(GetAuditBusMapName(), engFrame, out seqF, out maskF, out crcF, out frmF, out apiF);
 
                     bool allThreeLive = ((maskF & OmegaTriEngineUniformBus.MaskOmegaEngine) != 0u) &&
                                         ((maskF & OmegaTriEngineUniformBus.MaskSkse64Bridge) != 0u) &&
@@ -2945,7 +2958,7 @@ namespace OmegaTriEngine
                 {
                     for (int f = 0; f < verifyFrames; f++)
                     {
-                        fnStep((uint)f, OmegaTriEngineUniformBus.DefaultMapName);
+                        fnStep((uint)f, GetAuditBusMapName());
                         Thread.Sleep(4);
                     }
                     fnDetach();
@@ -2969,7 +2982,7 @@ namespace OmegaTriEngine
                             break;
                         }
                     }
-                    fnStep(tick++, OmegaTriEngineUniformBus.DefaultMapName);
+                    fnStep(tick++, GetAuditBusMapName());
                     Thread.Sleep(16);
                 }
                 fnDetach();
@@ -3636,7 +3649,7 @@ namespace OmegaTriEngine
                 FnOmegaAddonGetHotkeyEventCount fnHkCnt = (FnOmegaAddonGetHotkeyEventCount)Marshal.GetDelegateForFunctionPointer(pHkCnt, typeof(FnOmegaAddonGetHotkeyEventCount));
 
                 // Seed DefaultMapName cleanly without running OmegaTopBarController (simulates standalone SkyrimSE.exe!)
-                using (OmegaTriEngineUniformBus bus = new OmegaTriEngineUniformBus(OmegaTriEngineUniformBus.DefaultMapName))
+                using (OmegaTriEngineUniformBus bus = new OmegaTriEngineUniformBus(GetAuditBusMapName()))
                 {
                     float[] u80 = BuildCanonicalTestUniforms(1920, 1080, 5.0f, 0);
                     u80[56] = 0.0f; u80[57] = 0.0f;

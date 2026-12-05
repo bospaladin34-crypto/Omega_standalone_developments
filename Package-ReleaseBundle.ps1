@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "v3.9.1",
+    [string]$Version = "v4.0.0",
     [string]$BaselineCommit = "",
     [switch]$SkipRebuild
 )
@@ -52,7 +52,8 @@ $RequiredBinaries = @(
     "12_omega_conductor\OmegaConductor.exe",
     "13_omega_tensor\OmegaTensor.exe",
     "14_omega_braid_re\OmegaBraidRE.exe",
-    "15_omega_engine\OmegaEngine.exe"
+    "15_omega_engine\OmegaEngine.exe",
+    "16_omega_glyph\OmegaGlyph.exe"
 )
 
 foreach ($relBin in $RequiredBinaries) {
@@ -153,7 +154,7 @@ $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($SumsPath, (($SumLines -join [string][char]10) + [string][char]10), $Utf8NoBom)
 
 $NotesLines = @(
-    "## Unified Omega Standalone & R&D Labs $Version GM (Windows x64 -- 15 Stations)",
+    "## Unified Omega Standalone & R&D Labs $Version GM (Windows x64 -- 16 Stations)",
     "",
     "**Verified Source Baseline:** '$BaselineCommit' on 'vesper_production'",
     "**Architecture:** Zero-NuGet Windows C# 5.0 ('csc.exe' x64) + Zero-Crate '#![no_std]' Rust ('19/19' invariant tests across 2 crates) + DirectCompute 'cs_5_0' + Universal C11 Edge & RE Engines",

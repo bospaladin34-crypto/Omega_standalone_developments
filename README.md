@@ -1,4 +1,4 @@
-# Omega Standalone Developments - Unified Suite v3.9.1
+# Omega Standalone Developments - Unified Suite v4.0.0
 
 [![Windows CI](https://github.com/bospaladin34-crypto/Omega_standalone_developments/actions/workflows/ci-windows.yml/badge.svg?branch=vesper_production)](https://github.com/bospaladin34-crypto/Omega_standalone_developments/actions/workflows/ci-windows.yml)
 [![Release Bundle](https://github.com/bospaladin34-crypto/Omega_standalone_developments/actions/workflows/release-windows-x64.yml/badge.svg)](https://github.com/bospaladin34-crypto/Omega_standalone_developments/actions/workflows/release-windows-x64.yml)
@@ -8,7 +8,7 @@
 
 **Zero-Crate `#![no_std]` Rust + Zero-NuGet Native Windows C# 5.0 + DirectCompute `cs_5_0` + ReShade 6.8 / SKSE64 World-Space Graphics + Universal C11 Edge Compute Suite**
 
-`Omega_standalone_developments` packages all **15 ACT-Omega Standalone Lab Stations** (`00` Launcher + Stations `01..15`, including `OmegaBraidRE v1.4.0` and `OmegaEngine v1.9.1` with its hardware-verified *Skyrim Special Edition / Anniversary Edition* `1.7.104.0` + [SKSE64](https://skse.silverlock.org/) + [ReShade 6.8](https://reshade.me/) Phase 2 Dark-Fantasy / Dreamcore / Nihilist multi-pass HDR shader & 28 px real-time diagnostics bar) and all **5 Omega R&D Digital Lab Tracks** into a hardware-agnostic, supply-chain-proof desktop and heterogeneous edge suite that compiles from clean source in seconds using the built-in Windows `.NET Framework 4.x` compiler (`csc.exe`) and `#![no_std]` Rust (`KERNEL32.dll` only) with **zero NuGet packages, zero npm dependencies, and zero Python**.
+`Omega_standalone_developments` packages all **16 ACT-Omega Standalone Lab Stations** (`00` Launcher + Stations `01..16`, including `OmegaBraidRE v1.4.0` and `OmegaEngine v1.9.1` with its hardware-verified *Skyrim Special Edition / Anniversary Edition* `1.7.104.0` + [SKSE64](https://skse.silverlock.org/) + [ReShade 6.8](https://reshade.me/) Phase 2 Dark-Fantasy / Dreamcore / Nihilist multi-pass HDR shader & 28 px real-time diagnostics bar) and all **5 Omega R&D Digital Lab Tracks** into a hardware-agnostic, supply-chain-proof desktop and heterogeneous edge suite that compiles from clean source in seconds using the built-in Windows `.NET Framework 4.x` compiler (`csc.exe`) and `#![no_std]` Rust (`KERNEL32.dll` only) with **zero NuGet packages, zero npm dependencies, and zero Python**.
 
 ## ACT-Omega Ecosystem & Prebuilt Releases
 
@@ -16,7 +16,7 @@
 | :--- | :--- | :--- |
 | **ACT-Omega Web & Telemetry Portal** | [https://act-omega-net.dev/](https://act-omega-net.dev/) | Live architecture portal, documentation, and remote Sovereign Manifold surface |
 | **Mainline Sovereign Manifold Repo** | [bospaladin34-crypto/Sovereign-Manifold-V30-A.P.H.U.S-](https://github.com/bospaladin34-crypto/Sovereign-Manifold-V30-A.P.H.U.S-) | Upstream `ACT-Omega` mainline runtime (`https://github.com/bospaladin34-crypto/Sovereign-Manifold-V30-A.P.H.U.S-.git`) |
-| **Instant Prebuilt Windows x64 (`v3.9.1`)** | [Download Latest Prebuilt `.zip` + `SHA256SUMS.txt`](https://github.com/bospaladin34-crypto/Omega_standalone_developments/releases/latest) | Ready-to-run Windows x64 bundle (`16` signed-hash `.exe` binaries + zero-CRT `.addon64`/SKSE64 bridges + `SHA256SUMS.txt`) |
+| **Instant Prebuilt Windows x64 (`v4.0.0`)** | [Download Latest Prebuilt `.zip` + `SHA256SUMS.txt`](https://github.com/bospaladin34-crypto/Omega_standalone_developments/releases/latest) | Ready-to-run Windows x64 bundle (`16` signed-hash `.exe` binaries + zero-CRT `.addon64`/SKSE64 bridges + `SHA256SUMS.txt`) |
 
 ## 3-Step Source Quickstart (Any Windows 10 / Windows 11 PC)
 
@@ -31,13 +31,13 @@ powershell -ExecutionPolicy Bypass -File .\Init-OmegaHardware.ps1
 powershell -ExecutionPolicy Bypass -File .\Build-OmegaLabs.ps1 -RunStressSuites -CreateDesktopShortcut
 ```
 
-* **Zero-Compile Prebuilt Option**: Prefer not to run the compiler script? Grab [`Omega_Standalone_Labs_v3.9.1_win-x64_Prebuilt.zip`](https://github.com/bospaladin34-crypto/Omega_standalone_developments/releases/latest), verify its digest against `SHA256SUMS.txt`, extract anywhere, and launch `OmegaLabLauncher.exe`.
+* **Zero-Compile Prebuilt Option**: Prefer not to run the compiler script? Grab [`Omega_Standalone_Labs_v4.0.0_win-x64_Prebuilt.zip`](https://github.com/bospaladin34-crypto/Omega_standalone_developments/releases/latest), verify its digest against `SHA256SUMS.txt`, extract anywhere, and launch `OmegaLabLauncher.exe`.
 * **0 Android phones required**: Every station runs 100% locally on any Windows 10/11 PC (NVIDIA, AMD, Intel Arc, or CPU/GDI+ automatic fallback).
 * **0 external DLLs required**: `02_omega_browser` automatically uses `Microsoft.Web.WebView2` if installed locally or in your NuGet cache, and seamlessly compiles a zero-DLL Native Workbench browser/PDF harvester on `:9778` otherwise.
 * **Live Skyrim AE Phase 2 World-Space Shader, 28 px Top Diagnostics Bar & SKSE64 Mod Builder (`15_omega_engine`)**: Run `.\15_omega_engine\OmegaEngine.exe --build-skyrim-mod` (or `--top-bar` for the `WS_EX_NOACTIVATE` desktop overlay) to package drag-and-drop [Vortex](https://www.nexusmods.com/vortex) (`OmegaTriEngine_SkyrimAE_SKSE64_v1.9.1_Vortex.zip`) and Game-Root ReShade (`OmegaTriEngine_SkyrimAE_RootReShade_v1.9.1.zip`) bundles with zero-CRT `OmegaTriEngine.addon64` (`vtbl[19/22/25/27/33]`), zero-CRT `OmegaSkyrimWorldBridge.dll`, ESL `.esp`, 28 px HUD (`Alt+F2` / `F10`), 250 ms Menu Auto-Fade (`Alt+F6`), and 4 live shader personas (`Alt+F8`: Classic Sovngarde, Obsidian Dark Fantasy, Liminal Dreamcore, Stark Nihilist Monolith) + half-res `RGBA16F` Dual-Kawase HDR bloom & bilateral godrays.
 * **Plug-and-Play `0..N` Android / Linux Edge Scaling**: Plug in 1, 2, or more Android devices over USB or Wi-Fi ADB at any time to unlock live screen mirroring (`:19777`), ARMv8/ARMv9/Vulkan/NPU worker offload (`:19788/:19789`, `:19792/:19793`), and heterogeneous split-inference (`:19791`). Ephemeral OpenSSH Ed25519 keys are generated exclusively outside the repository in `%LOCALAPPDATA%\OmegaAvfSsh`.
 
-## Unified 15-Station + Deck Architecture
+## Unified 16-Station + Deck Architecture
 
 | Station | Folder | Port | Fused R&D / Graphics Capability | Core Engine Highlights |
 | :--- | :--- | :--- | :--- | :--- |
@@ -57,6 +57,7 @@ powershell -ExecutionPolicy Bypass -File .\Build-OmegaLabs.ps1 -RunStressSuites 
 | **13. OmegaTensor** | `13_omega_tensor` | `:19791` | **Track #02** `OmegaPocketFusion` | Heterogeneous split-inference coordinator across PC GPU + `0..N` edge nodes, Seqlock KV-cache hot-unplug failover (`0.015 ms`), and OpenAI-compatible `/v1/chat/completions` (`16/16` vectors) |
 | **14. OmegaBraidRE** | `14_omega_braid_re` | `:19794` | **BraidIR + E8 + `#~` CIL** (`[Shift+F7]`) | Zero-crate PE `.pdata` unwind + `IAT`/`EAT` + `RIP` strings + ECMA-335 `#~` `TypeDef`/`MethodDef` `.NET` CIL lifter, `x86_64`/`ARM64` SSA dead-flag strip, 240-root `E8` cross-patch differ & PDB/SKSE64 trampoline codegen (`18/18` vectors, `3.2 MB` CLI RAM) |
 | **15. OmegaEngine** | `15_omega_engine` | `:19795` | **Tri-Engine 60 FPS HDR + Skyrim AE v1.9.1** | SHA-256 DXBC `cs_5_0` cache (`0` FXC calls on warm boot), FP16 Dual-Kawase HDR bloom, Hermite Dual Contouring 2K PBR forge, 512 B `OTRI v1.9` (`U0..U27`) bus, 28 px Top Diagnostics Bar, 4 Dark-Fantasy/Dreamcore/Nihilist personas, and zero-CRT ReShade 6.8 + SKSE64 world-space bridge (`45/45` vectors, `1.30 MB` CLI RAM) |
+| **16. OmegaGlyph** | `16_omega_glyph` | `:19796` | **Zero-Crate Rust Glyph + 3D Video Engine** | TigerStyle zero-alloc `RenderArena`, 95-glyph `6D` staggered shape + `2x2` Sobel Structure Tensor `EdgeAscii`, ISO `2x4` Dual-TrueColor `Braille`, global-MSE `2x2` `Quadrant`, `DEC_U8_LUT` Delta-RLE `DECSET 2026` emitter (`1,000.6 FPS` HD), native PNG/PPM/BMP/Y4M codecs, and 6 procedural 3D scenes + live `512 B` `OTRI` Skyrim bridge (`12/12` vectors, `531,849` trials) |
 
 ### Skyrim AE In-Game Conflict-Free Hotkeys (`OmegaTriEngine.addon64 v1.9.1`)
 
@@ -79,7 +80,7 @@ Running `.\Init-OmegaHardware.ps1` generates `config/omega.config.json` (which i
 
 ```json
 {
-  "suite_version": "3.9.1",
+  "suite_version": "4.0.0",
   "host_alias": "my-workstation",
   "gpu_label": "AUTO_DETECT_DXGI",
   "downloads_dir": "downloads",
@@ -98,7 +99,7 @@ Running `.\Init-OmegaHardware.ps1` generates `config/omega.config.json` (which i
   * Universal C11 binary lifter & differ: `gcc -O3 -std=c11 -Wall -Wextra -Werror 14_omega_braid_re/c11_cli/omega_braid_re_cli.c -lm -o omega_braid_re_cli`
   * Zero-CRT `#![no_std]` ReShade 6.8 & SKSE64 bridges (`KERNEL32.dll` only): `cargo build --release --manifest-path 15_omega_engine/reshade_addon/Cargo.toml` and `cargo build --release --manifest-path 15_omega_engine/skse64_bridge/Cargo.toml`
 
-## Reference Hardware Verification Benchmarks (`v3.9.1`)
+## Reference Hardware Verification Benchmarks (`v4.0.0`)
 
 Verified on bare metal and GitHub Actions Windows x64 runners across a 3-device + 2-AVF-VM heterogeneous testbed (`16/16` Windows `.exe` binaries + `4/4` zero-CRT `#![no_std]` Win64 DLLs + `36/36` `#![no_std]` Rust invariant tests + `6,560,000+` randomized stress-test trials):
 
@@ -125,6 +126,7 @@ Verified on bare metal and GitHub Actions Windows x64 runners across a 3-device 
 | **`13. OmegaTensor+Pocket (:19791)`** | `16/16 PASS` | `6,081` | `E8 SQNR = 22.8 dB`, `Golay = 2,325/2,325`, `12.30 TOPS/s` heterogeneous pool |
 | **`14. OmegaBraidRE v1.4.0 (:19794)`** | `18/18 PASS` | `5,986` | `3.2 MB` RAM; PE32+/ELF64/CIL `#~`/PDB MSF 7.00 lifter + SKSE64 trampoline codegen |
 | **`15. OmegaEngine v1.9.1 (:19795 + Skyrim AE Phase 2)`** | `45/45 PASS` | `6,255,146` | `1.30 MB` trimmed CLI RAM; `15` `.dxbc` blobs in `5.68 ms`, `512 B` `OTRI v1.9` bus (`U0..U27`), 28 px Top Bar, 4 Dark-Fantasy/Dreamcore/Nihilist personas, multi-pass `RGBA16F` HDR bloom & godrays |
+| **`16. OmegaGlyph v1.0.0 (:19796 Rust Glyph+3D)`** | `12/12 PASS` | `531,849` | Zero-crate Rust; `0` post-init frame allocs, `1,000.6 FPS` HalfBlock / `628.9 FPS` Quadrant / `222.4 FPS` Hybrid / `210.6 FPS` Braille / `177.8 FPS` EdgeASCII at `160x45`, `100%` bit-exact `1T == 8T` determinism, `:19796` studio |
 
 ## License
 

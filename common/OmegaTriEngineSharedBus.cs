@@ -169,6 +169,10 @@ namespace OmegaCommon
                         _writerMutex = new Mutex(false, BuildMutexName(_mapName));
                     }
                     _hMap = CreateFileMappingW(INVALID_HANDLE_VALUE, IntPtr.Zero, PAGE_READWRITE, 0u, (uint)TotalMapBytes, _mapName);
+                    if (_hMap == IntPtr.Zero)
+                    {
+                        _hMap = OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, 0, _mapName);
+                    }
                     if (_hMap == IntPtr.Zero) return false;
                     _pView = MapViewOfFile(_hMap, FILE_MAP_READ | FILE_MAP_WRITE, 0u, 0u, UIntPtr.Zero);
                     if (_pView == IntPtr.Zero)
