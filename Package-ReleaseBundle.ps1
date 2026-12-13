@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "v6.9.0",
+    [string]$Version = "v6.9.1",
     [string]$BaselineCommit = "",
     [switch]$SkipRebuild
 )
@@ -9,7 +9,7 @@ if ([string]::IsNullOrWhiteSpace($BaselineCommit)) {
     try {
         $BaselineCommit = (& git -C $RepoRoot rev-parse --short HEAD 2>$null | Out-String).Trim()
     } catch { }
-    if ([string]::IsNullOrWhiteSpace($BaselineCommit)) { $BaselineCommit = "v6.9.0" }
+    if ([string]::IsNullOrWhiteSpace($BaselineCommit)) { $BaselineCommit = "v6.9.1" }
 }
 
 $DistDir  = Join-Path $RepoRoot "dist"
@@ -173,13 +173,13 @@ $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($SumsPath, (($SumLines -join [string][char]10) + [string][char]10), $Utf8NoBom)
 
 $NotesLines = @(
-    "## Unified Omega Standalone & R&D Labs $Version GM (Windows x64 -- 17 Stations + Project: Turyn v2.9.0)",
+    "## Unified Omega Standalone & R&D Labs $Version GM (Windows x64 -- 17 Stations + Project: Turyn v2.9.1)",
     "",
     "**Verified Source Baseline:** '$BaselineCommit' on 'project_turyn'",
-    "**Architecture:** Zero-NuGet Windows C# 5.0 ('csc.exe' x64) + Zero-Crate Rust ('186/186' unit tests across 7 crates incl. '137/137' in '17_omega_game') + Direct3D 11 SM5.0 ('vs_5_0'/'ps_5_0'/'cs_5_0') + Universal C11 Edge & RE Engines",
+    "**Architecture:** Zero-NuGet Windows C# 5.0 ('csc.exe' x64) + Zero-Crate Rust ('188/188' unit tests across 7 crates incl. '139/139' in '17_omega_game') + Direct3D 11 SM5.0 ('vs_5_0'/'ps_5_0'/'cs_5_0') + Universal C11 Edge & RE Engines",
     "",
     "### What's New in $Version",
-    "- **Station 17 -- Project: Turyn v2.9.0 ('ProjectTuryn.exe' / 'OmegaGame.exe', 0 HTTP ports, '[Shift+F4]'):** 64,693-line zero-crate Rust + 5-shader SM5.0 D3D11 G-SYNC 3D engine featuring Warp-Compacted '4/8'-warp ('50%' Turbo) & '6/8'-warp ('75%' Balanced) Reflex DRS tile retirement, 'TileAddMask[8]' zero-poisoning 'AddBox' separation, zero-spill near-first 'Pack16' CSG ('8,288 -> 0' coaxial cave-bore overflow elimination across '4/4' '--benchmark-navier' scenes), sun-backface soft-shadow early-out, Inertial Moving-Platform & Navier Monorail Convoy physics ('1,550+ UPS' Galilean super-jumps), Modular '.omlvl' Sub-Scene Prefab Stamping ('levels/prefabs/*.omlvl', '6:PREFAB' in Tab 3D Forge), Live 'F12' 20-sample Frame-Time Sparkline ('P50'/'P95'/'P99' + active DRS warps), symmetric 8-slot 30 FPS '.AVI' Recorder v3, and '198/198' headless stress vectors ('2,337,572' trials).",
+    "- **Station 17 -- Project: Turyn v2.9.1 ('ProjectTuryn.exe' / 'OmegaGame.exe', 0 HTTP ports, '[Shift+F4]'):** Zero-crate Rust + 5-shader SM5.0 D3D11 G-SYNC 3D engine featuring Surgical Pass-1 'cs_5_0' Ampere 'sm_86' 2x ThreadGroup Occupancy Hotfix ('dcl_temps: 76 -> 55 <= 64', '0' FXC 'warning X4714', '-45%' cold FXC compile & '-33.3%' DXBC footprint via unified 4-phase scalar-SDF 'eval_base_dist_glow'), Quantized 'O(1)' 'TileAddBoundsU[6]' zero-loop 'AddBox' guard, 'TileCsgTotal <= 16' single-pass 'Pack16' fast-path, Z-Morton '8x8' coherent Warp-Compacted '4/8' & '6/8' Reflex DRS, Inertial Navier Moving Monorail Convoys ('1,550+ UPS' super-jumps), Modular '.omlvl' Sub-Scene Prefabs ('levels/prefabs/*.omlvl'), Live 'F12' 20-sample Frame-Time Sparkline ('P50'/'P95'/'P99'), symmetric 8-slot 30 FPS '.AVI' Recorder v3, and '200/200' headless stress vectors.",
     "- **Station 16 -- OmegaGlyph v2.9.0 (':19796', '[Shift+F2]'):** Zero-crate Rust TigerStyle 'RenderArena', 5 TrueColor glyph/Braille/ASCII engines ('1,000.6 FPS' HD), 128 procedural 3D SDF worlds, and live '512 B' 'OTRI' Skyrim bridge ('38/38' vectors).",
     "- **Unified 17-Station Master Deck (':19800'):** Wired Stations 01..17 into 'OmegaLabLauncher.exe' with single-click launch/focus, 'Modes / City' campaign selector, '3D Forge' editor shortcut, and full 'assets/' + 'levels/' + 'levels/prefabs/' portable bundling.",
     "",

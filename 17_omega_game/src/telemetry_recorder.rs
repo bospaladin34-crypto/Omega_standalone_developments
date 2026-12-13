@@ -1786,7 +1786,7 @@ fn write_telemetry_csv_and_log(
 
     let summary = format!(
         "=========================================================================\n\
-         PROJECT: TURYN V2.9.0 (STATION 17) :: SESSION RECORDING & TELEMETRY REPORT\n\
+         PROJECT: TURYN V2.9.1 (STATION 17) :: SESSION RECORDING & TELEMETRY REPORT\n\
          =========================================================================\n\
          Session ID         : REC #{:03}\n\
          Video Artifact     : {} ({}x{} @ {} FPS MPNG AVI, {:.1} KB)\n\
@@ -2103,7 +2103,7 @@ impl InGameSessionRecorder {
             "EXPORTED TURYN_TELEMETRY_SNAPSHOT.LOG TO RECORDINGS/",
         );
         let body = format!(
-            "PROJECT: TURYN V2.9.0 :: LIVE HARDWARE TELEMETRY & LOGS SNAPSHOT\n\
+            "PROJECT: TURYN V2.9.1 :: LIVE HARDWARE TELEMETRY & LOGS SNAPSHOT\n\
              Adapter         : {}\n\
              FPS / Frame     : {:.1} FPS ({:.2} ms | 1% Low: {:.1} FPS)\n\
              Process RAM     : {:.2} MB Working Set (Peak {:.2} MB / 70.0 MB Cap)\n\
@@ -2246,7 +2246,7 @@ pub fn write_telemetry_and_logs_grid(
     grid.fill_row_bg(1, BG_HEADER);
     grid.write_centered(
         0,
-        "PROJECT: TURYN V2.9.0 :: HARDWARE TELEMETRY, RECORDER & LOGS",
+        "PROJECT: TURYN V2.9.1 :: HARDWARE TELEMETRY, RECORDER & LOGS",
         FG_CYAN,
     );
 

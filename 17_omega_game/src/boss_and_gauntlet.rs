@@ -286,7 +286,7 @@ impl Default for TurynProfileSave {
 impl TurynProfileSave {
     pub fn serialize(&self) -> String {
         format!(
-            "# Project: Turyn v2.9.0 Persistent Operative Profile\n\
+            "# Project: Turyn v2.9.1 Persistent Operative Profile\n\
              colossus_clears={}\n\
              best_colossus_sec={:.3}\n\
              best_colossus_rank={}\n\

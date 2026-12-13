@@ -2158,20 +2158,20 @@ float smax_sub(float d_w, float d_b, float k) {
 }
 
 float eval_phantom_escher_bridge(float3 p, uint biome) {
-    if (biome == 0u) {
+    [branch] if (biome == 0u) {
         float sz = sd_box3(float3(p.x, p.y - 6.2, p.z), float3(2.05, 0.24, 24.5));
         float sx = sd_box3(float3(p.x, p.y - 6.2, p.z), float3(24.5, 0.24, 2.05));
         float hole = 3.55 - max(abs(p.x), abs(p.z));
         return max(min(sz, sx), hole);
-    } else if (biome == 1u) {
+    } else [branch] if (biome == 1u) {
         float rx = sd_box3(float3(abs(p.x) - 13.5, p.y - 4.2, p.z), float3(1.75, 0.24, 13.5));
         float rz = sd_box3(float3(p.x, p.y - 4.2, abs(p.z) - 13.5), float3(13.5, 0.24, 1.75));
         return min(rx, rz);
-    } else if (biome == 2u) {
+    } else [branch] if (biome == 2u) {
         float rep = 18.0;
         float cx = p.x - rep * round(p.x / rep);
         return sd_box3(float3(cx, p.y - 5.2, 0.0), float3(1.65, 0.22, 10000.0));
-    } else if (biome == 3u) {
+    } else [branch] if (biome == 3u) {
         float md = sd_box3(float3(p.x, p.y - 9.5, p.z), float3(2.65, 0.24, 37.5));
         float ts = sd_box3(float3(p.x, p.y - 11.6, abs(p.z) - 18.0), float3(18.5, 0.24, 1.85));
         float ss = sd_box3(float3(p.x, p.y - 26.8, abs(p.z) - 18.0), float3(22.5, 0.24, 1.75));
@@ -2186,8 +2186,264 @@ float eval_phantom_escher_bridge(float3 p, uint biome) {
     }
 }
 
+// Milestone v2.9.1 Scalar-Only 5-Biome SDF Distance + Glow-Surface Evaluator:
+// Eliminates all 30 loop-hoisted `float2(d, mat)` `.yw` vector register pairs in Microsoft FXC
+// (`dcl_temps: 76 -> 54 <= 64`, `0` `warning X4714`, doubling Ampere `sm_86` occupancy to 2 ThreadGroups/SM!).
+float eval_base_dist_glow(float3 p, uint biome, out bool is_glow) {
+    float d_out = p.y + 5.2;
+    is_glow = true;
+    [branch] if (biome == 0u) {
+        float outer = min(34.0 - abs(p.x), 34.0 - abs(p.z));
+        float d_pil = sd_box3(float3(abs(p.x) - 11.0, p.y - 5.5, abs(p.z) - 11.0), float3(1.88, 5.8, 1.88)) - 0.12;
+        float spire_b = sd_box3(float3(p.x, p.y - 4.8, p.z), float3(3.2, 4.8, 3.2)) - 0.15;
+        float tz = length(float2(p.x, max(p.y - 1.8, 0.0))) - 1.85;
+        float tx = length(float2(p.z, max(p.y - 1.8, 0.0))) - 1.85;
+        float spire = max(spire_b, -min(tz, tx));
+        float cat_r = max(25.5 - max(abs(p.x), abs(p.z)), abs(p.y - 4.0) - 0.45);
+        float ry = clamp((p.z + 2.0) * 0.28, 0.0, 4.2);
+        float d_rmp = sd_box3(float3(abs(p.x) - 18.5, p.y - ry * 0.5, p.z - 5.5), float3(2.4, ry * 0.5 + 0.25, 8.0));
+        float rc = sd_torus_xz(float3(p.x, p.y - 11.2, p.z), 6.5, 0.55);
+        float rq = sd_torus_xz(float3(abs(p.x) - 16.0, p.y - 9.8, abs(p.z) - 16.0), 2.6, 0.42);
+        float d_non = min(min(min(p.y, outer), min(d_pil, spire)), min(min(cat_r, d_rmp), min(rc, rq)));
+        float jpa = length(float2(abs(p.x) - 11.0, p.z)) - 1.45;
+        float jpb = length(float2(p.x, abs(p.z) - 11.0)) - 1.45;
+        float djp = max(min(jpa, jpb), abs(p.y - 0.15) - 0.22);
+        is_glow = (djp < d_non);
+        d_out = min(d_non, djp);
+    } else [branch] if (biome == 1u) {
+        float d7 = p.y + 1.4;
+        float outer = min(32.0 - abs(p.x), 32.0 - abs(p.z));
+        float mb = sd_box3(float3(p.x, p.y - 0.6, p.z), float3(3.2, 0.9, 24.0));
+        float cb = sd_box3(float3(p.x, p.y - 0.6, p.z), float3(24.0, 0.9, 3.2));
+        float ca = sd_box3(float3(p.x, p.y - 2.0, p.z), float3(5.2, 2.2, 5.2)) - 0.15;
+        float isl = sd_box3(float3(abs(p.x) - 13.5, p.y - 1.4, abs(p.z) - 13.5), float3(3.8, 2.0, 3.8));
+        float a1 = sd_torus_xz(float3(p.x, abs(p.z) - 11.0, p.y - 13.8), 6.4, 0.52);
+        float rt = sd_torus_xz(float3(p.x, p.y - 12.2, p.z), 5.5, 0.52);
+        float d_non = min(outer, min(min(min(mb, cb), min(ca, isl)), min(a1, rt)));
+        float jp = max(length(float2(abs(p.x) - 13.5, abs(p.z) - 13.5)) - 1.35, abs(p.y - 3.45) - 0.22);
+        is_glow = (d7 <= d_non) || (jp < d_non);
+        d_out = min(min(d7, d_non), jp);
+    } else [branch] if (biome == 2u) {
+        float rep = 18.0;
+        float cx = p.x - rep * round(p.x / rep);
+        float cz = p.z - rep * round(p.z / rep);
+        float pil = sd_box3(float3(abs(cx) - 5.8, p.y - 5.5, abs(cz) - 5.8), float3(1.38, 5.8, 1.38)) - 0.10;
+        float sb = sd_box3(float3(cx, p.y - 8.2, abs(cz) - 5.8), float3(5.8, 0.45, 0.95));
+        float rng = sd_torus_xz(float3(cx, p.y - 10.5, cz), 2.8, 0.42);
+        float d_non = min(p.y, min(min(pil, sb), rng));
+        float jp = max(length(float2(cx, cz)) - 1.35, abs(p.y - 0.14) - 0.20);
+        is_glow = (jp < d_non);
+        d_out = min(d_non, jp);
+    } else [branch] if (biome == 3u) {
+        float ax = abs(p.x);
+        float az = abs(p.z);
+        float d = p.y + 3.4;
+        bool ig = true;
+        if (max(37.53 - p.z, p.y - 24.02) < d) {
+            float falls = sd_box3(float3(p.x, p.y - 10.2, p.z - 38.5), float3(4.3, 13.8, 0.95));
+            float u_res = sd_box3(float3(p.x, p.y - 18.2, p.z - 46.8), float3(16.0, 0.85, 3.8));
+            d = min(d, min(falls, u_res));
+        }
+        float d_w0 = d;
+        d = min(d, sd_box3(float3(ax - 46.5, p.y + 1.8, p.z), float3(42.0, 1.8, 52.0)));
+        if (max(p.z + 41.48, p.y - 0.02) < d) {
+            float h_pr = sd_box3(float3(p.x, p.y + 0.65, p.z + 60.0), float3(14.5, 0.65, 18.5));
+            float h_wg = sd_box3(float3(ax - 28.0, p.y + 0.65, p.z + 56.0), float3(6.5, 0.65, 10.5));
+            d = min(d, min(h_pr, h_wg));
+        }
+        if (max(max(ax - 18.22, az - 18.62), p.y - 5.24) < d) {
+            float br_s = sd_box3(float3(p.x, p.y + 0.45, p.z + 13.0), float3(5.2, 0.45, 3.4));
+            float br_n = sd_box3(float3(p.x, p.y + 0.45, p.z - 15.0), float3(5.2, 0.45, 3.6));
+            float hwy_d = sd_box3(float3(p.x, p.y - 4.85, p.z - 1.0), float3(18.2, 0.35, 2.8));
+            float ry = clamp((p.z + 11.0) * 0.45, 0.0, 5.0);
+            float hwy_r = sd_box3(float3(ax - 14.4, p.y - ry * 0.5, p.z + 5.2), float3(2.1, ry * 0.5 + 0.22, 6.2));
+            d = min(d, min(min(br_s, br_n), min(hwy_d, hwy_r)));
+        }
+        [branch] if (max(max(11.08 - p.y, p.y - 19.62), ax - 38.22) < d) {
+            float pod_w = sd_box3(float3(ax - 19.6, p.y - 11.35, p.z), float3(1.65, 0.25, 38.5));
+            float mid_w = sd_box3(float3(ax - 21.4, p.y - 19.35, p.z - 1.5), float3(1.45, 0.25, 39.5));
+            float sky19 = sd_box3(float3(p.x, p.y - 19.32, p.z), float3(21.6, 0.28, 2.15));
+            float dam_c = sd_box3(float3(p.x, p.y - 19.30, p.z - 40.5), float3(25.5, 0.30, 2.65));
+            float aly_b = sd_box3(float3(ax - 32.8, p.y - 19.32, az - 9.0), float3(5.4, 0.28, 1.95));
+            d = min(d, min(min(pod_w, mid_w), min(sky19, min(dam_c, aly_b))));
+        }
+        [branch] if (max(max(42.98 - ax, ax - 64.02), max(az - 46.02, p.y - 19.62)) < d) {
+            float o_via = sd_box3(float3(ax - 54.0, p.y - 8.15, p.z), float3(3.2, 0.28, 46.0));
+            float v_ry  = clamp((p.z + 30.0) * 0.42, 0.0, 8.35);
+            float o_rmp = sd_box3(float3(ax - 50.0, p.y - v_ry * 0.5, p.z + 20.0), float3(2.2, v_ry * 0.5 + 0.24, 10.5));
+            float o_s19 = sd_box3(float3(ax - 53.5, p.y - 19.32, az - 18.0), float3(10.5, 0.28, 2.05));
+            d = min(d, min(o_via, min(o_rmp, o_s19)));
+        }
+        if (d < d_w0) ig = false;
+        [branch] if (p.y < 1.25) {
+            float sump_env = max(max(ax - 16.46, p.y - 1.22), max(-8.22 - p.y, az - 29.22));
+            if (-sump_env > d) {
+                float s_tub = sd_box3(float3(ax - 14.2, p.y + 5.8, p.z + 1.5), float3(2.25, 2.0, 27.7));
+                float s_vlt = sd_box3(float3(p.x, p.y + 6.25, p.z), float3(16.4, 1.95, 6.8));
+                float s_shs = sd_box3(float3(ax - 14.2, p.y + 3.3, p.z + 26.5), float3(1.85, 4.5, 2.65));
+                float s_shn = sd_box3(float3(ax - 14.2, p.y + 3.3, p.z - 23.5), float3(1.85, 4.5, 2.65));
+                float s_void = min(min(s_tub, s_vlt), min(s_shs, s_shn));
+                if (-s_void > d) {
+                    d = -s_void;
+                    ig = false;
+                }
+            }
+        }
+        [branch] if (p.y < -3.65 && max(max(ax - 15.82, p.y + 7.11), az - 6.42) < d) {
+            float s_wtr = max(max(p.y + 8.02, ax - 15.8), az - 6.4);
+            if (s_wtr < d) { d = s_wtr; ig = true; }
+            float s_alt = sd_box3(float3(p.x, p.y + 7.55, p.z), float3(4.8, 0.42, 4.2));
+            float s_cat = sd_box3(float3(p.x, p.y + 7.55, p.z), float3(15.6, 0.35, 1.85));
+            float s_dck = min(s_alt, s_cat);
+            if (s_dck < d) { d = s_dck; ig = false; }
+        }
+        float d_pre_twr = d;
+        if (max(max(2.56 - ax, ax - 6.97), max(az - 38.02, p.y - 9.78)) < d) {
+            float mono_b = sd_box3(float3(ax - 3.1, p.y - 9.4, p.z), float3(0.52, 0.36, 38.0));
+            float hwy_p = sd_box3(float3(ax - 6.2, p.y - 2.4, p.z - 1.0), float3(0.75, 2.6, 0.95));
+            d = min(d, min(mono_b, hwy_p));
+        }
+        [branch] if (max(min(17.7 - ax, 37.7 - az), p.y - 38.05) < d) {
+            d = min(d, max(min(88.0 - ax, 84.0 - az), p.y - 16.0));
+            if (max(min(82.98 - ax, 76.98 - az), p.y - 38.02) < d) {
+                float clf_n = sd_box3(float3(ax - 52.0, p.y - 19.0, p.z - 80.5), float3(36.0, 19.0, 3.5));
+                float hrb_b = sd_box3(float3(ax - 46.0, p.y - 13.5, p.z + 80.5), float3(8.5, 13.5, 3.2));
+                float ew_sw = sd_box3(float3(ax - 85.5, p.y - 16.5, az - 28.0), float3(2.5, 16.5, 12.0));
+                d = min(d, min(clf_n, min(hrb_b, ew_sw)));
+            }
+            [branch] if (max(max(17.88 - ax, ax - 28.92), max(az - 42.52, p.y - 32.82)) < d) {
+                float blk_i = clamp(round(p.z / 18.0), -2.0, 2.0);
+                float qz = p.z - 18.0 * blk_i;
+                float qx = ax - 23.4;
+                float pod_b = sd_box3(float3(qx, p.y - 5.8, qz), float3(5.4, 5.8, 6.4)) - 0.10;
+                float arc_z = length(float2(qx + 3.4, max(p.y - 2.2, 0.0))) - 1.55;
+                float arc_x = length(float2(qz, max(p.y - 2.2, 0.0))) - 1.55;
+                float pod = max(pod_b, -min(arc_z, arc_x));
+                float pod_p = sd_box3(float3(ax - 18.22, p.y - 12.02, abs(qz) - 3.6), float3(0.28, 0.44, 1.45));
+                float mid_s = sd_box3(float3(qx - 0.8, p.y - 15.6, qz), float3(4.0, 4.0, 4.8)) - 0.06;
+                float p_rm  = sd_box3(float3(qx - 0.8, p.y - 14.2, qz), float3(2.7, 2.15, 3.4));
+                float p_dr  = sd_box3(float3(qx + 1.8, p.y - 13.8, qz), float3(1.65, 1.75, 1.55));
+                float p_wn  = sd_box3(float3(qx - 0.8, p.y - 14.4, qz), float3(1.15, 0.95, 5.2));
+                float mid_t = max(mid_s, -min(p_rm, min(p_dr, p_wn)));
+                float spr_t = sd_box3(float3(qx - 1.2, p.y - 23.2, qz), float3(2.8, 3.6, 3.2)) - 0.05;
+                float spr_a = sd_box3(float3(qx - 3.4, p.y - 29.8, abs(qz) - 2.5), float3(0.45, 3.0, 0.45));
+                d = min(d, min(min(pod, pod_p), min(mid_t, min(spr_t, spr_a))));
+            }
+            [branch] if (max(max(31.73 - ax, ax - 47.22), max(az - 42.02, p.y - 31.62)) < d) {
+                float blk_i = clamp(round(p.z / 18.0), -2.0, 2.0);
+                float qz = p.z - 18.0 * blk_i;
+                float brz_ew = sd_box3(float3(0.0, p.y - 2.3, qz), float3(60.0, 2.4, 2.4));
+                float oz_i = clamp(round((p.z + 9.0) / 18.0), -1.0, 2.0);
+                float oz = p.z - (18.0 * oz_i - 9.0);
+                float ox = ax - 42.0;
+                float o_pod = sd_box3(float3(ox, p.y - 11.8, oz), float3(5.2, 11.8, 6.2));
+                float o_crn = sd_box3(float3(ox - 1.2, p.y - 15.8, oz), float3(3.4, 15.8, 4.0));
+                float o_meg = max(min(o_pod, o_crn), -brz_ew);
+                float ret_s = sd_box3(float3(ax - 33.5, p.y - 7.5, p.z), float3(1.75, 10.5, 42.0));
+                float aly_a = length(float2(qz, max(p.y - 2.3, 0.0))) - 1.85;
+                float ret_w = max(ret_s, -min(aly_a, brz_ew));
+                d = min(d, min(o_meg, ret_w));
+            }
+            [branch] if (max(max(60.60 - ax, ax - 72.40), max(az - 31.30, p.y - 34.88)) < d) {
+                float tz_i = clamp(round(p.z / 24.0), -1.0, 1.0);
+                float tz = p.z - 24.0 * tz_i;
+                float tx = ax - 66.5;
+                float tw_p = sd_box3(float3(tx, p.y - 9.3, tz), float3(5.8, 9.3, 7.2)) - 0.08;
+                float tw_a = length(float2(tx + 3.6, max(p.y - 2.3, 0.0))) - 1.75;
+                float tw_s = sd_box3(float3(tx - 0.6, p.y - 17.4, abs(tz) - 3.2), float3(3.2, 17.4, 2.4)) - 0.06;
+                d = min(d, min(max(tw_p, -tw_a), tw_s));
+            }
+            if (max(38.08 - p.z, p.y - 19.22) < d) {
+                d = min(d, sd_box3(float3(ax - 40.0, p.y - 8.6, p.z - 40.5), float3(35.8, 10.6, 2.4)));
+            }
+            [branch] if (max(p.z + 38.48, p.y - 26.88) < d) {
+                float sea_r = sd_box3(float3(p.x, p.y - 7.0, p.z + 40.5), float3(76.0, 9.5, 2.0));
+                float h_gat = length(float2(ax - 4.4, max(p.y - 2.6, 0.0))) - 2.35;
+                d = min(d, max(sea_r, -h_gat));
+                if (max(ax - 3.62, p.z + 67.38) < d) {
+                    float lh_b = sd_box3(float3(p.x, p.y - 8.4, p.z + 71.0), float3(3.5, 8.4, 3.5)) - 0.10;
+                    float lh_a = length(float2(p.x, max(p.y - 2.2, 0.0))) - 1.65;
+                    float lh_c = sd_box3(float3(p.x, p.y - 21.8, p.z + 71.0), float3(2.1, 5.0, 2.1)) - 0.06;
+                    d = min(d, min(max(lh_b, -lh_a), lh_c));
+                }
+            }
+        }
+        [branch] if (max(12.75 - p.y, p.y - 30.70) < d) {
+            if (max(ax - 15.48, max(-24.48 - p.z, p.z - 25.92)) < d) {
+                float gz_i = clamp(round((p.z - 2.0) / 16.0), -1.0, 1.0);
+                float gz = (p.z - 2.0) - 16.0 * gz_i;
+                float gr_g = sd_torus_xz(float3(p.x, p.y - 14.6, gz), 3.2, 0.46);
+                float gr_b = sd_torus_xz(float3(ax - 12.0, p.y - 13.2, az - 15.0), 2.4, 0.42);
+                float gr_s = sd_torus_xz(float3(ax - 12.5, p.y - 24.2, az - 9.0), 2.5, 0.44);
+                float gr_z = sd_torus_xz(float3(p.x, p.y - 30.2, p.z - 22.0), 3.4, 0.48);
+                d = min(d, min(min(gr_g, gr_b), min(gr_s, gr_z)));
+            }
+            if (max(50.72 - ax, ax - 57.28) < d) {
+                d = min(d, sd_torus_xz(float3(ax - 54.0, p.y - 22.8, az - 18.0), 2.8, 0.46));
+            }
+            if (max(ax - 3.68, p.z + 52.32) < d) {
+                d = min(d, sd_torus_xz(float3(p.x, p.y - 21.5, p.z + 56.0), 3.2, 0.46));
+            }
+        }
+        if (d < d_pre_twr) ig = false;
+        float d_pre_jp = d;
+        [branch] if (max(-7.88 - p.y, p.y - 20.00) < d) {
+            if (max(max(-7.87 - p.y, p.y + 7.43), 12.98 - ax) < d) {
+                float jpss = length(float2(ax - 14.2, p.z + 26.5)) - 1.20;
+                float jpsn = length(float2(ax - 14.2, p.z - 23.5)) - 1.20;
+                d = min(d, max(min(jpss, jpsn), abs(p.y + 7.65) - 0.20));
+            }
+            if (p.y - 0.39 < d) {
+                float jps = length(float2(ax - 9.5, p.z + 13.0)) - 1.40;
+                float jpn = length(float2(ax - 9.5, p.z - 15.0)) - 1.40;
+                float jpa = length(float2(ax - 16.4, p.z)) - 1.35;
+                float jpo = length(float2(ax - 50.5, az - 18.0)) - 1.45;
+                float jph = length(float2(p.x, p.z + 58.0)) - 1.45;
+                d = min(d, max(min(min(min(jps, jpn), jpa), min(jpo, jph)), abs(p.y - 0.15) - 0.22));
+            }
+            if (max(max(8.31 - p.y, p.y - 8.79), 52.63 - ax) < d) {
+                d = min(d, max(length(float2(ax - 54.0, p.z)) - 1.35, abs(p.y - 8.55) - 0.22));
+            }
+            if (max(max(11.51 - p.y, p.y - 11.99), 18.13 - ax) < d) {
+                d = min(d, max(length(float2(ax - 19.4, az - 9.0)) - 1.25, abs(p.y - 11.75) - 0.22));
+            }
+            if (max(max(19.51 - p.y, p.y - 19.99), 19.93 - ax) < d) {
+                d = min(d, max(length(float2(ax - 21.2, az - 18.0)) - 1.25, abs(p.y - 19.75) - 0.22));
+            }
+        }
+        if (d < d_pre_jp) ig = true;
+        is_glow = ig;
+        d_out = d;
+    } else {
+        float d7 = p.y + 5.2;
+        float v_walls = min(min(36.0 - abs(p.x), 36.0 - abs(p.z)), 28.5 - p.y);
+        float r_xz = length(p.xz);
+        float c_ring = max(abs(r_xz - 11.5) - 3.3, abs(p.y + 0.65) - 0.65);
+        float cw_ns  = sd_box3(float3(p.x, p.y + 0.65, abs(p.z) - 24.0), float3(5.2, 0.65, 12.0));
+        float cw_ew  = sd_box3(float3(abs(p.x) - 21.5, p.y + 0.65, p.z), float3(8.0, 0.65, 4.2));
+        float g_dck  = sd_box3(float3(abs(p.x) - 27.5, p.y - 7.25, p.z), float3(4.2, 0.35, 26.0));
+        float g_ry   = clamp((p.z + 18.0) * 0.34, 0.0, 7.6);
+        float g_rmp  = sd_box3(float3(abs(p.x) - 21.5, p.y - g_ry * 0.5, p.z + 7.0), float3(2.2, g_ry * 0.5 + 0.25, 11.5));
+        float cl_wk  = sd_box3(float3(abs(p.x) - 13.5, p.y - 25.12, p.z), float3(3.2, 0.32, 28.0));
+        float cl_cr  = sd_box3(float3(p.x, p.y - 25.12, abs(p.z) - 12.0), float3(16.5, 0.32, 2.8));
+        float decks  = min(min(min(c_ring, cw_ns), min(cw_ew, g_dck)), min(g_rmp, min(cl_wk, cl_cr)));
+        float m_pil = sd_box3(float3(abs(p.x) - 16.2, p.y - 11.5, abs(p.z) - 16.2), float3(2.25, 14.0, 2.25)) - 0.14;
+        float m_rib = sd_box3(float3(abs(p.x) - 31.5, p.y - 14.0, p.z - 12.0 * round(p.z / 12.0)), float3(1.4, 15.0, 1.1));
+        float gr_c = sd_torus_xz(float3(p.x, p.y - 15.2, p.z), 9.6, 0.52);
+        float gr_q = sd_torus_xz(float3(abs(p.x) - 19.5, p.y - 14.4, abs(p.z) - 18.5), 2.7, 0.44);
+        float d_non = min(min(v_walls, decks), min(min(m_pil, m_rib), min(gr_c, gr_q)));
+        float jp_r = max(length(float2(abs(p.x) - 10.2, abs(p.z) - 10.2)) - 1.38, abs(p.y - 0.15) - 0.22);
+        float jp_s = max(length(float2(p.x, p.z + 18.0)) - 1.42, abs(p.y - 0.15) - 0.22);
+        float djp  = min(jp_r, jp_s);
+        is_glow = (d7 <= d_non) || (djp < d_non);
+        d_out = min(min(d7, d_non), djp);
+    }
+    return d_out;
+}
+
 float2 eval_base_arena(float3 p, uint biome) {
-    if (biome == 0u) {
+    float2 out_arena = float2(p.y + 5.2, 7.0);
+    [branch] if (biome == 0u) {
         float d = p.y;
         float mat = 1.0;
         float outer = min(34.0 - abs(p.x), 34.0 - abs(p.z));
@@ -2218,8 +2474,8 @@ float2 eval_base_arena(float3 p, uint biome) {
         float jpb = length(float2(p.x, abs(p.z) - 11.0)) - 1.45;
         float djp = max(min(jpa, jpb), abs(p.y - 0.15) - 0.22);
         if (djp < d) { d = djp; mat = 3.0; }
-        return float2(d, mat);
-    } else if (biome == 1u) {
+        out_arena = float2(d, mat);
+    } else [branch] if (biome == 1u) {
         float d = p.y + 1.4;
         float mat = 7.0;
         float outer = min(32.0 - abs(p.x), 32.0 - abs(p.z));
@@ -2239,8 +2495,8 @@ float2 eval_base_arena(float3 p, uint biome) {
 
         float jp = max(length(float2(abs(p.x) - 13.5, abs(p.z) - 13.5)) - 1.35, abs(p.y - 3.45) - 0.22);
         if (jp < d) { d = jp; mat = 3.0; }
-        return float2(d, mat);
-    } else if (biome == 2u) {
+        out_arena = float2(d, mat);
+    } else [branch] if (biome == 2u) {
         float d = p.y;
         float mat = 1.0;
         float rep = 18.0;
@@ -2257,8 +2513,8 @@ float2 eval_base_arena(float3 p, uint biome) {
 
         float jp = max(length(float2(cx, cz)) - 1.35, abs(p.y - 0.14) - 0.20);
         if (jp < d) { d = jp; mat = 3.0; }
-        return float2(d, mat);
-    } else if (biome == 3u) {
+        out_arena = float2(d, mat);
+    } else [branch] if (biome == 3u) {
         float ax = abs(p.x);
         float az = abs(p.z);
         float d = p.y + 3.4;
@@ -2288,7 +2544,7 @@ float2 eval_base_arena(float3 p, uint biome) {
             float low_b = min(min(br_s, br_n), min(hwy_d, hwy_r));
             if (low_b < d) { d = low_b; mat = 1.0; }
         }
-        if (max(max(11.08 - p.y, p.y - 19.62), ax - 38.22) < d) {
+        [branch] if (max(max(11.08 - p.y, p.y - 19.62), ax - 38.22) < d) {
             float pod_w = sd_box3(float3(ax - 19.6, p.y - 11.35, p.z), float3(1.65, 0.25, 38.5));
             float mid_w = sd_box3(float3(ax - 21.4, p.y - 19.35, p.z - 1.5), float3(1.45, 0.25, 39.5));
             float sky19 = sd_box3(float3(p.x, p.y - 19.32, p.z), float3(21.6, 0.28, 2.15));
@@ -2297,7 +2553,7 @@ float2 eval_base_arena(float3 p, uint biome) {
             float hi_w = min(min(pod_w, mid_w), min(sky19, min(dam_c, aly_b)));
             if (hi_w < d) { d = hi_w; mat = 1.0; }
         }
-        if (max(max(42.98 - ax, ax - 64.02), max(az - 46.02, p.y - 19.62)) < d) {
+        [branch] if (max(max(42.98 - ax, ax - 64.02), max(az - 46.02, p.y - 19.62)) < d) {
             float o_via = sd_box3(float3(ax - 54.0, p.y - 8.15, p.z), float3(3.2, 0.28, 46.0));
             float v_ry  = clamp((p.z + 30.0) * 0.42, 0.0, 8.35);
             float o_rmp = sd_box3(float3(ax - 50.0, p.y - v_ry * 0.5, p.z + 20.0), float3(2.2, v_ry * 0.5 + 0.24, 10.5));
@@ -2306,7 +2562,7 @@ float2 eval_base_arena(float3 p, uint biome) {
             if (ov_s < d) { d = ov_s; mat = 1.0; }
         }
 
-        if (p.y < 1.25) {
+        [branch] if (p.y < 1.25) {
             float sump_env = max(max(ax - 16.46, p.y - 1.22), max(-8.22 - p.y, az - 29.22));
             if (-sump_env > d) {
                 float s_tub = sd_box3(float3(ax - 14.2, p.y + 5.8, p.z + 1.5), float3(2.25, 2.0, 27.7));
@@ -2320,7 +2576,7 @@ float2 eval_base_arena(float3 p, uint biome) {
                 }
             }
         }
-        if (p.y < -3.65 && max(max(ax - 15.82, p.y + 7.11), az - 6.42) < d) {
+        [branch] if (p.y < -3.65 && max(max(ax - 15.82, p.y + 7.11), az - 6.42) < d) {
             float s_wtr = max(max(p.y + 8.02, ax - 15.8), az - 6.4);
             if (s_wtr < d) { d = s_wtr; mat = 7.0; }
             float s_alt = sd_box3(float3(p.x, p.y + 7.55, p.z), float3(4.8, 0.42, 4.2));
@@ -2337,7 +2593,7 @@ float2 eval_base_arena(float3 p, uint biome) {
         }
 
         float twr_env = max(min(17.7 - ax, 37.7 - az), p.y - 38.05);
-        if (twr_env < d) {
+        [branch] if (twr_env < d) {
             float prm_w = max(min(88.0 - ax, 84.0 - az), p.y - 16.0);
             if (prm_w < d) { d = prm_w; mat = 2.0; }
             if (max(min(82.98 - ax, 76.98 - az), p.y - 38.02) < d) {
@@ -2348,7 +2604,7 @@ float2 eval_base_arena(float3 p, uint biome) {
                 if (pf_m < d) { d = pf_m; mat = 2.0; }
             }
 
-            if (max(max(17.88 - ax, ax - 28.92), max(az - 42.52, p.y - 32.82)) < d) {
+            [branch] if (max(max(17.88 - ax, ax - 28.92), max(az - 42.52, p.y - 32.82)) < d) {
                 float blk_i = clamp(round(p.z / 18.0), -2.0, 2.0);
                 float qz = p.z - 18.0 * blk_i;
                 float qx = ax - 23.4;
@@ -2371,7 +2627,7 @@ float2 eval_base_arena(float3 p, uint biome) {
                 if (d_in < d) { d = d_in; mat = 2.0; }
             }
 
-            if (max(max(31.73 - ax, ax - 47.22), max(az - 42.02, p.y - 31.62)) < d) {
+            [branch] if (max(max(31.73 - ax, ax - 47.22), max(az - 42.02, p.y - 31.62)) < d) {
                 float blk_i = clamp(round(p.z / 18.0), -2.0, 2.0);
                 float qz = p.z - 18.0 * blk_i;
                 float brz_ew = sd_box3(float3(0.0, p.y - 2.3, qz), float3(60.0, 2.4, 2.4));
@@ -2390,7 +2646,7 @@ float2 eval_base_arena(float3 p, uint biome) {
                 if (d_mg < d) { d = d_mg; mat = 2.0; }
             }
 
-            if (max(max(60.60 - ax, ax - 72.40), max(az - 31.30, p.y - 34.88)) < d) {
+            [branch] if (max(max(60.60 - ax, ax - 72.40), max(az - 31.30, p.y - 34.88)) < d) {
                 float tz_i = clamp(round(p.z / 24.0), -1.0, 1.0);
                 float tz = p.z - 24.0 * tz_i;
                 float tx = ax - 66.5;
@@ -2406,7 +2662,7 @@ float2 eval_base_arena(float3 p, uint biome) {
                 if (dam_b < d) { d = dam_b; mat = 2.0; }
             }
 
-            if (max(p.z + 38.48, p.y - 26.88) < d) {
+            [branch] if (max(p.z + 38.48, p.y - 26.88) < d) {
                 float sea_r = sd_box3(float3(p.x, p.y - 7.0, p.z + 40.5), float3(76.0, 9.5, 2.0));
                 float h_gat = length(float2(ax - 4.4, max(p.y - 2.6, 0.0))) - 2.35;
                 float sea_s = max(sea_r, -h_gat);
@@ -2421,7 +2677,7 @@ float2 eval_base_arena(float3 p, uint biome) {
             }
         }
 
-        if (max(12.75 - p.y, p.y - 30.70) < d) {
+        [branch] if (max(12.75 - p.y, p.y - 30.70) < d) {
             if (max(ax - 15.48, max(-24.48 - p.z, p.z - 25.92)) < d) {
                 float gz_i = clamp(round((p.z - 2.0) / 16.0), -1.0, 1.0);
                 float gz = (p.z - 2.0) - 16.0 * gz_i;
@@ -2442,7 +2698,7 @@ float2 eval_base_arena(float3 p, uint biome) {
             }
         }
 
-        if (max(-7.88 - p.y, p.y - 20.00) < d) {
+        [branch] if (max(-7.88 - p.y, p.y - 20.00) < d) {
             if (max(max(-7.87 - p.y, p.y + 7.43), 12.98 - ax) < d) {
                 float jpss = length(float2(ax - 14.2, p.z + 26.5)) - 1.20;
                 float jpsn = length(float2(ax - 14.2, p.z - 23.5)) - 1.20;
@@ -2471,7 +2727,7 @@ float2 eval_base_arena(float3 p, uint biome) {
                 if (jp2 < d) { d = jp2; mat = 3.0; }
             }
         }
-        return float2(d, mat);
+        out_arena = float2(d, mat);
     } else {
         float d = p.y + 5.2;
         float mat = 7.0;
@@ -2504,7 +2760,8 @@ float2 eval_base_arena(float3 p, uint biome) {
         float jp_s = max(length(float2(p.x, p.z + 18.0)) - 1.42, abs(p.y - 0.15) - 0.22);
         float djp  = min(jp_r, jp_s);
         if (djp < d) { d = djp; mat = 3.0; }
-        return float2(d, mat);
+        out_arena = float2(d, mat);
     }
+    return out_arena;
 }
 "#;

@@ -76,7 +76,7 @@ if (-not (Test-Path $Csc)) {
 }
 
 Write-Host "=========================================================================" -ForegroundColor Cyan
-Write-Host " OMEGA UNIFIED LABS v6.9.0 :: ZERO-NUGET 18-PASS COMPILER & VERIFIER" -ForegroundColor Cyan
+Write-Host " OMEGA UNIFIED LABS v6.9.1 :: ZERO-NUGET 18-PASS COMPILER & VERIFIER" -ForegroundColor Cyan
 Write-Host "=========================================================================" -ForegroundColor Cyan
 
 # Stop any running station binaries before recompiling in place
@@ -432,7 +432,7 @@ if (-not $SkipRust) {
             @("omega_skyrim_world_bridge_core", (Join-Path $EnDir "rust_skse64_core"), "9/9"),
             @("omega_skyrim_world_bridge_v192", (Join-Path $EnDir "skse64_bridge"), "6/6"),
             @("omega_glyph", $GlDir, "7/7"),
-            @("project_turyn (omega_game)", $GmDir, "137/137")
+            @("project_turyn (omega_game)", $GmDir, "139/139")
         )
         foreach ($rs in $RustSuites) {
             if (Test-Path $rs[1]) {
@@ -475,7 +475,7 @@ if ($RunStressSuites) {
         $StressTargets += ,@("16. OmegaGlyph (:19796)", $GlExe)
     }
     if (Test-Path -LiteralPath $TurynExe) {
-        $StressTargets += ,@("17. Project: Turyn (v2.9.0)", $TurynExe)
+        $StressTargets += ,@("17. Project: Turyn (v2.9.1)", $TurynExe)
     }
     foreach ($st in $StressTargets) {
         $lbl = $st[0]
@@ -522,4 +522,4 @@ if ($CreateDesktopShortcut) {
 if (-not $SkipLaunch) {
     Start-Process -FilePath $LauncherExe -WorkingDirectory $RepoRoot
 }
-Write-Host ">>> [ALL PASS] Unified Suite v6.9.0 (17 Stations + Rust Audits) Compiled Cleanly!" -ForegroundColor Green
+Write-Host ">>> [ALL PASS] Unified Suite v6.9.1 (17 Stations + Rust Audits) Compiled Cleanly!" -ForegroundColor Green

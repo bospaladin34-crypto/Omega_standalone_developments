@@ -641,15 +641,15 @@ namespace OmegaStandaloneLab
                 "  2. 128 Procedural 3D SDF Worlds + cs_5_0 Pass 1+2 VRAM Ping-Pong & Dual-Kawase HDR:\r\n" +
                 "     3D topological morph DSL (=~>), interactive 6DoF mouse-orbit viewport on :19796,\r\n" +
                 "     4-shot Storyboard Co-Pilot, and 48 kHz 2-stream stereo .AVI / .APNG / .WAV export.\r\n"));
-            list.Add(new ManualChapter("19. Project: Turyn v2.9.0 (Station 17) - Flagship Zero-Crate Rust + HLSL 3D Game Engine",
-                "PROJECT: TURYN v2.9.0 (17_omega_game, [Shift+F4]) - OMEGALABS FLAGSHIP 3D GAME ENGINE\r\n" +
+            list.Add(new ManualChapter("19. Project: Turyn v2.9.1 (Station 17) - Flagship Zero-Crate Rust + HLSL 3D Game Engine",
+                "PROJECT: TURYN v2.9.1 (17_omega_game, [Shift+F4]) - OMEGALABS FLAGSHIP 3D GAME ENGINE\r\n" +
                 "======================================================================================\r\n" +
                 "  1. Pure Native Win32 + D3D11 G-SYNC Flip-Model Engine (0 External Crates, 0 HTTP Ports):\r\n" +
-                "     64,693 lines of zero-crate Rust + 5x SM5.0 HLSL (vs_5_0/ps_5_0/cs_5_0), Hardware G-SYNC\r\n" +
-                "     141 FPS pacer (Key V), Ctrl+V Warp-Compacted 4/8 & 6/8 Reflex DRS Governor, Contact-\r\n" +
-                "     Hardening Shadows, Analytic Volumetric God-Rays, 16-layer Toksvig PBR & D3D11 Watchdog.\r\n" +
+                "     Zero-crate Rust + 5x SM5.0 HLSL (vs_5_0/ps_5_0/cs_5_0), Pass-1 sm_86 2x Occupancy\r\n" +
+                "     Hotfix (dcl_temps=55<=64, 0 X4714), Hardware G-SYNC 141 FPS pacer (Key V), Ctrl+V\r\n" +
+                "     Z-Morton 4/8 & 6/8 Reflex DRS, Volumetric God-Rays, 16-layer Toksvig PBR & Watchdog.\r\n" +
                 "  2. Hybrid 131K-Vertex .OBJ + 5x 3D SDF Biomes + Saturated 256/256+ CSG Destruction:\r\n" +
-                "     TileAddMask[8] zero-poisoning AddBox separation + near-first uint4 Pack16 CSG (0 coaxial\r\n" +
+                "     Quantized O(1) TileAddBoundsU[6] AddBox guard + near-first uint4 Pack16 CSG (0 coaxial\r\n" +
                 "     cave-bore overflow rays), O(log N) InstanceTlasBvh, persistent 3-worker .OBJ vertex pool,\r\n" +
                 "     single-pass Escher ray-portals, 90/180-deg wall-gravity & 4-tier domino collapses.\r\n" +
                 "  3. Navier Falls 4-District City, Moving Monorail Convoys, 6 Weapons & Act I-III Bosses:\r\n" +

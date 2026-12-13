@@ -78,11 +78,11 @@ pub struct GameAuditReport {
     pub summary_line: String,
 }
 
-pub fn run_all_198_game_stress_vectors() -> Result<GameAuditReport, String> {
+pub fn run_all_200_game_stress_vectors() -> Result<GameAuditReport, String> {
     let t0 = std::time::Instant::now();
     let mut trials: u64 = 0;
     let mut passed = 0usize;
-    let total = 198usize;
+    let total = 200usize;
 
     // -------------------------------------------------------------------------
     // G01: Math3D Vectors, Matrices, Ray-AABB & Analytic SDF Primitives
@@ -6321,8 +6321,8 @@ pub fn run_all_198_game_stress_vectors() -> Result<GameAuditReport, String> {
         for c in 0..64 {
             row0.push((menu.grid.texels[c][0] as u8) as char);
         }
-        if !row0.contains("PROJECT: TURYN V2.9.0") {
-            return Err(format!("G106: Pause Deck missing PROJECT: TURYN V2.6.0 (`{}`)", row0));
+        if !row0.contains("PROJECT: TURYN V2.9.1") {
+            return Err(format!("G106: Pause Deck missing PROJECT: TURYN V2.9.1 (`{}`)", row0));
         }
         menu.selected_row = 2;
         menu.selected_campaign_stage = 7; // CITY: NAVIER FALLS (N)
@@ -7432,13 +7432,13 @@ pub fn run_all_198_game_stress_vectors() -> Result<GameAuditReport, String> {
         let _ = std::fs::remove_dir_all(&tmp_dir);
         if rep.frames_written < 12
             || rec.reused_frame_buffers < 8
-            || !log_body.contains("PROJECT: TURYN V2.9.0 (STATION 17)")
+            || !log_body.contains("PROJECT: TURYN V2.9.1 (STATION 17)")
         {
             return Err(format!(
                 "G131: Recorder pool reuse failed (written={}, reused={}, header_ok={})",
                 rep.frames_written,
                 rec.reused_frame_buffers,
-                log_body.contains("PROJECT: TURYN V2.9.0 (STATION 17)")
+                log_body.contains("PROJECT: TURYN V2.9.1 (STATION 17)")
             ));
         }
         trials += (rep.frames_written as u64) * 64 * 48;
@@ -9076,8 +9076,8 @@ pub fn run_all_198_game_stress_vectors() -> Result<GameAuditReport, String> {
             &logs,
             true,
         );
-        if !grid.row_string(0).contains("PROJECT: TURYN V2.9.0") {
-            return Err(format!("G172: Telemetry header not bumped to V2.6.0: `{}`", grid.row_string(0)));
+        if !grid.row_string(0).contains("PROJECT: TURYN V2.9.1") {
+            return Err(format!("G172: Telemetry header not bumped to V2.9.1: `{}`", grid.row_string(0)));
         }
         trials += (96 * 54) as u64;
         passed += 1;
@@ -9431,8 +9431,8 @@ pub fn run_all_198_game_stress_vectors() -> Result<GameAuditReport, String> {
             &logs,
             true,
         );
-        if !grid.row_string(0).contains("PROJECT: TURYN V2.9.0") {
-            return Err(format!("G180: Telemetry header not bumped to V2.8.0: `{}`", grid.row_string(0)));
+        if !grid.row_string(0).contains("PROJECT: TURYN V2.9.1") {
+            return Err(format!("G180: Telemetry header not bumped to V2.9.1: `{}`", grid.row_string(0)));
         }
         trials += (96 * 54) as u64;
         passed += 1;
@@ -9752,8 +9752,8 @@ pub fn run_all_198_game_stress_vectors() -> Result<GameAuditReport, String> {
             &logs,
             true,
         );
-        if !grid.row_string(0).contains("PROJECT: TURYN V2.9.0") {
-            return Err(format!("G190: Telemetry header not bumped to V2.8.0: `{}`", grid.row_string(0)));
+        if !grid.row_string(0).contains("PROJECT: TURYN V2.9.1") {
+            return Err(format!("G190: Telemetry header not bumped to V2.9.1: `{}`", grid.row_string(0)));
         }
         trials += (96 * 54) as u64;
         passed += 1;
@@ -9767,28 +9767,51 @@ pub fn run_all_198_game_stress_vectors() -> Result<GameAuditReport, String> {
     // PACK16 + INERTIAL MONORAIL CONVOYS + .OMLVL PREFABS + F12 SPARKLINE (G191..G198)
     // =========================================================================
 
-    // G191: Warp-Compacted `4/8`-Warp (`50%` DRS) & `6/8`-Warp (`75%` DRS) Tile Mapping Bijection
+    // G191: Z-Morton Warp-Compacted `4/8`-Warp (`50%` DRS) & `6/8`-Warp (`75%` DRS) `8x8` Coherent Tile Bijection
     {
-        let mut seen50 = [false; 256];
-        for gidx in 0..128u32 {
-            let sy = (gidx >> 3) & 15;
-            let sx = ((gidx & 7) << 1) | (sy & 1);
-            let flat = (sy * 16 + sx) as usize;
-            if ((sx ^ sy) & 1) != 0 || seen50[flat] {
-                return Err(format!("G191: Invalid 50% DRS mapping gidx={} -> ({},{})", gidx, sx, sy));
+        for gidx in 0..512u32 {
+            if ((gidx * 171) >> 9) != (gidx / 3) {
+                return Err(format!("G191: Fast div3 identity failed at gidx={}", gidx));
             }
-            seen50[flat] = true;
             trials += 1;
+        }
+        let mut seen50 = [false; 256];
+        for warp in 0..4u32 {
+            let (mut min_x, mut max_x, mut min_y, mut max_y) = (16u32, 0u32, 16u32, 0u32);
+            for lane in 0..32u32 {
+                let gidx = warp * 32 + lane;
+                let q = gidx >> 1;
+                let sub = gidx & 1;
+                let qx = (q & 1) | ((q >> 1) & 2) | ((q >> 2) & 4);
+                let qy = ((q >> 1) & 1) | ((q >> 2) & 2) | ((q >> 3) & 4);
+                let sy = (qy << 1) + sub;
+                let sx = (qx << 1) + sub;
+                let flat = (sy * 16 + sx) as usize;
+                if ((sx ^ sy) & 1) != 0 || seen50[flat] {
+                    return Err(format!("G191: Invalid 50% Z-Morton DRS gidx={} -> ({},{})", gidx, sx, sy));
+                }
+                seen50[flat] = true;
+                min_x = min_x.min(sx);
+                max_x = max_x.max(sx);
+                min_y = min_y.min(sy);
+                max_y = max_y.max(sy);
+                trials += 1;
+            }
+            if (max_x - min_x) >= 8 || (max_y - min_y) >= 8 {
+                return Err(format!("G191: 50% DRS warp {} exceeded 8x8 pixel cone ({}..{}, {}..{})", warp, min_x, max_x, min_y, max_y));
+            }
         }
         let mut seen75 = [false; 256];
         for gidx in 0..192u32 {
-            let q = gidx / 3;
+            let q = (gidx * 171) >> 9;
             let rem = gidx - q * 3;
-            let sx = ((q & 7) << 1) + if rem == 1 { 1 } else { 0 };
-            let sy = ((q >> 3) << 1) + if rem == 2 { 1 } else { 0 };
+            let qx = (q & 1) | ((q >> 1) & 2) | ((q >> 2) & 4);
+            let qy = ((q >> 1) & 1) | ((q >> 2) & 2) | ((q >> 3) & 4);
+            let sx = (qx << 1) + if rem == 1 { 1 } else { 0 };
+            let sy = (qy << 1) + if rem == 2 { 1 } else { 0 };
             let flat = (sy * 16 + sx) as usize;
             if ((sx & 1) == 1 && (sy & 1) == 1) || seen75[flat] {
-                return Err(format!("G191: Invalid 75% DRS mapping gidx={} -> ({},{})", gidx, sx, sy));
+                return Err(format!("G191: Invalid 75% Z-Morton DRS gidx={} -> ({},{})", gidx, sx, sy));
             }
             seen75[flat] = true;
             trials += 1;
@@ -10129,7 +10152,7 @@ pub fn run_all_198_game_stress_vectors() -> Result<GameAuditReport, String> {
         let rec = crate::telemetry_recorder::InGameSessionRecorder::new(std::env::temp_dir().join("turyn_g198_rec"));
         let mut grid = crate::pause_and_campaign::MenuGridBuffer::new();
         crate::telemetry_recorder::write_telemetry_and_logs_grid(&mut grid, "RTX 3050", &sampler.latest, &rec, &logs, true);
-        if !grid.row_string(0).contains("PROJECT: TURYN V2.9.0")
+        if !grid.row_string(0).contains("PROJECT: TURYN V2.9.1")
             || !grid.row_string(2).contains("DRS:4/8W")
         {
             return Err(format!("G198: Unexpected F12 rows: r0=`{}` r2=`{}`", grid.row_string(0), grid.row_string(2)));
@@ -10138,12 +10161,139 @@ pub fn run_all_198_game_stress_vectors() -> Result<GameAuditReport, String> {
         passed += 1;
     }
 
+    // =========================================================================
+    // MILESTONE v2.9.1: PASS-1 `cs_5_0` DXBC / AMPERE `sm_86` 2X OCCUPANCY HOTFIX
+    // (`dcl_temps: 76 -> 54 <= 64`, `0` `X4714`, O(1) `TileAddBoundsU`, SCALAR SDF)
+    // =========================================================================
+
+    // G199: Quantized `O(1)` `TileAddBoundsU[6]` Conservative Superset & Scalar `eval_base_dist_glow` Contract
+    {
+        let hlsl = crate::d3d11_swapchain::build_game_hdr_hlsl();
+        for tok in [
+            "TileAddBoundsU[6]",
+            "TileCsgTotal",
+            "eval_base_dist_glow",
+            "(gidx * 171u) >> 9u",
+            "drs_out != 0u",
+        ] {
+            if !hlsl.contains(tok) {
+                return Err(format!("G199: Missing v2.9.1 Pass-1 GPU occupancy token `{}`", tok));
+            }
+            trials += 4;
+        }
+        let any_start = hlsl
+            .find("bool any_tile_add_reaches(")
+            .ok_or_else(|| "G199: Missing any_tile_add_reaches".to_string())?;
+        let any_end = hlsl[any_start..]
+            .find('}')
+            .ok_or_else(|| "G199: Unclosed any_tile_add_reaches".to_string())?;
+        let any_body = &hlsl[any_start..any_start + any_end];
+        if any_body.contains("for (") || any_body.contains("while (") || any_body.contains("AllCsg[") {
+            return Err("G199: any_tile_add_reaches still contains inner loop or AllCsg fetch".into());
+        }
+
+        // Verify quantized TileAddBoundsU[6] is a 100% conservative superset across 1,024 spatial probes
+        let add_boxes = [
+            (Vec3::new(-16.2, 0.9, -20.0), 0.85f32),
+            (Vec3::new(16.2, 0.9, -20.0), 0.85f32),
+            (Vec3::new(-16.2, 0.9, 18.0), 0.85f32),
+            (Vec3::new(16.2, 0.9, 18.0), 0.85f32),
+        ];
+        let mut bounds_u = [u32::MAX, u32::MAX, u32::MAX, 0u32, 0u32, 0u32];
+        for &(c, r) in &add_boxes {
+            let ext = r + 0.065;
+            let qlo = [
+                ((c.x - ext + 2048.0).clamp(0.0, 4096.0) * 1000.0) as u32,
+                ((c.y - ext + 2048.0).clamp(0.0, 4096.0) * 1000.0) as u32,
+                ((c.z - ext + 2048.0).clamp(0.0, 4096.0) * 1000.0) as u32,
+            ];
+            let qhi = [
+                ((c.x + ext + 2048.0).clamp(0.0, 4096.0) * 1000.0) as u32 + 2,
+                ((c.y + ext + 2048.0).clamp(0.0, 4096.0) * 1000.0) as u32 + 2,
+                ((c.z + ext + 2048.0).clamp(0.0, 4096.0) * 1000.0) as u32 + 2,
+            ];
+            for a in 0..3 {
+                bounds_u[a] = bounds_u[a].min(qlo[a]);
+                bounds_u[3 + a] = bounds_u[3 + a].max(qhi[a]);
+            }
+        }
+        let bmin = Vec3::new(
+            bounds_u[0] as f32 * 0.001 - 2048.0,
+            bounds_u[1] as f32 * 0.001 - 2048.0,
+            bounds_u[2] as f32 * 0.001 - 2048.0,
+        );
+        let bmax = Vec3::new(
+            bounds_u[3] as f32 * 0.001 - 2048.0,
+            bounds_u[4] as f32 * 0.001 - 2048.0,
+            bounds_u[5] as f32 * 0.001 - 2048.0,
+        );
+        let mut seed = 0x2910_A11Bu32;
+        let mut skipped_far = 0usize;
+        for i in 0..1024usize {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let p = if i < 256 {
+                let &(c, r) = &add_boxes[i & 3];
+                let jx = (((seed & 0xFF) as f32 / 255.0) - 0.5) * (r * 2.4);
+                let jy = ((((seed >> 8) & 0xFF) as f32 / 255.0) - 0.5) * (r * 2.4);
+                let jz = ((((seed >> 16) & 0xFF) as f32 / 255.0) - 0.5) * (r * 2.4);
+                c + Vec3::new(jx, jy, jz)
+            } else {
+                Vec3::new(
+                    (((seed & 0x3FF) as f32 / 1023.0) - 0.5) * 180.0,
+                    (((seed >> 10) & 0x3FF) as f32 / 1023.0) * 38.0,
+                    ((((seed >> 20) & 0x3FF) as f32 / 1023.0) - 0.5) * 180.0,
+                )
+            };
+            let d = 0.25 + ((i % 17) as f32) * 0.18;
+            let exact = add_boxes.iter().any(|&(c, r)| {
+                let dp = (p - c).abs();
+                dp.x.max(dp.y.max(dp.z)) - r - 0.06 < d
+            });
+            let dp_box = Vec3::new(
+                (bmin.x - p.x).max(p.x - bmax.x),
+                (bmin.y - p.y).max(p.y - bmax.y),
+                (bmin.z - p.z).max(p.z - bmax.z),
+            );
+            let fast_o1 = dp_box.x.max(dp_box.y.max(dp_box.z)) < d;
+            if exact && !fast_o1 {
+                return Err(format!("G199: Non-conservative TileAddBoundsU false negative at {:?} d={}", p, d));
+            }
+            if !fast_o1 {
+                skipped_far += 1;
+            }
+            trials += 1;
+        }
+        if skipped_far < 500 {
+            return Err(format!("G199: Expected >=500 open-air fast skips, got {}", skipped_far));
+        }
+        passed += 1;
+    }
+
+    // G200: Live `d3dcompiler_47.dll` SM5.0 Pass-1 `cs_5_0` DXBC Disassembly & Zero-`X4714` Occupancy Gate
+    {
+        let audit = crate::d3d11_swapchain::prewarm_and_audit_sm50_dxbc_occupancy()?;
+        if audit.dcl_temps == 0 || audit.dcl_temps > 64 {
+            return Err(format!(
+                "G200: Pass-1 cs_5_0 dcl_temps={} exceeds 64-register (16,384/256) Ampere sm_86 occupancy ceiling!",
+                audit.dcl_temps
+            ));
+        }
+        if audit.has_indexable_temp || audit.has_x4714_warning || audit.prewarmed_shaders != 5 {
+            return Err(format!(
+                "G200: Pass-1 DXBC occupancy violation: {:?}",
+                audit
+            ));
+        }
+        trials += (audit.instruction_slots.max(1024)) as u64;
+        passed += 1;
+    }
+
     if passed != total {
         return Err(format!("Expected {} passed vectors, got {}", total, passed));
     }
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
     let summary_line = format!(
-        "[PROJECT: TURYN v2.9.0 198-VECTOR WARP-DRS+TILEADDMASK+NEARFIRST-PACK16+MONORAIL-CONVOYS+OMLVL-PREFABS+SPARKLINE AUDIT] {}/{} PASS | {} trials | {:.1} ms",
+        "[PROJECT: TURYN v2.9.1 200-VECTOR SM86-2X-OCCUPANCY+ZMORTON-DRS+O1-TILEADDBOUNDS+MONORAILS+PREFABS+SPARKLINE AUDIT] {}/{} PASS | {} trials | {:.1} ms",
         passed, total, trials, elapsed_ms
     );
     Ok(GameAuditReport {
@@ -10154,7 +10304,10 @@ pub fn run_all_198_game_stress_vectors() -> Result<GameAuditReport, String> {
     })
 }
 
-/// Backwards-compatible aliases calling the full 198-vector Project: Turyn v2.9.0 audit.
+/// Backwards-compatible aliases calling the full 200-vector Project: Turyn v2.9.1 audit.
+pub fn run_all_198_game_stress_vectors() -> Result<GameAuditReport, String> {
+    run_all_200_game_stress_vectors()
+}
 pub fn run_all_190_game_stress_vectors() -> Result<GameAuditReport, String> {
     run_all_198_game_stress_vectors()
 }

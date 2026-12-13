@@ -1794,7 +1794,7 @@ impl InteractiveWorldState {
         );
         grid.write_centered(
             25,
-            "PROJECT: TURYN V2.9.0 :: WARP-DRS, MONORAIL CONVOYS & .OMLVL PREFABS",
+            "PROJECT: TURYN V2.9.1 :: WARP-DRS, MONORAIL CONVOYS & .OMLVL PREFABS",
             FG_SLATE,
         );
     }

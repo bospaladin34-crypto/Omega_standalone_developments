@@ -901,7 +901,7 @@ fn main() {
         0.0,
         LogCategory::Boot,
         &format!(
-            "BOOT PROJECT: TURYN V2.9.0 | RAM {:.1}MB | WARP-DRS + TILEADD + MONORAILS + PREFABS",
+            "BOOT PROJECT: TURYN V2.9.1 | RAM {:.1}MB | SM86-2X-OCCUPANCY + ZMORTON-DRS + MONORAILS + PREFABS",
             telem_sampler.latest.working_set_mb
         ),
     );
@@ -3325,7 +3325,7 @@ fn main() {
             std::process::exit(1);
         }
         println!(
-            "[OK] Rendered {}x{} Project: Turyn v2.9.0 frame (arena={:?}, pause={}, editor={}, glyph={}) -> {}",
+            "[OK] Rendered {}x{} Project: Turyn v2.9.1 frame (arena={:?}, pause={}, editor={}, glyph={}) -> {}",
             opt.width,
             opt.height,
             world.biome,
@@ -3341,7 +3341,7 @@ fn main() {
     // Live Pure Native Win32 + D3D11 + XInput OmegaGame v1.7.0 Engine Loop
     // =========================================================================
     println!("=========================================================================");
-    println!(" PROJECT: TURYN v2.9.0 :: STATION 17 WARP-COMPACTED DRS + TILEADDMASK + MONORAILS + .OMLVL PREFABS");
+    println!(" PROJECT: TURYN v2.9.1 :: STATION 17 SM86 2X OCCUPANCY + ZMORTON DRS + MONORAILS + .OMLVL PREFABS");
     println!(" Pause & Manual : ESC (Keyboard) or START (Xbox) -> Pause, 12 Sectors & Help!");
     println!(" G-SYNC Pacer   : Press V Anytime -> G-SYNC 141 FPS / UNCAPPED / VSYNC");
     println!(" Act III & City : 7=Act III Abyss | 8=Singularity Boss | N=Navier II | 6=Astrolabe");
@@ -3349,7 +3349,7 @@ fn main() {
 
     let init_t0 = Instant::now();
     let mut window = match NativeWindow::create_hidden(
-        "Station 17 :: Project: Turyn v2.9.0 [Warp-Compacted DRS + TileAddMask 256-CSG + Monorail Convoys + Forge Prefabs]",
+        "Station 17 :: Project: Turyn v2.9.1 [SM86 2x Occupancy + Z-Morton DRS + Monorail Convoys + Forge Prefabs]",
         opt.width,
         opt.height,
     ) {
@@ -5275,7 +5275,7 @@ fn main() {
                 String::new()
             };
             let title = format!(
-                "Station 17 :: Project: Turyn v2.9.0 | {}{}{} | {:.0} FPS [{}] | RAM:{:.1}MB | CSG:{}/256 | {}",
+                "Station 17 :: Project: Turyn v2.9.1 | {}{}{} | {:.0} FPS [{}] | RAM:{:.1}MB | CSG:{}/256 | {}",
                 rec_t,
                 pad_str,
                 mode_str,
@@ -5454,7 +5454,7 @@ fn run_deterministic_navier_csg_benchmark() {
     };
 
     println!("=========================================================================");
-    println!(" PROJECT: TURYN v2.9.0 :: 4-SCENE NAVIER 256+131 CSG & TLAS BVH A1-B-A2 BENCH");
+    println!(" PROJECT: TURYN v2.9.1 :: 4-SCENE NAVIER 256+131 CSG & TLAS BVH A1-B-A2 BENCH");
     println!("=========================================================================");
 
     // Scene 1: REC #028 153/256 CSG Grazing Skyscraper Corridor (`pos = (-16.9, 12.9, 4.6)`)
@@ -5926,9 +5926,9 @@ mod tests {
 
     #[test]
     fn test_full_40_vector_game_stress_suite() {
-        let rep = omega_game::stress_audit::run_all_198_game_stress_vectors().expect("198-vector v2.9.0 game audit");
-        assert_eq!(rep.passed, 198);
-        assert_eq!(rep.total, 198);
+        let rep = omega_game::stress_audit::run_all_200_game_stress_vectors().expect("200-vector v2.9.1 game audit");
+        assert_eq!(rep.passed, 200);
+        assert_eq!(rep.total, 200);
     }
 
     #[test]
@@ -9404,7 +9404,7 @@ mod tests {
         }
         let mut grid = omega_game::pause_and_campaign::MenuGridBuffer::new();
         write_telemetry_and_logs_grid(&mut grid, "RTX 3050", &sampler.latest, &rec, &logs, true);
-        assert!(grid.row_string(0).contains("PROJECT: TURYN V2.9.0"));
+        assert!(grid.row_string(0).contains("PROJECT: TURYN V2.9.1"));
         let r2 = grid.row_string(2);
         assert!(r2.contains("FT[") && r2.contains("P50:") && r2.contains("P95:") && r2.contains("DRS:4/8W"), "r2={}", r2);
     }
@@ -9424,6 +9424,59 @@ mod tests {
         assert!(opt.v29_3dforge_modular_prefab_preview);
         assert!(opt.v29_f12_sparkline_percentiles_drs_preview);
         assert!(opt.navier_falls_mode && opt.editor_mode);
+    }
+
+    #[test]
+    fn test_v291_zmorton_drs_warp_8x8_cone_and_div3_bijection() {
+        for gidx in 0..512u32 {
+            assert_eq!((gidx * 171) >> 9, gidx / 3);
+        }
+        let mut seen50 = [false; 256];
+        for warp in 0..4u32 {
+            let (mut min_x, mut max_x, mut min_y, mut max_y) = (16u32, 0u32, 16u32, 0u32);
+            for lane in 0..32u32 {
+                let gidx = warp * 32 + lane;
+                let q = gidx >> 1;
+                let sub = gidx & 1;
+                let qx = (q & 1) | ((q >> 1) & 2) | ((q >> 2) & 4);
+                let qy = ((q >> 1) & 1) | ((q >> 2) & 2) | ((q >> 3) & 4);
+                let sy = (qy << 1) + sub;
+                let sx = (qx << 1) + sub;
+                assert_eq!((sx ^ sy) & 1, 0);
+                let idx = (sy * 16 + sx) as usize;
+                assert!(!seen50[idx]);
+                seen50[idx] = true;
+                min_x = min_x.min(sx);
+                max_x = max_x.max(sx);
+                min_y = min_y.min(sy);
+                max_y = max_y.max(sy);
+            }
+            assert!(max_x - min_x < 8 && max_y - min_y < 8);
+        }
+        assert_eq!(seen50.iter().filter(|&&v| v).count(), 128);
+    }
+
+    #[test]
+    fn test_v291_hlsl_scalar_sdf_o1_tile_add_bounds_and_dxbc_occupancy() {
+        let hlsl = build_game_hdr_hlsl();
+        for tok in [
+            "TileAddBoundsU[6]",
+            "TileCsgTotal",
+            "eval_base_dist_glow",
+            "(gidx * 171u) >> 9u",
+            "drs_out != 0u",
+        ] {
+            assert!(hlsl.contains(tok), "Missing v2.9.1 HLSL token `{}`", tok);
+        }
+        let audit = omega_game::d3d11_swapchain::prewarm_and_audit_sm50_dxbc_occupancy()
+            .expect("d3dcompiler_47 DXBC occupancy audit");
+        assert!(
+            audit.dcl_temps > 0 && audit.dcl_temps <= 64,
+            "Expected dcl_temps <= 64, got {:?}",
+            audit
+        );
+        assert!(!audit.has_indexable_temp && !audit.has_x4714_warning);
+        assert_eq!(audit.prewarmed_shaders, 5);
     }
 
 }

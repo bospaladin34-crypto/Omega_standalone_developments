@@ -707,7 +707,7 @@ impl PauseMenuState {
         self.grid.fill_row_bg(1, BG_HEADER);
         self.grid.write_centered(
             0,
-            "PROJECT: TURYN V2.9.0 :: PANOPTICON ARTIFACT UPGRADE FORGE",
+            "PROJECT: TURYN V2.9.1 :: PANOPTICON ARTIFACT UPGRADE FORGE",
             FG_CYAN,
         );
         let sub = format!(
@@ -850,7 +850,7 @@ impl PauseMenuState {
                 self.grid.fill_row_bg(1, BG_HEADER);
                 self.grid.write_centered(
                     0,
-                    "PROJECT: TURYN V2.9.0 :: PAUSE & PANOPTICON COMMAND DECK",
+                    "PROJECT: TURYN V2.9.1 :: PAUSE & PANOPTICON COMMAND DECK",
                     FG_CYAN,
                 );
                 let camp_badge = if campaign.completed {
@@ -979,7 +979,7 @@ impl PauseMenuState {
                 self.grid.fill_row_bg(0, BG_HEADER);
                 self.grid.write_centered(
                     0,
-                    "PROJECT: TURYN V2.9.0 :: CONTROLS & ENGINE REFERENCE MANUAL",
+                    "PROJECT: TURYN V2.9.1 :: CONTROLS & ENGINE REFERENCE MANUAL",
                     FG_CYAN,
                 );
 
@@ -1100,7 +1100,7 @@ impl PauseMenuState {
                 self.grid.fill_row_bg(0, BG_HEADER);
                 self.grid.write_centered(
                     0,
-                    "PROJECT: TURYN V2.9.0 :: HARDWARE TELEMETRY, RECORDER & LOGS",
+                    "PROJECT: TURYN V2.9.1 :: HARDWARE TELEMETRY, RECORDER & LOGS",
                     FG_CYAN,
                 );
             }
@@ -1476,7 +1476,7 @@ impl WorldCampaignState {
 
     pub fn serialize(&self) -> String {
         format!(
-            "# Project: Turyn v2.9.0 Persistent Free-Roam WorldCampaignState
+            "# Project: Turyn v2.9.1 Persistent Free-Roam WorldCampaignState
              active_district_id={}
              player_hp={:.2}
              overcharge_bonus={:.2}
