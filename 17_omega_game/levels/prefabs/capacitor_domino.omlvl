@@ -1,0 +1,11 @@
+OMLVL 1
+# Station 17 Project: Turyn v1.8.0 Hybrid .OBJ + 3D SDF/256-CSG Level File
+title Prefab: Breaching Bulkhead & Switch Domino Cluster
+biome NavierFallsCity
+spawn 0.0000 0.0000 0.0000 0.0000
+grid_snap 0.50
+obj HEX-CRATE.OBJ 1 -1.8500 0.0000 1.1500 0.3500 1.0000 0.1600
+obj HEX-CRATE.OBJ 1 1.8500 0.0000 1.1500 -0.3500 1.0000 0.7800
+enemy StrikerMech 0.0000 0.3500 2.8500 3.1416
+trigger switch 1 -2.4000 0.0000 -1.2000 0.2500 2.4000
+bulkhead 0.0000 0.0000 0.0000 0.0000 1.0000 110.00

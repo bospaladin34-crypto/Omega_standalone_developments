@@ -1,0 +1,11 @@
+OMLVL 1
+# Station 17 Project: Turyn v1.8.0 Hybrid .OBJ + 3D SDF/256-CSG Level File
+title Prefab: Linked Non-Euclidean Flanking Portal Gate
+biome NavierFallsCity
+spawn 0.0000 0.0000 0.0000 0.0000
+grid_snap 0.50
+csg_box 0.0000 4.2000 13.5000 1.6500
+obj ARCH-GATE.OBJ 2 0.0000 0.0000 0.0000 0.0000 1.0800 0.5800
+pickup 0.0000 6.2500 13.5000 50.00
+portal pair 1 pos_y 0.0000 0.0000 0.0000 0.0000
+portal pair 1 pos_y 0.0000 5.8500 13.5000 3.1416

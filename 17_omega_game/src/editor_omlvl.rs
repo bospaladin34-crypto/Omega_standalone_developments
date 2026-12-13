@@ -18,8 +18,9 @@ use crate::sdf_csg_world::{ArenaBiome, CsgBrush, CsgEditOp, SdfCsgWorld, MAX_CSG
 use crate::win32_window::EditorInputEvents;
 use crate::world_interactives::{
     BlastAirlockDoor, BreakableBulkhead, DoorLockMode, EscherGravityVolume, EscherPortalArch,
-    GravityAxis, InteractiveWorldState, PortalLinkKind, SavedBulkhead, SavedDoor, SavedGravityVol,
-    SavedInteractives, SavedPortalArch, SavedTrigger, TriggerKind, WorldTrigger,
+    GravityAxis, InteractiveWorldState, MovingKinematicPlatform, PlatformTrajectoryKind,
+    PortalLinkKind, SavedBulkhead, SavedDoor, SavedGravityVol, SavedInteractives,
+    SavedMovingPlatform, SavedPortalArch, SavedTrigger, TriggerKind, WorldTrigger,
 };
 
 pub const MAX_UNDO_STEPS: usize = 64;
@@ -66,16 +67,64 @@ pub enum WorldSubTool {
     SecretBulkhead = 2,
     EscherGravityVol = 3,
     EscherPortalArch = 4,
+    ModularPrefab = 5,
 }
 
 impl WorldSubTool {
     pub fn cycle(self, delta: isize) -> Self {
-        match ((self as isize) + delta).rem_euclid(5) {
+        match ((self as isize) + delta).rem_euclid(6) {
             0 => Self::AirlockDoor,
             1 => Self::TriggerAndDossier,
             2 => Self::SecretBulkhead,
             3 => Self::EscherGravityVol,
-            _ => Self::EscherPortalArch,
+            4 => Self::EscherPortalArch,
+            _ => Self::ModularPrefab,
+        }
+    }
+}
+
+/// Milestone v2.9.0 Modular `.omlvl` Sub-Scene Prefabs (`levels/prefabs/*.omlvl`)!
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum PrefabKind {
+    SniperBastion = 0,
+    LinkedPortalGate = 1,
+    MonorailStation = 2,
+    CapacitorDomino = 3,
+}
+
+impl PrefabKind {
+    pub const ALL: [Self; 4] = [
+        Self::SniperBastion,
+        Self::LinkedPortalGate,
+        Self::MonorailStation,
+        Self::CapacitorDomino,
+    ];
+
+    pub fn cycle(self) -> Self {
+        match self {
+            Self::SniperBastion => Self::LinkedPortalGate,
+            Self::LinkedPortalGate => Self::MonorailStation,
+            Self::MonorailStation => Self::CapacitorDomino,
+            Self::CapacitorDomino => Self::SniperBastion,
+        }
+    }
+
+    pub const fn short_tag(self) -> &'static str {
+        match self {
+            Self::SniperBastion => "BASTION",
+            Self::LinkedPortalGate => "PORTAL",
+            Self::MonorailStation => "MONORAIL",
+            Self::CapacitorDomino => "DOMINO",
+        }
+    }
+
+    pub const fn filename(self) -> &'static str {
+        match self {
+            Self::SniperBastion => "sniper_bastion.omlvl",
+            Self::LinkedPortalGate => "linked_portal_gate.omlvl",
+            Self::MonorailStation => "monorail_station.omlvl",
+            Self::CapacitorDomino => "capacitor_domino.omlvl",
         }
     }
 }
@@ -403,6 +452,21 @@ impl LevelDocument {
                 p.yaw
             ));
         }
+        for mp in &self.interactives.platforms {
+            out.push_str(&format!(
+                "platform {} {:.4} {:.4} {:.4} {:.4} {:.4} {:.4} {:.4} {:.4} {:.4}\n",
+                mp.kind.to_token(),
+                mp.anchor_a.x,
+                mp.anchor_a.y,
+                mp.anchor_a.z,
+                mp.anchor_b.x,
+                mp.anchor_b.y,
+                mp.anchor_b.z,
+                mp.speed,
+                mp.phase_offset,
+                mp.scale
+            ));
+        }
         out
     }
 
@@ -625,6 +689,30 @@ impl LevelDocument {
                         yaw: parse_f32(toks[7], line_no)?,
                     });
                 }
+                "platform" => {
+                    if toks.len() < 11 {
+                        return Err(format!(
+                            "Line {}: platform requires kind ax ay az bx by bz speed phase scale",
+                            line_no + 1
+                        ));
+                    }
+                    interactives.platforms.push(SavedMovingPlatform {
+                        kind: PlatformTrajectoryKind::from_token(toks[1]),
+                        anchor_a: Vec3::new(
+                            parse_f32(toks[2], line_no)?,
+                            parse_f32(toks[3], line_no)?,
+                            parse_f32(toks[4], line_no)?,
+                        ),
+                        anchor_b: Vec3::new(
+                            parse_f32(toks[5], line_no)?,
+                            parse_f32(toks[6], line_no)?,
+                            parse_f32(toks[7], line_no)?,
+                        ),
+                        speed: parse_f32(toks[8], line_no)?.clamp(1.0, 32.0),
+                        phase_offset: parse_f32(toks[9], line_no)?,
+                        scale: parse_f32(toks[10], line_no)?.clamp(0.4, 3.0),
+                    });
+                }
                 other => {
                     return Err(format!("Line {}: unknown .omlvl directive '{}'", line_no + 1, other));
                 }
@@ -844,6 +932,196 @@ pub fn build_default_citadel_gauntlet_omlvl(meshes: &MeshWorld) -> LevelDocument
                     link: PortalLinkKind::PairedPortal(1),
                 },
             ],
+            platforms: Vec::new(),
+        },
+    }
+}
+
+/// Builds one of the 4 built-in modular `.omlvl` Sub-Scene Prefabs in local prefab coordinates (`origin = (0,0,0)`).
+pub fn build_builtin_prefab_omlvl(kind: PrefabKind, meshes: &MeshWorld) -> LevelDocument {
+    let crate_name = meshes
+        .templates
+        .get(1)
+        .map(|m| m.name.clone())
+        .unwrap_or_else(|| "HEX-CRATE.OBJ".to_string());
+    let arch_name = meshes
+        .templates
+        .get(2)
+        .map(|m| m.name.clone())
+        .unwrap_or_else(|| "ARCH-GATE.OBJ".to_string());
+
+    match kind {
+        PrefabKind::SniperBastion => LevelDocument {
+            title: "Prefab: Elevated Escher Sniper Bastion".to_string(),
+            biome: ArenaBiome::NavierFallsCity,
+            spawn_pos: Vec3::ZERO,
+            spawn_yaw: 0.0,
+            grid_snap: 0.5,
+            brushes: vec![
+                CsgBrush {
+                    center: Vec3::new(0.0, 1.15, 0.0),
+                    radius_or_half: 1.55,
+                    op: CsgEditOp::AddBox,
+                },
+                CsgBrush {
+                    center: Vec3::new(0.0, 2.45, 1.25),
+                    radius_or_half: 0.92,
+                    op: CsgEditOp::SubtractSphere,
+                },
+            ],
+            props: vec![
+                SavedObjProp {
+                    template_name: crate_name.clone(),
+                    fallback_idx: 1,
+                    pos: Vec3::new(-1.25, 2.70, 0.45),
+                    yaw: 0.25,
+                    scale: 0.95,
+                    tint_hue: 0.22,
+                },
+                SavedObjProp {
+                    template_name: crate_name,
+                    fallback_idx: 1,
+                    pos: Vec3::new(1.25, 2.70, 0.45),
+                    yaw: -0.25,
+                    scale: 0.95,
+                    tint_hue: 0.64,
+                },
+            ],
+            enemies: vec![SavedEnemySpawn {
+                kind: EnemyKind::ArtilleryTurret,
+                pos: Vec3::new(0.0, 2.85, -0.35),
+                yaw: 0.0,
+            }],
+            pickups: vec![SavedPickupSpawn {
+                pos: Vec3::new(0.0, 3.35, -1.10),
+                hp_bonus: 40.0,
+            }],
+            interactives: SavedInteractives::default(),
+        },
+        PrefabKind::LinkedPortalGate => LevelDocument {
+            title: "Prefab: Linked Non-Euclidean Flanking Portal Gate".to_string(),
+            biome: ArenaBiome::NavierFallsCity,
+            spawn_pos: Vec3::ZERO,
+            spawn_yaw: 0.0,
+            grid_snap: 0.5,
+            brushes: vec![CsgBrush {
+                center: Vec3::new(0.0, 4.2, 13.5),
+                radius_or_half: 1.65,
+                op: CsgEditOp::AddBox,
+            }],
+            props: vec![SavedObjProp {
+                template_name: arch_name,
+                fallback_idx: 2,
+                pos: Vec3::new(0.0, 0.0, 0.0),
+                yaw: 0.0,
+                scale: 1.08,
+                tint_hue: 0.58,
+            }],
+            enemies: Vec::new(),
+            pickups: vec![SavedPickupSpawn {
+                pos: Vec3::new(0.0, 6.25, 13.5),
+                hp_bonus: 50.0,
+            }],
+            interactives: SavedInteractives {
+                portals: vec![
+                    SavedPortalArch {
+                        pos: Vec3::new(0.0, 0.0, 0.0),
+                        yaw: 0.0,
+                        up_axis: GravityAxis::PosY,
+                        link: PortalLinkKind::PairedPortal(1),
+                    },
+                    SavedPortalArch {
+                        pos: Vec3::new(0.0, 5.85, 13.5),
+                        yaw: std::f32::consts::PI,
+                        up_axis: GravityAxis::PosY,
+                        link: PortalLinkKind::PairedPortal(1),
+                    },
+                ],
+                ..Default::default()
+            },
+        },
+        PrefabKind::MonorailStation => LevelDocument {
+            title: "Prefab: Navier Elevated Monorail Boarding Station & Convoy".to_string(),
+            biome: ArenaBiome::NavierFallsCity,
+            spawn_pos: Vec3::ZERO,
+            spawn_yaw: 0.0,
+            grid_snap: 0.5,
+            brushes: vec![CsgBrush {
+                center: Vec3::new(-3.8, 0.85, 0.0),
+                radius_or_half: 1.35,
+                op: CsgEditOp::AddBox,
+            }],
+            props: vec![SavedObjProp {
+                template_name: arch_name,
+                fallback_idx: 2,
+                pos: Vec3::new(0.0, 0.0, -2.2),
+                yaw: 0.0,
+                scale: 1.15,
+                tint_hue: 0.44,
+            }],
+            enemies: Vec::new(),
+            pickups: vec![SavedPickupSpawn {
+                pos: Vec3::new(-3.8, 2.65, 0.0),
+                hp_bonus: 45.0,
+            }],
+            interactives: SavedInteractives {
+                platforms: vec![SavedMovingPlatform {
+                    kind: PlatformTrajectoryKind::LinearShuttle,
+                    anchor_a: Vec3::new(0.0, 1.45, 0.0),
+                    anchor_b: Vec3::new(0.0, 1.45, 24.0),
+                    speed: 19.5,
+                    phase_offset: 0.0,
+                    scale: 1.0,
+                }],
+                ..Default::default()
+            },
+        },
+        PrefabKind::CapacitorDomino => LevelDocument {
+            title: "Prefab: Breaching Bulkhead & Switch Domino Cluster".to_string(),
+            biome: ArenaBiome::NavierFallsCity,
+            spawn_pos: Vec3::ZERO,
+            spawn_yaw: 0.0,
+            grid_snap: 0.5,
+            brushes: Vec::new(),
+            props: vec![
+                SavedObjProp {
+                    template_name: crate_name.clone(),
+                    fallback_idx: 1,
+                    pos: Vec3::new(-1.85, 0.0, 1.15),
+                    yaw: 0.35,
+                    scale: 1.0,
+                    tint_hue: 0.16,
+                },
+                SavedObjProp {
+                    template_name: crate_name,
+                    fallback_idx: 1,
+                    pos: Vec3::new(1.85, 0.0, 1.15),
+                    yaw: -0.35,
+                    scale: 1.0,
+                    tint_hue: 0.78,
+                },
+            ],
+            enemies: vec![SavedEnemySpawn {
+                kind: EnemyKind::StrikerMech,
+                pos: Vec3::new(0.0, 0.35, 2.85),
+                yaw: std::f32::consts::PI,
+            }],
+            pickups: Vec::new(),
+            interactives: SavedInteractives {
+                bulkheads: vec![SavedBulkhead {
+                    pos: Vec3::new(0.0, 0.0, 0.0),
+                    yaw: 0.0,
+                    scale: 1.0,
+                    hp: 110.0,
+                }],
+                triggers: vec![SavedTrigger {
+                    pos: Vec3::new(-2.4, 0.0, -1.2),
+                    yaw: 0.25,
+                    radius: 2.4,
+                    kind: TriggerKind::SwitchChannel(1),
+                }],
+                ..Default::default()
+            },
         },
     }
 }
@@ -911,6 +1189,7 @@ pub struct WorldEditorState {
     pub trigger_kind: TriggerKind,
     pub grav_axis: GravityAxis,
     pub portal_link: PortalLinkKind,
+    pub prefab_kind: PrefabKind,
 }
 
 impl WorldEditorState {
@@ -944,6 +1223,7 @@ impl WorldEditorState {
             trigger_kind: TriggerKind::SwitchChannel(1),
             grav_axis: GravityAxis::NegX,
             portal_link: PortalLinkKind::PairedPortal(1),
+            prefab_kind: PrefabKind::SniperBastion,
         }
     }
 
@@ -956,8 +1236,201 @@ impl WorldEditorState {
         self.slot_path(self.active_slot)
     }
 
+    pub fn prefabs_dir(&self) -> PathBuf {
+        self.levels_dir.join("prefabs")
+    }
+
+    pub fn prefab_path(&self, kind: PrefabKind) -> PathBuf {
+        self.prefabs_dir().join(kind.filename())
+    }
+
+    pub fn ensure_default_prefabs_on_disk(&self, meshes: &MeshWorld) {
+        let pdir = self.prefabs_dir();
+        let _ = fs::create_dir_all(&pdir);
+        for kind in PrefabKind::ALL {
+            let pp = pdir.join(kind.filename());
+            if !pp.exists() {
+                let doc = build_builtin_prefab_omlvl(kind, meshes);
+                let _ = doc.save_to_file(&pp);
+            }
+        }
+    }
+
+    /// Stamps a modular `.omlvl` Sub-Scene Prefab at `origin` rotated by `yaw_rad` with 1-step atomic Undo!
+    #[allow(clippy::too_many_arguments)]
+    pub fn stamp_prefab_into_world(
+        &mut self,
+        kind: PrefabKind,
+        origin: Vec3,
+        yaw_rad: f32,
+        world: &mut SdfCsgWorld,
+        meshes: &mut MeshWorld,
+        combat: &mut CombatArenaState,
+        mut inter: Option<&mut InteractiveWorldState>,
+    ) -> usize {
+        self.ensure_default_prefabs_on_disk(meshes);
+        let prefab_doc = LevelDocument::load_from_file(&self.prefab_path(kind))
+            .unwrap_or_else(|_| build_builtin_prefab_omlvl(kind, meshes));
+        self.record_undo_snapshot_v13(world, meshes, combat, inter.as_deref());
+
+        let (sy, cy) = yaw_rad.sin_cos();
+        let xform_pt = |lp: Vec3| -> Vec3 {
+            Vec3::new(
+                origin.x + lp.x * cy + lp.z * sy,
+                origin.y + lp.y,
+                origin.z - lp.x * sy + lp.z * cy,
+            )
+        };
+        let mut stamped = 0usize;
+
+        for b in &prefab_doc.brushes {
+            let wp = xform_pt(b.center);
+            match b.op {
+                CsgEditOp::SubtractSphere => world.push_subtract_sphere(wp, b.radius_or_half),
+                CsgEditOp::AddBox => world.push_add_box(wp, b.radius_or_half),
+            }
+            stamped += 1;
+        }
+
+        for p in &prefab_doc.props {
+            let tpl_idx = meshes
+                .templates
+                .iter()
+                .position(|m| m.name.eq_ignore_ascii_case(&p.template_name))
+                .unwrap_or_else(|| p.fallback_idx.min(meshes.templates.len().saturating_sub(1)));
+            if meshes.instances.len() >= 96 {
+                meshes.instances.remove(0);
+            }
+            meshes.instances.push(MeshInstance::new(
+                tpl_idx,
+                xform_pt(p.pos),
+                p.yaw + yaw_rad,
+                p.scale * self.prop_scale.clamp(0.5, 2.0),
+                p.tint_hue,
+            ));
+            meshes.gpu_dirty = true;
+            stamped += 1;
+        }
+        if !prefab_doc.props.is_empty() {
+            meshes.rebuild_static_tlas();
+        }
+
+        for e in &prefab_doc.enemies {
+            let hp = e.kind.max_hp();
+            let idx_n = combat.enemies.len();
+            combat.enemies.push(EnemyAgent {
+                kind: e.kind,
+                pos: xform_pt(e.pos),
+                vel: Vec3::ZERO,
+                yaw: e.yaw + yaw_rad,
+                hp,
+                max_hp: hp,
+                fire_cooldown: 1.0 + (idx_n as f32) * 0.18,
+                phase_seed: (idx_n as f32) * 1.3,
+                hurt_flash: 0.0,
+            });
+            stamped += 1;
+        }
+
+        for pk in &prefab_doc.pickups {
+            combat.pickups.push(ArenaPickup {
+                pos: xform_pt(pk.pos),
+                hp_bonus: pk.hp_bonus,
+                spin_phase: (combat.pickups.len() as f32) * 0.7,
+                ttl: PERSISTENT_PICKUP_TTL,
+            });
+            stamped += 1;
+        }
+
+        if let Some(iw) = inter.as_deref_mut() {
+            let next_pair_id = iw
+                .portals
+                .iter()
+                .filter_map(|ep| match ep.link {
+                    PortalLinkKind::PairedPortal(id) => Some(id),
+                    _ => None,
+                })
+                .max()
+                .unwrap_or(0)
+                .saturating_add(1)
+                .min(8);
+
+            for d in &prefab_doc.interactives.doors {
+                iw.doors.push(BlastAirlockDoor {
+                    pos: xform_pt(d.pos),
+                    yaw: d.yaw + yaw_rad,
+                    scale: d.scale,
+                    lock: d.lock,
+                    open_frac: 0.0,
+                    unlocked: d.lock == DoorLockMode::ProximityAuto,
+                });
+                stamped += 1;
+            }
+            for t in &prefab_doc.interactives.triggers {
+                iw.triggers.push(WorldTrigger {
+                    pos: xform_pt(t.pos),
+                    yaw: t.yaw + yaw_rad,
+                    radius: t.radius,
+                    kind: t.kind,
+                    activated: false,
+                });
+                stamped += 1;
+            }
+            for bh in &prefab_doc.interactives.bulkheads {
+                iw.bulkheads.push(BreakableBulkhead {
+                    pos: xform_pt(bh.pos),
+                    yaw: bh.yaw + yaw_rad,
+                    scale: bh.scale,
+                    hp: bh.hp,
+                    max_hp: bh.hp,
+                    shattered: false,
+                });
+                stamped += 1;
+            }
+            for gv in &prefab_doc.interactives.grav_vols {
+                iw.grav_vols.push(EscherGravityVolume {
+                    center: xform_pt(gv.center),
+                    half_ext: gv.half_ext,
+                    axis: gv.axis,
+                });
+                stamped += 1;
+            }
+            for pt in &prefab_doc.interactives.portals {
+                let link = match pt.link {
+                    PortalLinkKind::PairedPortal(_) => PortalLinkKind::PairedPortal(next_pair_id),
+                    other => other,
+                };
+                iw.portals.push(EscherPortalArch {
+                    pos: xform_pt(pt.pos),
+                    yaw: pt.yaw + yaw_rad,
+                    up_axis: pt.up_axis,
+                    link,
+                });
+                stamped += 1;
+            }
+            for mp in &prefab_doc.interactives.platforms {
+                let (aa, ab) = match mp.kind {
+                    PlatformTrajectoryKind::LinearShuttle => (xform_pt(mp.anchor_a), xform_pt(mp.anchor_b)),
+                    PlatformTrajectoryKind::OrbitalBridge => (xform_pt(mp.anchor_a), mp.anchor_b),
+                };
+                iw.platforms.push(MovingKinematicPlatform::from_saved(&SavedMovingPlatform {
+                    kind: mp.kind,
+                    anchor_a: aa,
+                    anchor_b: ab,
+                    speed: mp.speed,
+                    phase_offset: mp.phase_offset,
+                    scale: mp.scale,
+                }));
+                stamped += 1;
+            }
+            iw.sync_world_and_colliders(world, meshes);
+        }
+        stamped
+    }
+
     pub fn ensure_default_slot1_on_disk(&self, meshes: &MeshWorld) {
         let _ = fs::create_dir_all(&self.levels_dir);
+        self.ensure_default_prefabs_on_disk(meshes);
         let p1 = self.slot_path(0);
         if !p1.exists() {
             let doc = build_default_citadel_gauntlet_omlvl(meshes);
@@ -1594,6 +2067,7 @@ impl WorldEditorState {
                         }
                         WorldSubTool::EscherGravityVol => self.grav_axis = self.grav_axis.cycle(),
                         WorldSubTool::EscherPortalArch => self.portal_link = self.portal_link.cycle(),
+                        WorldSubTool::ModularPrefab => self.prefab_kind = self.prefab_kind.cycle(),
                     }
                 }
             }
@@ -1888,10 +2362,30 @@ impl WorldEditorState {
                                 });
                                 self.set_toast(format!("PLACED PORTAL [{}]", self.portal_link.short_tag()));
                             }
+                            WorldSubTool::ModularPrefab => {}
                         }
-                        iw.sync_world_and_colliders(world, meshes);
+                        if self.world_subtool != WorldSubTool::ModularPrefab {
+                            iw.sync_world_and_colliders(world, meshes);
+                            sfx_out.push(SfxEvent::at(SfxKind::CsgBuildBlock, self.cursor_pos));
+                            rumble_out = Some((0.40, 0.62, 0.10));
+                        }
+                    }
+                    if self.world_subtool == WorldSubTool::ModularPrefab {
+                        // Pop the empty pre-recorded undo slot so `stamp_prefab_into_world` records 1 clean atomic undo!
+                        let _ = self.undo_stack.pop();
+                        let kind = self.prefab_kind;
+                        let cnt = self.stamp_prefab_into_world(
+                            kind,
+                            self.cursor_pos,
+                            yaw_rad,
+                            world,
+                            meshes,
+                            combat,
+                            inter.as_deref_mut(),
+                        );
+                        self.set_toast(format!("STAMPED PREFAB [{}] ({} ENT)", kind.short_tag(), cnt));
                         sfx_out.push(SfxEvent::at(SfxKind::CsgBuildBlock, self.cursor_pos));
-                        rumble_out = Some((0.40, 0.62, 0.10));
+                        rumble_out = Some((0.48, 0.68, 0.12));
                     }
                 } else if ed.secondary_pressed
                     && self.delete_hovered_v13(world, meshes, combat, inter.as_deref_mut(), sfx_out)
@@ -2067,6 +2561,25 @@ impl WorldEditorState {
                     0.38,
                 ));
             }
+            EditorTool::WorldInteractive if self.world_subtool == WorldSubTool::ModularPrefab => {
+                let pdoc = build_builtin_prefab_omlvl(self.prefab_kind, meshes);
+                let (sy, cy) = yaw_rad.sin_cos();
+                let hue = 0.46 + 0.10 * (time_sec * 5.2).sin();
+                for p in &pdoc.props {
+                    let wp = Vec3::new(
+                        self.cursor_pos.x + p.pos.x * cy + p.pos.z * sy,
+                        self.cursor_pos.y + p.pos.y,
+                        self.cursor_pos.z - p.pos.x * sy + p.pos.z * cy,
+                    );
+                    out.push(MeshInstance::new(
+                        p.fallback_idx.min(meshes.templates.len().saturating_sub(1)),
+                        wp,
+                        p.yaw + yaw_rad,
+                        p.scale * self.prop_scale.clamp(0.5, 2.0),
+                        hue,
+                    ));
+                }
+            }
             EditorTool::CsgSculpt | EditorTool::GizmoInspector | EditorTool::WorldInteractive => {}
         }
     }
@@ -2099,6 +2612,8 @@ impl WorldEditorState {
             EditorTool::WorldInteractive => {
                 if self.world_subtool == WorldSubTool::EscherGravityVol {
                     (2u32, self.brush_radius.max(2.6), self.prop_yaw_deg.to_radians())
+                } else if self.world_subtool == WorldSubTool::ModularPrefab {
+                    (2u32, 2.35, self.prop_yaw_deg.to_radians())
                 } else {
                     (2u32, 1.65, self.prop_yaw_deg.to_radians())
                 }
@@ -2202,6 +2717,7 @@ impl WorldEditorState {
                     WorldSubTool::SecretBulkhead => "6:BULKHEAD".to_string(),
                     WorldSubTool::EscherGravityVol => format!("6:GRAV[{}]", self.grav_axis.short_tag()),
                     WorldSubTool::EscherPortalArch => format!("6:PORT[{}]", self.portal_link.short_tag()),
+                    WorldSubTool::ModularPrefab => format!("6:PREFAB[{}]", self.prefab_kind.short_tag()),
                 };
                 return self.finish_overlay_strings(
                     world,
@@ -2270,7 +2786,7 @@ impl WorldEditorState {
         let vis_lbl = if glyph_mode { "GLYPH" } else { "HDR" };
 
         let top_hud_line = format!(
-            "TURYN FORGE V1.9 | {} | {:.0} FPS | {} | {} | {} | {}",
+            "TURYN FORGE V2.9 | {} | {:.0} FPS | {} | {} | {} | {}",
             short_arena,
             fps_display.clamp(0.0, 9999.0),
             vis_lbl,

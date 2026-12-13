@@ -122,7 +122,7 @@ namespace OmegaStandaloneLab
             Directory.CreateDirectory(_dlDir);
 
             AutoScaleMode = AutoScaleMode.None;
-            Text = "ACT-Omega :: Unified Standalone & R&D Labs v6.8.0 (17-Station Deck + OmegaGlyph :19796 + Project: Turyn v2.8.0)";
+            Text = "ACT-Omega :: Unified Standalone & R&D Labs v6.9.0 (17-Station Deck + OmegaGlyph :19796 + Project: Turyn v2.9.0)";
             Rectangle wa = Screen.PrimaryScreen != null ? Screen.PrimaryScreen.WorkingArea : new Rectangle(0, 0, 1920, 1080);
             int fitH = Math.Min(988, Math.Max(680, wa.Height - 38));
             ClientSize = new Size(1124, fitH);
@@ -138,7 +138,7 @@ namespace OmegaStandaloneLab
 
             Label sub = new Label();
             sub.UseMnemonic = false;
-            sub.Text = "ACT-OMEGA UNIFIED LABS v6.8.0 :: 17-STATION MASTER DECK + OMEGAGLYPH (:19796) [Shift+F2] + PROJECT: TURYN v2.8.0 [Shift+F4]";
+            sub.Text = "ACT-OMEGA UNIFIED LABS v6.9.0 :: 17-STATION MASTER DECK + OMEGAGLYPH (:19796) [Shift+F2] + PROJECT: TURYN v2.9.0 [Shift+F4]";
             sub.SetBounds(18, 8, 1088, 18);
             sub.ForeColor = C(56, 189, 248);
             sub.Font = new Font("Segoe UI Semibold", 11.0f, FontStyle.Regular, GraphicsUnit.Pixel);
@@ -331,7 +331,7 @@ namespace OmegaStandaloneLab
             bGlX.Height = 28;
             bGlX.Click += delegate { StopApps(new string[] { "OmegaGlyph", "omega_glyph" }); };
 
-            Button bTu = Btn("Project: Turyn v2.8.0 (G-SYNC 3D) [Shift+F4]", 18, 674, 282, C(180, 83, 9));
+            Button bTu = Btn("Project: Turyn v2.9.0 (G-SYNC 3D) [Shift+F4]", 18, 674, 282, C(180, 83, 9));
             bTu.Height = 28;
             bTu.FlatAppearance.BorderColor = C(250, 204, 21);
             bTu.Click += delegate { LaunchOrFocusTuryn(""); };
@@ -598,7 +598,7 @@ namespace OmegaStandaloneLab
             _lAct.ForeColor = C(52, 211, 153);
             _lAct.TextAlign = ContentAlignment.MiddleLeft;
             _lAct.Padding = new Padding(14, 0, 0, 0);
-            _lAct.Text = "Launcher v6.8.0 Ready :: Shift+F4=Project: Turyn v2.8.0 | Shift+F2=Glyph (:19796) | Shift+F7=BraidRE | Shift+F3=Engine | F1..F4 | F12=Stop";
+            _lAct.Text = "Launcher v6.9.0 Ready :: Shift+F4=Project: Turyn v2.9.0 | Shift+F2=Glyph (:19796) | Shift+F7=BraidRE | Shift+F3=Engine | F1..F4 | F12=Stop";
             bot.Controls.Add(_lAct);
 
             Controls.AddRange(new Control[]
@@ -625,7 +625,7 @@ namespace OmegaStandaloneLab
                 try
                 {
                     _trayIcon = new NotifyIcon();
-                    _trayIcon.Text = "Omega Unified Lab v6.8.0 (17 Stations + Turyn)";
+                    _trayIcon.Text = "Omega Unified Lab v6.9.0 (17 Stations + Turyn)";
                     Icon trayIc = null;
                     try { trayIc = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
                     _trayIcon.Icon = (trayIc != null) ? trayIc : SystemIcons.Application;
@@ -1085,8 +1085,8 @@ namespace OmegaStandaloneLab
                 _globalCtrlShiftF7Armed = RegisterHotKey(Handle, HK_CTRL_SHIFT_F7_BRAIDRE, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, (uint)Keys.F7);
                 if (_lAct != null)
                 {
-                    _lAct.Text = "Launcher v6.8.0 Ready :: Global " + (_globalShiftF7Armed ? "[Shift+F7 ARMED]" : "[Ctrl+Shift+F7 ARMED]") +
-                        " -> BraidRE (:19794) | Shift+F4=Project: Turyn v2.8.0 | Shift+F2=Glyph (:19796) | Shift+F3=Engine | F12=Stop";
+                    _lAct.Text = "Launcher v6.9.0 Ready :: Global " + (_globalShiftF7Armed ? "[Shift+F7 ARMED]" : "[Ctrl+Shift+F7 ARMED]") +
+                        " -> BraidRE (:19794) | Shift+F4=Project: Turyn v2.9.0 | Shift+F2=Glyph (:19796) | Shift+F3=Engine | F12=Stop";
                 }
             }
             catch { }
@@ -2087,7 +2087,7 @@ namespace OmegaStandaloneLab
                             if (h != IntPtr.Zero)
                             {
                                 ForceWindowToForeground(h);
-                                SetAct("Focused Project: Turyn v2.8.0 (PID " + ps[i].Id + ")");
+                                SetAct("Focused Project: Turyn v2.9.0 (PID " + ps[i].Id + ")");
                                 return;
                             }
                         }
@@ -2100,7 +2100,7 @@ namespace OmegaStandaloneLab
                     : new ProcessStartInfo(exe, cliArgs);
                 psi.WorkingDirectory = _tuDir;
                 Process p = Process.Start(psi);
-                SetAct("Launched Project: Turyn v2.8.0" + (string.IsNullOrEmpty(cliArgs) ? "" : (" [" + cliArgs + "]")) + (p != null ? (" (PID " + p.Id + ")") : ""));
+                SetAct("Launched Project: Turyn v2.9.0" + (string.IsNullOrEmpty(cliArgs) ? "" : (" [" + cliArgs + "]")) + (p != null ? (" (PID " + p.Id + ")") : ""));
                 RefreshAsync();
             }
             catch (Exception ex) { SetAct("Project: Turyn launch error: " + ex.Message); }
@@ -2109,7 +2109,7 @@ namespace OmegaStandaloneLab
         private void ShowTurynModesMenu(Control btn)
         {
             ContextMenuStrip m = new ContextMenuStrip();
-            m.Items.Add("Play Project: Turyn v2.8.0 (Default Arena / G-SYNC 141)", null, delegate { LaunchOrFocusTuryn(""); });
+            m.Items.Add("Play Project: Turyn v2.9.0 (Default Arena / G-SYNC 141)", null, delegate { LaunchOrFocusTuryn(""); });
             m.Items.Add("Panopticon Sanctuary Hub + Upgrade Forge (--hub)", null, delegate { LaunchOrFocusTuryn("--hub"); });
             m.Items.Add("Navier Falls 4-District Free-Roam City (--navier-falls)", null, delegate { LaunchOrFocusTuryn("--navier-falls"); });
             m.Items.Add("3-Stage Vertical-Slice Campaign (--campaign)", null, delegate { LaunchOrFocusTuryn("--campaign"); });
@@ -2148,7 +2148,7 @@ namespace OmegaStandaloneLab
             m.Items.Add("14. OmegaBraidRE v1.4.0 Lifter + DLL/AOB (:19794) [Shift+F7]", null, delegate { LaunchOrFocus("OmegaBraidRE", _reExe, "OmegaBraidRE v1.4.0 GM"); });
             m.Items.Add("15. OmegaEngine v1.9.1 3D DirectCompute + Skyrim AE (:19795) [Shift+F3]", null, delegate { LaunchOrFocus("OmegaEngine", _enExe, "OmegaEngine v1.9.1 GM"); });
             m.Items.Add("16. OmegaGlyph v2.9.0 Zero-Crate Rust Glyph + 3D Studio (:19796) [Shift+F2]", null, delegate { LaunchOrOpenOmegaGlyph(); });
-            m.Items.Add("17. Project: Turyn v2.8.0 Flagship 3D Engine (Win32+D3D11 G-SYNC, 0 HTTP) [Shift+F4]", null, delegate { LaunchOrFocusTuryn(""); });
+            m.Items.Add("17. Project: Turyn v2.9.0 Flagship 3D Engine (Win32+D3D11 G-SYNC, 0 HTTP) [Shift+F4]", null, delegate { LaunchOrFocusTuryn(""); });
             m.Items.Add("    -> Project: Turyn :: Navier Falls 4-District Free-Roam (--navier-falls)", null, delegate { LaunchOrFocusTuryn("--navier-falls"); });
             m.Items.Add("    -> Project: Turyn :: 3D Forge World Editor (--editor)", null, delegate { LaunchOrFocusTuryn("--editor"); });
             m.Items.Add(new ToolStripSeparator());
@@ -2233,7 +2233,7 @@ namespace OmegaStandaloneLab
                         LaunchOrFocus("OmegaEngine", _enExe, "OmegaEngine v1.9.1 GM");
                         LaunchOrOpenOmegaGlyph();
                         LaunchOrFocusTuryn("");
-                        SetAct("Full 17-Station Suite v6.8.0 LIVE | Glyph (:19796) + Project: Turyn v2.8.0 + Engine (:19795) across " + n + " Pixel(s)!");
+                        SetAct("Full 17-Station Suite v6.9.0 LIVE | Glyph (:19796) + Project: Turyn v2.9.0 + Engine (:19795) across " + n + " Pixel(s)!");
                     });
                 }
                 catch { }
@@ -2276,8 +2276,8 @@ namespace OmegaStandaloneLab
             m.Items.Add("OmegaBraidRE v1.4.0 Recovered #[repr(C)] / C++23 / AOB Exports (:19794)", null, delegate { OpenDir(Path.Combine(_dlDir, "omega_braid_re_exports")); });
             m.Items.Add("OmegaEngine v1.9.1 ReShade .fx & .addon64 Exports (:19795)", null, delegate { OpenDir(Path.Combine(_dlDir, "omega_engine_exports")); });
             m.Items.Add("OmegaGlyph v2.9.0 3D Glyph / .AVI / .APNG Exports (:19796)", null, delegate { OpenDir(Path.Combine(_glDir, "exports")); });
-            m.Items.Add("Project: Turyn v2.8.0 Recordings & Hardware Telemetry (.AVI/.CSV/.LOG)", null, delegate { OpenDir(Path.Combine(_tuDir, "recordings")); });
-            m.Items.Add("Project: Turyn v2.8.0 Levels (.omlvl) & 3D Assets (.OBJ)", null, delegate { OpenDir(Path.Combine(_tuDir, "levels")); });
+            m.Items.Add("Project: Turyn v2.9.0 Recordings & Hardware Telemetry (.AVI/.CSV/.LOG)", null, delegate { OpenDir(Path.Combine(_tuDir, "recordings")); });
+            m.Items.Add("Project: Turyn v2.9.0 Levels & Sub-Scene Prefabs (.omlvl) + 3D Assets (.OBJ)", null, delegate { OpenDir(Path.Combine(_tuDir, "levels")); });
             m.Items.Add("OmegaSonar v1.1.0 GM Radar Snapshots & Stress Logs", null, delegate { OpenDir(Path.Combine(_snDir, "exports")); });
             m.Items.Add("OmegaPenrose v1.0.2 Final GM Exports (.STL, .OBJ, Citadel, .AVI, .SVG)", null, delegate { OpenDir(Path.Combine(_pnDir, "exports")); });
             m.Items.Add("OmegaPenrose v1.0.2 Final GM Patch Bank (.openrose)", null, delegate { OpenDir(Path.Combine(_pnDir, "patches")); });

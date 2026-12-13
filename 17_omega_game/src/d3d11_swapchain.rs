@@ -653,7 +653,7 @@ impl GpuGameUniforms {
             let t_s = if !combat_hud.status_banner.is_empty() {
                 let prefix = if combat_hud.recording_active {
                     format!(
-                        "TURYN V2.8{}|{}|{:.0}FPS|{}|>> ",
+                        "TURYN V2.9{}|{}|{:.0}FPS|{}|>> ",
                         rec_tag,
                         arena_or_hub,
                         fps_display.clamp(0.0, 9999.0),
@@ -661,7 +661,7 @@ impl GpuGameUniforms {
                     )
                 } else {
                     format!(
-                        "TURYN V2.8 | {} | {:.0}FPS | {} | >> ",
+                        "TURYN V2.9 | {} | {:.0}FPS | {} | >> ",
                         arena_or_hub,
                         fps_display.clamp(0.0, 9999.0),
                         combat_hud.style_rank_badge
@@ -673,7 +673,7 @@ impl GpuGameUniforms {
             } else {
                 let _ = short_tpl;
                 format!(
-                    "TURYN V2.8{}|{}|{:.0}FPS|{}:F3|{}|{}|{}|K:{:02}|OBJ:{:02}|{}",
+                    "TURYN V2.9{}|{}|{:.0}FPS|{}:F3|{}|{}|{}|K:{:02}|OBJ:{:02}|{}",
                     rec_tag,
                     arena_or_hub,
                     fps_display.clamp(0.0, 9999.0),
@@ -1123,6 +1123,8 @@ groupshared uint   BandMask[32];
 groupshared uint   BandAnyMask;
 groupshared uint   BandHasAdd;
 groupshared uint   BandMaxSubR_mm[4];
+groupshared uint   TileAddMask[8];
+groupshared uint   TileAnyAdd;
 groupshared float4 PortalMeta;
 groupshared float4 SharedPortals[72];
 groupshared float4 SharedGrav[24];
@@ -1217,15 +1219,40 @@ float apply_single_csg_x(float3 p, float4 b, float d) {
     return d;
 }
 
+// Milestone v2.9.0 Zero-Poisoning `TileAddMask[8]` Guard:
+// Tests only the tile's `AddBox` brushes (e.g. Navier Falls' 4 small street pillar plinths) so they
+// never poison `BandHasAdd` and disable `O(1)` open-air skipping of 252 `SubtractSphere` craters!
+bool any_tile_add_reaches(float3 p, float d) {
+    if (TileAnyAdd == 0u) return false;
+    [loop]
+    for (uint w_idx = 0u; w_idx < 8u; ++w_idx) {
+        uint m = TileAddMask[w_idx];
+        uint base = w_idx << 5u;
+        [loop]
+        while (m != 0u) {
+            uint bit = firstbitlow(m);
+            m &= (m - 1u);
+            float4 b = AllCsg[base + bit];
+            float rad_abs = abs(b.w);
+            float3 dp = abs(p - b.xyz);
+            if (max(dp.x, max(dp.y, dp.z)) - rad_abs - 0.06 < d) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 float2 apply_tile_csg_dm(float3 p, float rp, float2 dm, bool march_conservative) {
     uint band = csg_depth_band(rp);
     uint b_bit = 1u << band;
     if ((BandAnyMask & b_bit) == 0u) {
         return dm;
     }
-    if ((BandHasAdd & b_bit) == 0u) {
-        float skip_thr = march_conservative ? 0.24 : ((float)BandMaxSubR_mm[band] * 0.001 + 0.16);
-        if (dm.x > skip_thr) return dm;
+    float skip_thr = march_conservative ? 0.24 : ((float)BandMaxSubR_mm[band] * 0.001 + 0.16);
+    if (dm.x > skip_thr) {
+        if ((BandHasAdd & b_bit) == 0u) return dm;
+        if (!any_tile_add_reaches(p, dm.x)) return dm;
     }
     uint band_base = band << 3u;
     [loop]
@@ -1248,7 +1275,8 @@ float apply_tile_csg_x(float3 p, float rp, float d) {
     if ((BandAnyMask & b_bit) == 0u) {
         return d;
     }
-    if ((BandHasAdd & b_bit) == 0u && d > (float)BandMaxSubR_mm[band] * 0.001 + 0.16) {
+    float skip_thr_x = (float)BandMaxSubR_mm[band] * 0.001 + 0.16;
+    if (d > skip_thr_x && (((BandHasAdd & b_bit) == 0u) || !any_tile_add_reaches(p, d))) {
         return d;
     }
     uint band_base = band << 3u;
@@ -1324,8 +1352,8 @@ float2 eval_tile_sdf_march(float3 p, float rp) {
     if ((BandAnyMask & b_bit) == 0u) {
         return dm;
     }
-    if ((BandHasAdd & b_bit) == 0u) {
-        if (dm.x > 0.24) return dm;
+    if (dm.x > 0.24 && (((BandHasAdd & b_bit) == 0u) || !any_tile_add_reaches(p, dm.x))) {
+        return dm;
     }
     return apply_tile_csg_dm(p, rp, dm, true);
 }
@@ -1381,7 +1409,10 @@ float2 eval_ray_pack8_sdf_march(
     return apply_pack16_csg_dm(p, n_ray, uint4(ray_pack8.x, ray_pack8.y, 0u, 0u), dm);
 }
 
-// Milestone v2.7.1 Zero-Spill `uint4` (`16`-Brush) Ray-Cylinder CSG Registers + Cauchy-Schwarz Horizon Window:
+// Milestone v2.9.0 Zero-Spill Near-First Depth-Band `uint4` (`16`-Brush) Ray-Cylinder CSG Registers:
+// Scans `Band 0 [0..16m] -> Band 1 [16..38m] -> Band 2 [38..78m] -> Band 3 [78m+]` via bitwise-complement
+// deduplication (`BandMask[8+w] & ~BandMask[w]`, zero local arrays, zero `dcl_indexableTemp` spills!)
+// so ring-wrapped 50m..85m plaza craters in low slot IDs never overflow `pack16` ahead of 2.0m near-camera spheres!
 uint build_ray_csg_pack16(
     float3 ro,
     float3 rd,
@@ -1399,49 +1430,58 @@ uint build_ray_csg_pack16(
     uint cnt = 0u;
     bool had_extra = false;
     [loop]
-    for (uint w_idx = 0u; w_idx < 8u; ++w_idx) {
-        uint m = BandMask[w_idx]
-               | BandMask[8u + w_idx]
-               | BandMask[16u + w_idx]
-               | BandMask[24u + w_idx];
-        uint base = w_idx << 5u;
+    for (uint band = 0u; band < 4u; ++band) {
+        float band_min_r = (band == 0u) ? 0.0 : ((band == 1u) ? 16.0 : ((band == 2u) ? 38.0 : 78.0));
+        if (band_min_r > valid_t_limit) break;
+        if ((BandAnyMask & (1u << band)) == 0u) continue;
         [loop]
-        while (m != 0u) {
-            uint bit = firstbitlow(m);
-            m &= (m - 1u);
-            uint b_id = base + bit;
-            float4 b = AllCsg[b_id];
-            float rad_abs = abs(b.w);
-            float r_eff = (b.w > 0.01) ? (rad_abs * 1.733 + 0.56) : (rad_abs + 0.54);
-            float3 vb = b.xyz - ro;
-            float tp = dot(vb, rd);
-            if (tp > -r_eff && tp < valid_t_limit + r_eff) {
-                float tcl = clamp(tp, 0.0, max_t);
-                float3 dvec = vb - rd * tcl;
-                if (dot(dvec, dvec) <= r_eff * r_eff) {
-                    if (cnt < 16u) {
-                        if (b.w > 0.01) has_add = true;
-                        uint byte_v = (b_id & 0xFFu) << ((cnt & 3u) * 8u);
-                        if (cnt < 4u) {
-                            pack16.x |= byte_v;
-                        } else if (cnt < 8u) {
-                            pack16.y |= byte_v;
-                        } else if (cnt < 12u) {
-                            pack16.z |= byte_v;
+        for (uint w_idx = 0u; w_idx < 8u; ++w_idx) {
+            uint m0 = BandMask[w_idx];
+            uint m1 = BandMask[8u + w_idx];
+            uint m2 = BandMask[16u + w_idx];
+            uint m = (band == 0u) ? m0
+                   : ((band == 1u) ? (m1 & ~m0)
+                   : ((band == 2u) ? (m2 & ~(m0 | m1))
+                                   : (BandMask[24u + w_idx] & ~(m0 | m1 | m2))));
+            uint base = w_idx << 5u;
+            [loop]
+            while (m != 0u) {
+                uint bit = firstbitlow(m);
+                m &= (m - 1u);
+                uint b_id = base + bit;
+                float4 b = AllCsg[b_id];
+                float rad_abs = abs(b.w);
+                float r_eff = (b.w > 0.01) ? (rad_abs * 1.733 + 0.56) : (rad_abs + 0.54);
+                float3 vb = b.xyz - ro;
+                float tp = dot(vb, rd);
+                if (tp > -r_eff && tp < valid_t_limit + r_eff) {
+                    float tcl = clamp(tp, 0.0, max_t);
+                    float3 dvec = vb - rd * tcl;
+                    if (dot(dvec, dvec) <= r_eff * r_eff) {
+                        if (cnt < 16u) {
+                            if (b.w > 0.01) has_add = true;
+                            uint byte_v = (b_id & 0xFFu) << ((cnt & 3u) * 8u);
+                            if (cnt < 4u) {
+                                pack16.x |= byte_v;
+                            } else if (cnt < 8u) {
+                                pack16.y |= byte_v;
+                            } else if (cnt < 12u) {
+                                pack16.z |= byte_v;
+                            } else {
+                                pack16.w |= byte_v;
+                            }
+                            cnt += 1u;
                         } else {
-                            pack16.w |= byte_v;
-                        }
-                        cnt += 1u;
-                    } else {
-                        had_extra = true;
-                        float t_enter = max(0.0, tp - r_eff);
-                        if (t_enter < valid_t_limit) {
-                            valid_t_limit = t_enter;
-                            if (valid_t_limit <= 0.08) {
-                                overflowed = true;
-                                has_add = true;
-                                valid_t_limit = 0.0;
-                                return 16u;
+                            had_extra = true;
+                            float t_enter = max(0.0, tp - r_eff);
+                            if (t_enter < valid_t_limit) {
+                                valid_t_limit = t_enter;
+                                if (valid_t_limit <= 0.08) {
+                                    overflowed = true;
+                                    has_add = true;
+                                    valid_t_limit = 0.0;
+                                    return 16u;
+                                }
                             }
                         }
                     }
@@ -1605,7 +1645,8 @@ float calc_soft_shadow(float3 ro, float3 rd, int max_steps) {
         float h = eval_base_arena(sp, biome).x;
         if (visor_br) h = min(h, eval_phantom_escher_bridge(sp, biome));
         if ((BandAnyMask & b_bit) != 0u) {
-            bool skip_sub = ((BandHasAdd & b_bit) == 0u) && (h >= max(0.128 * t, 0.045));
+            bool skip_sub = (h >= max(0.128 * t, 0.045))
+                && (((BandHasAdd & b_bit) == 0u) || !any_tile_add_reaches(sp, h));
             if (!skip_sub) {
                 h = apply_tile_csg_x(sp, rp, h);
             }
@@ -2295,12 +2336,16 @@ void CSMain(uint3 dtid : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gidx 
     if (gidx < 32u) {
         BandMask[gidx] = 0u;
     }
+    if (gidx < 8u) {
+        TileAddMask[gidx] = 0u;
+    }
     if (gidx < 4u) {
         BandMaxSubR_mm[gidx] = 0u;
     }
     if (gidx == 0u) {
         BandAnyMask = 0u;
         BandHasAdd = 0u;
+        TileAnyAdd = 0u;
         PortalMeta = CsgTex.Load(int3(0, 1, 0));
     }
     if (gidx < 72u) {
@@ -2313,6 +2358,7 @@ void CSMain(uint3 dtid : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gidx 
         ActivePartMask[gidx] = 0u;
     }
     SharedFxRow[gidx] = CsgTex.Load(int3((int)gidx, 2, 0));
+    DrsHdrTile[gidx] = float4(H[7].xyz, 184.0);
     float4 my_brush = (gidx < n_csg) ? CsgTex.Load(int3((int)gidx, 0, 0)) : float4(0.0, 0.0, 0.0, 0.0);
     AllCsg[gidx] = my_brush;
     GroupMemoryBarrierWithGroupSync();
@@ -2359,6 +2405,8 @@ void CSMain(uint3 dtid : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gidx 
                         InterlockedOr(BandAnyMask, b_ov);
                         if (my_brush.w > 0.01) {
                             InterlockedOr(BandHasAdd, b_ov);
+                            InterlockedOr(TileAddMask[word_i], bit_m);
+                            InterlockedOr(TileAnyAdd, b_ov);
                         }
                         [unroll]
                         for (uint bi = 0u; bi < 4u; ++bi) {
@@ -2388,45 +2436,67 @@ void CSMain(uint3 dtid : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gidx 
     }
     GroupMemoryBarrierWithGroupSync();
 
-    bool in_bounds = (dtid.x < w && dtid.y < h);
+    // Milestone v2.9.0 Warp-Compacted DRS Retirement Tile Mapping (`sm_86` Whole-Warp Retirement!):
+    // - `drs_tier == 2u` (50% Turbo): Contiguous `gidx = 0..127` (`Warps 0..3`) map 1-to-1 onto all 128
+    //   even-parity checkerboard pixels `(sx ^ sy) & 1 == 0`; `Warps 4..7` (`gidx = 128..255`) have 0/32
+    //   active lanes and retire in 1 clock cycle!
+    // - `drs_tier == 1u` (75% Balanced): Contiguous `gidx = 0..191` (`Warps 0..5`) map 1-to-1 onto all 192
+    //   `3/4` quad pixels `(0,0), (1,0), (0,1)`; `Warps 6..7` (`gidx = 192..255`) retire in 1 clock cycle!
+    uint2 gtid = uint2(gidx & 15u, gidx >> 4u);
     uint cflags_early = (uint)(H[6].w + 0.5);
-    bool in_modal_card = false;
-    if ((cflags_early & 16u) != 0u && H[11].w < 0.99) {
-        int m_bw = 64 * 12 + 40;
-        int m_bh = 26 * 18 + 36;
-        int m_ix = (int)dtid.x - (((int)w - m_bw) / 2);
-        int m_iy = (int)dtid.y - (((int)h - m_bh) / 2);
-        if (in_bounds && m_ix >= 0 && m_ix < m_bw && m_iy >= 0 && m_iy < m_bh) {
-            in_modal_card = true;
-        }
-    }
-
-    float ts = H[0].z;
-    float u = (2.0 * (((float)dtid.x + 0.5) / H[0].x) - 1.0) * aspect;
-    float v = 1.0 - 2.0 * (((float)dtid.y + 0.5) / H[0].y);
-    float3 rd = normalize(fwd * zoom + right * u + up * v);
-
-    float3 acc = H[6].xyz;
-    float3 sky_z = H[7].xyz;
     uint code_bw = (uint)(H[2].w + 0.5);
     uint biome = code_bw & 7u;
     uint wpn_id = ((code_bw >> 3u) & 3u) | (((code_bw >> 16u) & 3u) << 2u);
     bool editor_mode = ((code_bw & 32u) != 0u);
+    uint drs_tier = editor_mode ? 0u : ((cflags_early >> 20u) & 3u);
 
-    // 0. Read Pass-0A World .OBJ + Pass-0B Foreground Dual-Hand Viewmodel G-Buffer!
-    float4 mg = in_bounds ? MeshGbuf[dtid.xy] : float4(0.0, 0.0, 0.0, 65000.0);
+    uint sx = gtid.x;
+    uint sy = gtid.y;
+    bool warp_raymarch_active = true;
+    if (drs_tier == 2u) {
+        warp_raymarch_active = (gidx < 128u);
+        sy = (gidx >> 3u) & 15u;
+        sx = ((gidx & 7u) << 1u) | (sy & 1u);
+    } else if (drs_tier == 1u) {
+        warp_raymarch_active = (gidx < 192u);
+        uint q = gidx / 3u;
+        uint rem = gidx - q * 3u;
+        sx = ((q & 7u) << 1u) + ((rem == 1u) ? 1u : 0u);
+        sy = ((q >> 3u) << 1u) + ((rem == 2u) ? 1u : 0u);
+    }
+
+    uint2 sample_px = uint2(gid.x * 16u + sx, gid.y * 16u + sy);
+    bool sample_in_bounds = (sample_px.x < w && sample_px.y < h);
+    int m_bw = 64 * 12 + 40;
+    int m_bh = 26 * 18 + 36;
+    int m_bx0 = ((int)w - m_bw) / 2;
+    int m_by0 = ((int)h - m_bh) / 2;
+    bool modal_open_early = false;
+    if ((cflags_early & 16u) != 0u && H[11].w < 0.99) {
+        modal_open_early = true;
+    }
+    bool sample_in_modal = (modal_open_early
+        && sample_in_bounds
+        && (int)sample_px.x >= m_bx0 && (int)sample_px.x < (m_bx0 + m_bw)
+        && (int)sample_px.y >= m_by0 && (int)sample_px.y < (m_by0 + m_bh));
+
+    float ts = H[0].z;
+    float u = (2.0 * (((float)dtid.x + 0.5) / H[0].x) - 1.0) * aspect;
+    float v = 1.0 - 2.0 * (((float)dtid.y + 0.5) / H[0].y);
+    float su = (2.0 * (((float)sample_px.x + 0.5) / H[0].x) - 1.0) * aspect;
+    float sv = 1.0 - 2.0 * (((float)sample_px.y + 0.5) / H[0].y);
+    float3 rd = normalize(fwd * zoom + right * su + up * sv);
+
+    float3 acc = H[6].xyz;
+    float3 sky_z = H[7].xyz;
+    float3 hdr = sky_z;
+    float scene_t = 184.0;
+    if (warp_raymarch_active && sample_in_bounds && !sample_in_modal) {
+    // 0. Read Pass-0A World .OBJ + Pass-0B Foreground Dual-Hand Viewmodel G-Buffer at `sample_px`!
+    float4 mg = MeshGbuf[sample_px];
     float mesh_t = mg.w;
     bool mesh_hit = (mesh_t < 60000.0);
     bool is_vm_pixel = (mesh_t < 0.075);
-    uint2 gtid = uint2(gidx & 15u, gidx >> 4u);
-    uint drs_tier = (cflags_early >> 20u) & 3u;
-    bool drs_sub_pixel = (!is_vm_pixel && !editor_mode && (
-        (drs_tier == 1u && ((gtid.x & 1u) == 1u) && ((gtid.y & 1u) == 1u)) ||
-        (drs_tier == 2u && (((gtid.x ^ gtid.y) & 1u) == 1u))
-    ));
-    float3 hdr = sky_z;
-    float scene_t = 184.0;
-    if (in_bounds && !in_modal_card && !drs_sub_pixel) {
     float world_far_t = (biome == 3u) ? 184.0 : ((biome == 4u) ? 116.0 : 96.0);
     float max_march_t = min(world_far_t, mesh_t);
 
@@ -2588,12 +2658,13 @@ void CSMain(uint3 dtid : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gidx 
             hp, dist, code_bw, ray_warped, far_navier_horizon, n_csg, n_local_csg, local_pack16, local_csg_ovf
         );
         bool deep_carved_cave = (!ray_warped && !far_navier_horizon && hit_mat > 3.5 && hit_mat < 4.5 && n_local_csg >= 3u);
+        bool sun_backface = (dot(n_sdf, sun_dir) < -0.14) && !(hit_mat > 6.5 && hit_mat < 7.5);
         int shd_steps = (dist > 54.0 || deep_carved_cave) ? 4 : 8;
         float shd = ray_warped
             ? 0.85
             : (far_navier_horizon
                 ? saturate(0.52 + 0.48 * dot(n_sdf, sun_dir))
-                : calc_soft_shadow(hp + n_sdf * 0.03, sun_dir, shd_steps));
+                : (sun_backface ? 0.12 : calc_soft_shadow(hp + n_sdf * 0.03, sun_dir, shd_steps)));
         float ao  = (ray_warped || dist > 60.0)
             ? 0.90
             : calc_ao_pack16(hp, n_sdf, dist, code_bw, n_local_csg, local_pack16, local_csg_ovf, deep_carved_cave);
@@ -2682,7 +2753,7 @@ void CSMain(uint3 dtid : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gidx 
             float rain_gain = ((weather_ov == 2u) ? 0.26 : 0.17) * vis_depth;
             hdr += float3(0.38, 0.78, 1.05) * (streak_x * streak_y * rain_gain);
         }
-        hdr += eval_volumetric_godrays_cs(ro, rd, sun_dir, scene_t, biome, weather_ov, ts, dtid.xy);
+        hdr += eval_volumetric_godrays_cs(ro, rd, sun_dir, scene_t, biome, weather_ov, ts, sample_px);
     }
 
     uint ghost_kind = (code_bw >> 6u) & 3u;
@@ -2916,18 +2987,39 @@ void CSMain(uint3 dtid : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gidx 
         float d_sp = sd_capsule(ro + rd * s_t, sp_a, sp_b, 0.055);
         hdr += float3(0.35, 2.15, 1.15) * (fast_exp_neg(max(d_sp, 0.0) * 16.0) * 0.95);
     }
-    } // end `if (in_bounds && !in_modal_card && !drs_sub_pixel)`
+    DrsHdrTile[sy * 16u + sx] = float4(hdr, scene_t);
+    } // end `if (warp_raymarch_active && sample_in_bounds && !sample_in_modal)`
 
-    DrsHdrTile[gidx] = float4(hdr, scene_t);
     GroupMemoryBarrierWithGroupSync();
 
     if (dtid.x >= w || dtid.y >= h) return;
+    bool in_modal_card = (modal_open_early
+        && (int)dtid.x >= m_bx0 && (int)dtid.x < (m_bx0 + m_bw)
+        && (int)dtid.y >= m_by0 && (int)dtid.y < (m_by0 + m_bh));
     if (in_modal_card) {
         float3 m_bg = aces_tonemap_srgb(H[7].xyz * 0.36 + H[6].xyz * 0.05);
         OutTex[dtid.xy] = float4(apply_pause_menu_modal(m_bg, dtid.xy, w, h, MenuTex), 1.0);
         return;
     }
-    if (drs_sub_pixel) {
+    float4 disp_mg = MeshGbuf[dtid.xy];
+    float disp_mesh_t = disp_mg.w;
+    bool disp_mesh_hit = (disp_mesh_t < 60000.0);
+    bool disp_is_vm = (disp_mesh_t < 0.075);
+    bool drs_sub_pixel = (!disp_is_vm && !editor_mode && (
+        (drs_tier == 1u && ((gtid.x & 1u) == 1u) && ((gtid.y & 1u) == 1u)) ||
+        (drs_tier == 2u && (((gtid.x ^ gtid.y) & 1u) == 1u))
+    ));
+    if (disp_is_vm) {
+        // 100% Native Foreground Dual-Hand .OBJ Viewmodel on every pixel (zero DRS blur, zero extra warps!):
+        hdr = disp_mg.rgb * (1.0 + H[7].w * 0.25);
+        scene_t = disp_mesh_t;
+        if (H[5].w > 0.5) {
+            float3 oc_vm = ro - H[5].xyz;
+            if (dot(oc_vm, oc_vm) < H[5].w * H[5].w) {
+                hdr = lerp(hdr, hdr * float3(1.18, 0.88, 1.06) + float3(0.06, 0.01, 0.03), 0.35);
+            }
+        }
+    } else if (drs_sub_pixel) {
         uint lx_n = (gtid.x > 0u) ? (gtid.x - 1u) : min(gtid.x + 1u, 15u);
         uint rx_n = (gtid.x < 15u && (dtid.x + 1u) < w) ? (gtid.x + 1u) : lx_n;
         uint uy_n = (gtid.y > 0u) ? (gtid.y - 1u) : min(gtid.y + 1u, 15u);
@@ -2936,14 +3028,18 @@ void CSMain(uint3 dtid : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gidx 
         float4 s1 = DrsHdrTile[gtid.y * 16u + rx_n];
         float4 s2 = DrsHdrTile[uy_n * 16u + gtid.x];
         float4 s3 = DrsHdrTile[dy_n * 16u + gtid.x];
-        float ref_d = mesh_hit ? mesh_t : (0.25 * (s0.w + s1.w + s2.w + s3.w));
-        float w0 = 1.0 / (0.20 + abs(s0.w - ref_d));
-        float w1 = 1.0 / (0.20 + abs(s1.w - ref_d));
-        float w2 = 1.0 / (0.20 + abs(s2.w - ref_d));
-        float w3 = 1.0 / (0.20 + abs(s3.w - ref_d));
+        float ref_d = disp_mesh_hit ? disp_mesh_t : (0.25 * (s0.w + s1.w + s2.w + s3.w));
+        float w0 = ((s0.w < 0.075) ? 0.001 : 1.0) / (0.20 + abs(s0.w - ref_d));
+        float w1 = ((s1.w < 0.075) ? 0.001 : 1.0) / (0.20 + abs(s1.w - ref_d));
+        float w2 = ((s2.w < 0.075) ? 0.001 : 1.0) / (0.20 + abs(s2.w - ref_d));
+        float w3 = ((s3.w < 0.075) ? 0.001 : 1.0) / (0.20 + abs(s3.w - ref_d));
         float w_sum = max(w0 + w1 + w2 + w3, 1e-4);
         hdr = (s0.rgb * w0 + s1.rgb * w1 + s2.rgb * w2 + s3.rgb * w3) / w_sum;
         scene_t = (s0.w * w0 + s1.w * w1 + s2.w * w2 + s3.w * w3) / w_sum;
+    } else {
+        float4 own_s = DrsHdrTile[gtid.y * 16u + gtid.x];
+        hdr = own_s.rgb;
+        scene_t = own_s.w;
     }
 
     float3 srgb = aces_tonemap_srgb(hdr);
@@ -5246,7 +5342,7 @@ unsafe fn compile_or_load_shader(
     let mut hr = d3d_compile(
         hlsl.as_ptr(),
         hlsl.len(),
-        b"omega_game_v280.hlsl\0".as_ptr(),
+        b"omega_game_v290.hlsl\0".as_ptr(),
         ptr::null(),
         ptr::null_mut(),
         entry_nul.as_ptr(),
@@ -5262,7 +5358,7 @@ unsafe fn compile_or_load_shader(
         hr = d3d_compile(
             hlsl.as_ptr(),
             hlsl.len(),
-            b"omega_game_v280.hlsl\0".as_ptr(),
+            b"omega_game_v290.hlsl\0".as_ptr(),
             ptr::null(),
             ptr::null_mut(),
             entry_nul.as_ptr(),
@@ -6303,24 +6399,27 @@ pub fn render_game_frame_combat_cpu_rgb_with_menu(
                 }
                 let hp = march_ro + march_rd * dist;
                 let n_sdf = world.estimate_normal(hp);
-                let mut shd = 1.0f32;
-                let mut st = 0.06f32;
-                let mut ph = 1.0e10f32;
-                for step_i in 0..8 {
-                    let h_s = world.eval_sdf(hp + n_sdf * 0.03 + sun_dir * st);
-                    if h_s < 0.0035 {
-                        shd = 0.12;
-                        break;
-                    }
-                    let y_c = if step_i == 0 { 0.0 } else { (h_s * h_s) / (2.0 * ph).max(1e-4) };
-                    let d_chord = (h_s * h_s - y_c * y_c).max(0.0).sqrt();
-                    let t_norm = (st * 0.25).clamp(0.0, 1.0);
-                    let k_pen = 22.0 + (7.5 - 22.0) * t_norm;
-                    shd = shd.min((k_pen * d_chord / (st - y_c).max(0.04)).clamp(0.12, 1.0));
-                    ph = h_s;
-                    st += h_s.clamp(0.10, 1.55);
-                    if st > 12.5 {
-                        break;
+                let sun_backface = n_sdf.dot(sun_dir) < -0.14 && hit_mat != MAT_LAVA_HAZARD;
+                let mut shd = if sun_backface { 0.12f32 } else { 1.0f32 };
+                if !sun_backface {
+                    let mut st = 0.06f32;
+                    let mut ph = 1.0e10f32;
+                    for step_i in 0..8 {
+                        let h_s = world.eval_sdf(hp + n_sdf * 0.03 + sun_dir * st);
+                        if h_s < 0.0035 {
+                            shd = 0.12;
+                            break;
+                        }
+                        let y_c = if step_i == 0 { 0.0 } else { (h_s * h_s) / (2.0 * ph).max(1e-4) };
+                        let d_chord = (h_s * h_s - y_c * y_c).max(0.0).sqrt();
+                        let t_norm = (st * 0.25).clamp(0.0, 1.0);
+                        let k_pen = 22.0 + (7.5 - 22.0) * t_norm;
+                        shd = shd.min((k_pen * d_chord / (st - y_c).max(0.04)).clamp(0.12, 1.0));
+                        ph = h_s;
+                        st += h_s.clamp(0.10, 1.55);
+                        if st > 12.5 {
+                            break;
+                        }
                     }
                 }
 

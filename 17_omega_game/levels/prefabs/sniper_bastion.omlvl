@@ -1,0 +1,12 @@
+OMLVL 1
+# Station 17 Project: Turyn v1.8.0 Hybrid .OBJ + 3D SDF/256-CSG Level File
+title Prefab: Elevated Escher Sniper Bastion
+biome NavierFallsCity
+spawn 0.0000 0.0000 0.0000 0.0000
+grid_snap 0.50
+csg_box 0.0000 1.1500 0.0000 1.5500
+csg_sub 0.0000 2.4500 1.2500 0.9200
+obj HEX-CRATE.OBJ 1 -1.2500 2.7000 0.4500 0.2500 0.9500 0.2200
+obj HEX-CRATE.OBJ 1 1.2500 2.7000 0.4500 -0.2500 0.9500 0.6400
+enemy ArtilleryTurret 0.0000 2.8500 -0.3500 0.0000
+pickup 0.0000 3.3500 -1.1000 40.00

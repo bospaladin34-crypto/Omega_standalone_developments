@@ -711,6 +711,10 @@ pub struct MeshWorld {
     pub templates: Vec<ObjMesh>,
     pub instances: Vec<MeshInstance>,
     pub interactive_colliders: Vec<MeshInstance>,
+    /// Milestone v2.9.0 120 Hz Inertial Moving-Platform & Monorail Convoy Colliders:
+    /// Excluded from `VtxStaticTex` (`compute_static_signature()`) and `static_tlas` so moving
+    /// convoys render via `VtxDynTex` `MAP_WRITE_DISCARD` with 0 static GPU uploads/rebuilds per frame!
+    pub kinematic_colliders: Vec<MeshInstance>,
     pub active_template: usize,
     pub user_template_count: usize,
     pub gpu_dirty: bool,
@@ -1056,6 +1060,7 @@ impl MeshWorld {
             templates,
             instances: Vec::with_capacity(64),
             interactive_colliders: Vec::with_capacity(32),
+            kinematic_colliders: Vec::with_capacity(16),
             active_template: 0,
             user_template_count: 3,
             gpu_dirty: true,
@@ -1121,6 +1126,7 @@ impl MeshWorld {
     pub fn populate_arena_defaults(&mut self, biome: ArenaBiome) {
         self.instances.clear();
         self.interactive_colliders.clear();
+        self.kinematic_colliders.clear();
         match biome {
             ArenaBiome::CyberColosseum => {
                 self.instances.push(MeshInstance::new(0, Vec3::new(-6.2, 0.0, -7.5), 0.35, 1.15, 0.0));
@@ -1224,11 +1230,70 @@ impl MeshWorld {
             .sum()
     }
 
+    #[inline]
+    fn raycast_kinematic_slice(&self, world_ray: Ray3, mut best_dist: f32) -> Option<SdfRayHit> {
+        let mut best: Option<SdfRayHit> = None;
+        for inst in &self.kinematic_colliders {
+            let mesh = match self.templates.get(inst.mesh_idx) {
+                Some(m) => m,
+                None => continue,
+            };
+            let loc_o = inst.world_to_local_point(world_ray.origin);
+            let loc_d = inst.world_to_local_dir(world_ray.dir);
+            let loc_ray = Ray3::new(loc_o, loc_d);
+            let loc_max = best_dist / inst.scale;
+            if let Some((lt, ln, mat_id)) = mesh.raycast_bvh(loc_ray, loc_max) {
+                let wd = lt * inst.scale;
+                if wd < best_dist && wd > 0.03 {
+                    best_dist = wd;
+                    best = Some(SdfRayHit {
+                        dist: wd,
+                        point: world_ray.at(wd),
+                        normal: inst.local_to_world_dir(ln),
+                        mat_id,
+                    });
+                }
+            }
+        }
+        best
+    }
+
+    #[inline]
+    fn collide_sphere_kinematic_slice(
+        &self,
+        world_center: Vec3,
+        world_radius: f32,
+        mut best_pen: f32,
+    ) -> Option<(Vec3, f32, u16)> {
+        let mut best: Option<(Vec3, f32, u16)> = None;
+        for inst in &self.kinematic_colliders {
+            let mesh = match self.templates.get(inst.mesh_idx) {
+                Some(m) => m,
+                None => continue,
+            };
+            let loc_c = inst.world_to_local_point(world_center);
+            let loc_r = world_radius / inst.scale;
+            if let Some((ln, lpen, mat_id)) = mesh.collide_sphere_bvh(loc_c, loc_r) {
+                let wpen = lpen * inst.scale;
+                if wpen > best_pen {
+                    best_pen = wpen;
+                    best = Some((inst.local_to_world_dir(ln), wpen, mat_id));
+                }
+            }
+        }
+        best
+    }
+
     pub fn raycast_linear_reference(&self, world_ray: Ray3, max_dist: f32) -> Option<SdfRayHit> {
         let mut best_dist = max_dist;
         let mut best: Option<SdfRayHit> = None;
 
-        for inst in self.instances.iter().chain(self.interactive_colliders.iter()) {
+        for inst in self
+            .instances
+            .iter()
+            .chain(self.interactive_colliders.iter())
+            .chain(self.kinematic_colliders.iter())
+        {
             let mesh = match self.templates.get(inst.mesh_idx) {
                 Some(m) => m,
                 None => continue,
@@ -1256,7 +1321,7 @@ impl MeshWorld {
     pub fn raycast(&self, world_ray: Ray3, max_dist: f32) -> Option<SdfRayHit> {
         let total = self.instances.len() + self.interactive_colliders.len();
         if total == 0 {
-            return None;
+            return self.raycast_kinematic_slice(world_ray, max_dist);
         }
         if total >= 6
             && !self.static_tlas.nodes.is_empty()
@@ -1264,13 +1329,18 @@ impl MeshWorld {
             && self.static_tlas.covered_interactive == self.interactive_colliders.len()
             && self.static_tlas.built_sig == self.compute_static_signature()
         {
-            return self.static_tlas.raycast_chains(
+            let static_hit = self.static_tlas.raycast_chains(
                 &self.templates,
                 &self.instances,
                 &self.interactive_colliders,
                 world_ray,
                 max_dist,
             );
+            if self.kinematic_colliders.is_empty() {
+                return static_hit;
+            }
+            let cap = static_hit.map(|h| h.dist).unwrap_or(max_dist);
+            return self.raycast_kinematic_slice(world_ray, cap).or(static_hit);
         }
         self.raycast_linear_reference(world_ray, max_dist)
     }
@@ -1283,7 +1353,12 @@ impl MeshWorld {
         let mut best_pen = 0.0f32;
         let mut best: Option<(Vec3, f32, u16)> = None;
 
-        for inst in self.instances.iter().chain(self.interactive_colliders.iter()) {
+        for inst in self
+            .instances
+            .iter()
+            .chain(self.interactive_colliders.iter())
+            .chain(self.kinematic_colliders.iter())
+        {
             let mesh = match self.templates.get(inst.mesh_idx) {
                 Some(m) => m,
                 None => continue,
@@ -1304,7 +1379,7 @@ impl MeshWorld {
     pub fn collide_sphere(&self, world_center: Vec3, world_radius: f32) -> Option<(Vec3, f32, u16)> {
         let total = self.instances.len() + self.interactive_colliders.len();
         if total == 0 {
-            return None;
+            return self.collide_sphere_kinematic_slice(world_center, world_radius, 0.0);
         }
         if total >= 6
             && !self.static_tlas.nodes.is_empty()
@@ -1314,49 +1389,53 @@ impl MeshWorld {
         {
             let smin = world_center - Vec3::splat(world_radius);
             let smax = world_center + Vec3::splat(world_radius);
-            if !aabb_overlap(smin, smax, self.static_tlas.nodes[0].min, self.static_tlas.nodes[0].max) {
-                return None;
-            }
             let mut best_pen = 0.0f32;
             let mut best: Option<(Vec3, f32, u16)> = None;
-            let s_len = self.instances.len();
-            let mut stack = [0u32; 64];
-            let mut sp = 1usize;
-            while sp > 0 {
-                sp -= 1;
-                let ni = stack[sp];
-                let node = self.static_tlas.nodes[ni as usize];
-                if !aabb_overlap(smin, smax, node.min, node.max) {
-                    continue;
-                }
-                if node.inst_count > 0 {
-                    let first = node.left_or_first as usize;
-                    let end = (first + node.inst_count as usize).min(self.static_tlas.order.len());
-                    for &ord_idx in &self.static_tlas.order[first..end] {
-                        let idx = ord_idx as usize;
-                        let inst = if idx < s_len {
-                            &self.instances[idx]
-                        } else if let Some(ii) = self.interactive_colliders.get(idx - s_len) {
-                            ii
-                        } else {
-                            continue;
-                        };
-                        if let Some(mesh) = self.templates.get(inst.mesh_idx) {
-                            let loc_c = inst.world_to_local_point(world_center);
-                            let loc_r = world_radius / inst.scale;
-                            if let Some((ln, lpen, mat_id)) = mesh.collide_sphere_bvh(loc_c, loc_r) {
-                                let wpen = lpen * inst.scale;
-                                if wpen > best_pen {
-                                    best_pen = wpen;
-                                    best = Some((inst.local_to_world_dir(ln), wpen, mat_id));
+            if aabb_overlap(smin, smax, self.static_tlas.nodes[0].min, self.static_tlas.nodes[0].max) {
+                let s_len = self.instances.len();
+                let mut stack = [0u32; 64];
+                let mut sp = 1usize;
+                while sp > 0 {
+                    sp -= 1;
+                    let ni = stack[sp];
+                    let node = self.static_tlas.nodes[ni as usize];
+                    if !aabb_overlap(smin, smax, node.min, node.max) {
+                        continue;
+                    }
+                    if node.inst_count > 0 {
+                        let first = node.left_or_first as usize;
+                        let end = (first + node.inst_count as usize).min(self.static_tlas.order.len());
+                        for &ord_idx in &self.static_tlas.order[first..end] {
+                            let idx = ord_idx as usize;
+                            let inst = if idx < s_len {
+                                &self.instances[idx]
+                            } else if let Some(ii) = self.interactive_colliders.get(idx - s_len) {
+                                ii
+                            } else {
+                                continue;
+                            };
+                            if let Some(mesh) = self.templates.get(inst.mesh_idx) {
+                                let loc_c = inst.world_to_local_point(world_center);
+                                let loc_r = world_radius / inst.scale;
+                                if let Some((ln, lpen, mat_id)) = mesh.collide_sphere_bvh(loc_c, loc_r) {
+                                    let wpen = lpen * inst.scale;
+                                    if wpen > best_pen {
+                                        best_pen = wpen;
+                                        best = Some((inst.local_to_world_dir(ln), wpen, mat_id));
+                                    }
                                 }
                             }
                         }
+                    } else if sp + 2 <= stack.len() {
+                        stack[sp] = node.left_or_first;
+                        stack[sp + 1] = ni + 1;
+                        sp += 2;
                     }
-                } else if sp + 2 <= stack.len() {
-                    stack[sp] = node.left_or_first;
-                    stack[sp + 1] = ni + 1;
-                    sp += 2;
+                }
+            }
+            if !self.kinematic_colliders.is_empty() {
+                if let Some(kh) = self.collide_sphere_kinematic_slice(world_center, world_radius, best_pen) {
+                    best = Some(kh);
                 }
             }
             return best;

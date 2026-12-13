@@ -1,4 +1,4 @@
-# Omega Standalone Developments - Unified Suite v6.8.0
+# Omega Standalone Developments - Unified Suite v6.9.0
 
 [![Windows CI](https://github.com/bospaladin34-crypto/Omega_standalone_developments/actions/workflows/ci-windows.yml/badge.svg?branch=vesper_production)](https://github.com/bospaladin34-crypto/Omega_standalone_developments/actions/workflows/ci-windows.yml)
 [![Release Bundle](https://github.com/bospaladin34-crypto/Omega_standalone_developments/actions/workflows/release-windows-x64.yml/badge.svg)](https://github.com/bospaladin34-crypto/Omega_standalone_developments/actions/workflows/release-windows-x64.yml)
@@ -8,7 +8,7 @@
 
 **Zero-Crate `#![no_std]` Rust + Zero-NuGet Native Windows C# 5.0 + DirectCompute `cs_5_0` + ReShade 6.8 / SKSE64 World-Space Graphics + Universal C11 Edge Compute Suite**
 
-`Omega_standalone_developments` packages all **17 ACT-Omega Standalone Lab Stations** (`00` Launcher + Stations `01..17`, including flagship mainline game engine **Station 17 — `Project: Turyn v2.8.0`**, `OmegaGlyph v2.9.0`, `OmegaBraidRE v1.4.0`, and `OmegaEngine v1.9.1` with its hardware-verified *Skyrim Special Edition / Anniversary Edition* `1.7.104.0` + [SKSE64](https://skse.silverlock.org/) + [ReShade 6.8](https://reshade.me/) Phase 2 Dark-Fantasy / Dreamcore / Nihilist multi-pass HDR shader & 28 px real-time diagnostics bar) and all **5 Omega R&D Digital Lab Tracks** into a hardware-agnostic, supply-chain-proof desktop and heterogeneous edge suite that compiles from clean source in seconds using the built-in Windows `.NET Framework 4.x` compiler (`csc.exe`) and Zero-Crate Rust with **zero NuGet packages, zero crates.io dependencies, zero npm dependencies, and zero Python**.
+`Omega_standalone_developments` packages all **17 ACT-Omega Standalone Lab Stations** (`00` Launcher + Stations `01..17`, including `OmegaBraidRE v1.4.0`, `OmegaEngine v1.9.1` with its hardware-verified *Skyrim Special Edition / Anniversary Edition* `1.7.104.0` + [SKSE64](https://skse.silverlock.org/) + [ReShade 6.8](https://reshade.me/) Phase 2 Dark-Fantasy / Dreamcore / Nihilist multi-pass HDR shader, `OmegaGlyph v2.9.0`, and flagship zero-crate Rust + Direct3D 11 SM5.0 3D engine **`Project: Turyn v2.9.0`**) and all **5 Omega R&D Digital Lab Tracks** into a hardware-agnostic, supply-chain-proof desktop and heterogeneous edge suite that compiles from clean source in seconds using the built-in Windows `.NET Framework 4.x` compiler (`csc.exe`) and zero-crate Rust with **zero NuGet packages, zero npm dependencies, and zero Python**.
 
 ## ACT-Omega Ecosystem & Prebuilt Releases
 
@@ -16,7 +16,7 @@
 | :--- | :--- | :--- |
 | **ACT-Omega Web & Telemetry Portal** | [https://act-omega-net.dev/](https://act-omega-net.dev/) | Live architecture portal, documentation, and remote Sovereign Manifold surface |
 | **Mainline Sovereign Manifold Repo** | [bospaladin34-crypto/Sovereign-Manifold-V30-A.P.H.U.S-](https://github.com/bospaladin34-crypto/Sovereign-Manifold-V30-A.P.H.U.S-) | Upstream `ACT-Omega` mainline runtime (`https://github.com/bospaladin34-crypto/Sovereign-Manifold-V30-A.P.H.U.S-.git`) |
-| **Instant Prebuilt Windows x64 (`v6.8.0`)** | [Download Latest Prebuilt `.zip` + `SHA256SUMS.txt`](https://github.com/bospaladin34-crypto/Omega_standalone_developments/releases/latest) | Ready-to-run Windows x64 bundle (`16` signed-hash `.exe` binaries + zero-CRT `.addon64`/SKSE64 bridges + `SHA256SUMS.txt`) |
+| **Instant Prebuilt Windows x64 (`v6.9.0`)** | [Download Latest Prebuilt `.zip` + `SHA256SUMS.txt`](https://github.com/bospaladin34-crypto/Omega_standalone_developments/releases/latest) | Ready-to-run Windows x64 bundle (`18` signed-hash `.exe` binaries + zero-CRT `.addon64`/SKSE64 bridges + `.OBJ`/`.omlvl` Turyn assets + `SHA256SUMS.txt`) |
 
 ## 3-Step Source Quickstart (Any Windows 10 / Windows 11 PC)
 
@@ -27,11 +27,11 @@ cd Omega_standalone_developments
 # 1. Auto-detect your GPU, CPU, optional ADB devices & generate gitignored config/omega.config.json
 powershell -ExecutionPolicy Bypass -File .\Init-OmegaHardware.ps1
 
-# 2. Compile all 15 stations + #![no_std] Rust crates (36/36 tests) + run all 13 headless stress suites & launch Deck
+# 2. Compile all 17 stations + zero-crate Rust suites (186/186 tests) + run all 15 headless stress suites & launch Deck
 powershell -ExecutionPolicy Bypass -File .\Build-OmegaLabs.ps1 -RunStressSuites -CreateDesktopShortcut
 ```
 
-* **Zero-Compile Prebuilt Option**: Prefer not to run the compiler script? Grab [`Omega_Standalone_Labs_v6.8.0_win-x64_Prebuilt.zip`](https://github.com/bospaladin34-crypto/Omega_standalone_developments/releases/latest), verify its digest against `SHA256SUMS.txt`, extract anywhere, and launch `OmegaLabLauncher.exe`.
+* **Zero-Compile Prebuilt Option**: Prefer not to run the compiler script? Grab [`Omega_Standalone_Labs_v6.9.0_win-x64_Prebuilt.zip`](https://github.com/bospaladin34-crypto/Omega_standalone_developments/releases/latest), verify its digest against `SHA256SUMS.txt`, extract anywhere, and launch `OmegaLabLauncher.exe`.
 * **0 Android phones required**: Every station runs 100% locally on any Windows 10/11 PC (NVIDIA, AMD, Intel Arc, or CPU/GDI+ automatic fallback).
 * **0 external DLLs required**: `02_omega_browser` automatically uses `Microsoft.Web.WebView2` if installed locally or in your NuGet cache, and seamlessly compiles a zero-DLL Native Workbench browser/PDF harvester on `:9778` otherwise.
 * **Live Skyrim AE Phase 2 World-Space Shader, 28 px Top Diagnostics Bar & SKSE64 Mod Builder (`15_omega_engine`)**: Run `.\15_omega_engine\OmegaEngine.exe --build-skyrim-mod` (or `--top-bar` for the `WS_EX_NOACTIVATE` desktop overlay) to package drag-and-drop [Vortex](https://www.nexusmods.com/vortex) (`OmegaTriEngine_SkyrimAE_SKSE64_v1.9.1_Vortex.zip`) and Game-Root ReShade (`OmegaTriEngine_SkyrimAE_RootReShade_v1.9.1.zip`) bundles with zero-CRT `OmegaTriEngine.addon64` (`vtbl[19/22/25/27/33]`), zero-CRT `OmegaSkyrimWorldBridge.dll`, ESL `.esp`, 28 px HUD (`Alt+F2` / `F10`), 250 ms Menu Auto-Fade (`Alt+F6`), and 4 live shader personas (`Alt+F8`: Classic Sovngarde, Obsidian Dark Fantasy, Liminal Dreamcore, Stark Nihilist Monolith) + half-res `RGBA16F` Dual-Kawase HDR bloom & bilateral godrays.
@@ -41,7 +41,7 @@ powershell -ExecutionPolicy Bypass -File .\Build-OmegaLabs.ps1 -RunStressSuites 
 
 | Station | Folder | Port | Fused R&D / Graphics Capability | Core Engine Highlights |
 | :--- | :--- | :--- | :--- | :--- |
-| **00. OmegaLabLauncher** | `.` (Root) | `:19800` | `00_rnd_deck` + `00_core_rust_audit` | Master 17-station launcher, tray hotkey (`Shift+F7` / `Shift+F4`), live `config/omega.config.json` editor, and `255,398`-trial 8-vector Chaos Torture Harness (`18.2 MB` CLI RAM) |
+| **00. OmegaLabLauncher** | `.` (Root) | `:19800` | `00_rnd_deck` + `00_core_rust_audit` | Master 17-station launcher, tray/station hotkeys (`Shift+F2..F11`), live `config/omega.config.json` editor, and `255,398`-trial 8-vector Chaos Torture Harness (`18.2 MB` CLI RAM) |
 | **01. OmegaMirror** | `01_omega_mirror` | `:19777` | Dual-Net ADB Tunneling | Low-latency Android screen capture/scrcpy host, USB-tether/Wi-Fi failover, drag-and-drop `/sdcard/Download` bridge |
 | **02. OmegaBrowser** | `02_omega_browser` | `:9778` | **Track #01** `OmegaWorkbench` | Research browser + native zlib PDF Harvester, SimHash-64 deduplication, zero-BOM/Trojan Unicode sanitizer, HTTP 206 downloader (`9.3 MB` CLI RAM) |
 | **03. OmegaAV** | `03_omega_av` | `:19779` | DirectCompute `cs_5_0` Fluid/AV | Real-time 60 FPS HLSL fluid & lattice shader studio, WASAPI loopback audio reactivity, `.OMSH` live hot-reload |
@@ -57,8 +57,8 @@ powershell -ExecutionPolicy Bypass -File .\Build-OmegaLabs.ps1 -RunStressSuites 
 | **13. OmegaTensor** | `13_omega_tensor` | `:19791` | **Track #02** `OmegaPocketFusion` | Heterogeneous split-inference coordinator across PC GPU + `0..N` edge nodes, Seqlock KV-cache hot-unplug failover (`0.015 ms`), and OpenAI-compatible `/v1/chat/completions` (`124/124` vectors) |
 | **14. OmegaBraidRE** | `14_omega_braid_re` | `:19794` | **BraidIR + E8 + `#~` CIL** (`[Shift+F7]`) | Zero-crate PE `.pdata` unwind + `IAT`/`EAT` + `RIP` strings + ECMA-335 `#~` `TypeDef`/`MethodDef` `.NET` CIL lifter, `x86_64`/`ARM64` SSA dead-flag strip, 240-root `E8` cross-patch differ & PDB/SKSE64 trampoline codegen (`18/18` vectors, `3.2 MB` CLI RAM) |
 | **15. OmegaEngine** | `15_omega_engine` | `:19795` | **Tri-Engine 60 FPS HDR + Skyrim AE v1.9.1** | SHA-256 DXBC `cs_5_0` cache (`0` FXC calls on warm boot), FP16 Dual-Kawase HDR bloom, Hermite Dual Contouring 2K PBR forge, 512 B `OTRI v1.9` (`U0..U27`) bus, 28 px Top Diagnostics Bar, 4 Dark-Fantasy/Dreamcore/Nihilist personas, and zero-CRT ReShade 6.8 + SKSE64 world-space bridge (`45/45` vectors, `1.30 MB` CLI RAM) |
-| **16. OmegaGlyph** | `16_omega_glyph` | `:19796` | **Zero-Crate Rust Glyph + 3D Video Engine v2.9.0** (`[Shift+F2]`) | TigerStyle zero-alloc `RenderArena`, 128 3D SDF worlds, `cs_5_0` Pass 1+2 VRAM cell ping-pong, Dual-Kawase HDR bloom, `EdgeAscii` / `2x4` `Braille` / `Quadrant`, `DECSET 2026` emitter (`1,000.6 FPS` HD), and 48 kHz stereo `.AVI`/`.APNG`/`.WAV` export (`38/38` vectors, `1,963,882` trials) |
-| **17. Project: Turyn** | `17_omega_game` | Native Win32 (`0` HTTP) | **OmegaLabs Flagship Mainline 3D Game Engine v2.8.0** (`[Shift+F4]`) | `62,510`-line Zero-Crate Rust + 5x SM5.0 HLSL (`vs_5_0`/`ps_5_0`/`cs_5_0`), G-SYNC Flip-Model `141 FPS` SwapChain & `Ctrl+V` Reflex DRS Governor, Contact-Hardening Shadows & Volumetric God-Rays, Zero-Spill `uint4` `256/256+` CSG & `O(log N)` TLAS BVH, Persistent 3-Worker `.OBJ` Pool, Navier Falls 4-District Free-Roam Campaign + 3-State Weather + `1,360+ UPS` Ziplines, 6 Weapons/Artifacts + Upgrade Forge, Act I-III Bosses, 48-Voice `48 kHz` Adaptive Multi-Stem Synth v2, and Symmetric 8-Slot Zero-Drop `30 FPS` `.AVI`+`.CSV` Recorder v3 (`190/190` vectors, `129/129` unit tests) |
+| **16. OmegaGlyph** | `16_omega_glyph` | `:19796` | **Zero-Crate Rust Glyph + 3D Video Engine** | TigerStyle zero-alloc `RenderArena`, 95-glyph `6D` staggered shape + `2x2` Sobel Structure Tensor `EdgeAscii`, ISO `2x4` Dual-TrueColor `Braille`, global-MSE `2x2` `Quadrant`, `DEC_U8_LUT` Delta-RLE `DECSET 2026` emitter (`1,000.6 FPS` HD), native PNG/PPM/BMP/Y4M codecs, and 6 procedural 3D scenes + live `512 B` `OTRI` Skyrim bridge (`12/12` vectors, `531,849` trials) |
+| **17. Project: Turyn** | `17_omega_game` | Native Win32 (`0` HTTP) | **Flagship Zero-Crate Rust + D3D11 SM5.0 G-SYNC Hybrid `.OBJ` & 3D SDF Engine v2.9.0 (`[Shift+F4]`)** | `64,693`-line zero-crate Rust Win32 `WM_INPUT` + XInput + Flip-Model `IDXGISwapChain`, 5x SM5.0 HLSL (`vs_5_0`/`ps_5_0`/`cs_5_0`), Warp-Compacted `4/8` & `6/8` Reflex DRS (`Ctrl+V`), `TileAddMask[8]` + Near-First `Pack16` `256/256+` CSG Destruction (`0` cave-bore overflow), Inertial Navier Moving Monorail Convoys (`1,550+ UPS` super-jumps), `Tab` 3D Forge + Modular `.omlvl` Sub-Scene Prefabs (`levels/prefabs/*.omlvl`), `F3` Braille Cognitive Visor, `F12` 20-sample Frame-Time Sparkline (`P50/P95/P99`), `48 kHz` Multi-Stem Synth v2, and 8-slot `30 FPS` `.AVI` Recorder v3 (`137/137` unit tests, `198/198` stress vectors) |
 
 ### Skyrim AE In-Game Conflict-Free Hotkeys (`OmegaTriEngine.addon64 v1.9.1`)
 
@@ -81,7 +81,7 @@ Running `.\Init-OmegaHardware.ps1` generates `config/omega.config.json` (which i
 
 ```json
 {
-  "suite_version": "6.8.0",
+  "suite_version": "6.9.0",
   "host_alias": "my-workstation",
   "gpu_label": "AUTO_DETECT_DXGI",
   "downloads_dir": "downloads",
@@ -100,9 +100,9 @@ Running `.\Init-OmegaHardware.ps1` generates `config/omega.config.json` (which i
   * Universal C11 binary lifter & differ: `gcc -O3 -std=c11 -Wall -Wextra -Werror 14_omega_braid_re/c11_cli/omega_braid_re_cli.c -lm -o omega_braid_re_cli`
   * Zero-CRT `#![no_std]` ReShade 6.8 & SKSE64 bridges (`KERNEL32.dll` only): `cargo build --release --manifest-path 15_omega_engine/reshade_addon/Cargo.toml` and `cargo build --release --manifest-path 15_omega_engine/skse64_bridge/Cargo.toml`
 
-## Reference Hardware Verification Benchmarks (`v6.8.0`)
+## Reference Hardware Verification Benchmarks (`v6.9.0`)
 
-Verified on bare metal and GitHub Actions Windows x64 runners across a 3-device + 2-AVF-VM heterogeneous testbed (`16/16` Windows `.exe` binaries + `4/4` zero-CRT `#![no_std]` Win64 DLLs + `36/36` `#![no_std]` Rust invariant tests + `6,560,000+` randomized stress-test trials):
+Verified on bare metal and GitHub Actions Windows x64 runners across a 3-device + 2-AVF-VM heterogeneous testbed (`18/18` Windows `.exe` binaries + `4/4` zero-CRT `#![no_std]` Win64 DLLs + `186/186` zero-crate Rust unit tests across 7 suites + `9,300,000+` randomized stress-test trials):
 
 | Tier | Reference Hardware | Verified Throughput & Native Footprint |
 | :--- | :--- | :--- |
@@ -128,7 +128,7 @@ Verified on bare metal and GitHub Actions Windows x64 runners across a 3-device 
 | **`14. OmegaBraidRE v1.4.0 (:19794)`** | `18/18 PASS` | `5,986` | `3.2 MB` RAM; PE32+/ELF64/CIL `#~`/PDB MSF 7.00 lifter + SKSE64 trampoline codegen |
 | **`15. OmegaEngine v1.9.1 (:19795 + Skyrim AE Phase 2)`** | `46/46 PASS` | `6,255,146` | `1.30 MB` trimmed CLI RAM; `15` `.dxbc` blobs in `5.68 ms`, `512 B` `OTRI v1.9` bus (`U0..U27`), 28 px Top Bar, 4 Dark-Fantasy/Dreamcore/Nihilist personas, multi-pass `RGBA16F` HDR bloom & godrays |
 | **`16. OmegaGlyph v2.9.0 (:19796 Rust Glyph+3D)`** | `38/38 PASS` | `531,849` | Zero-crate Rust; `0` post-init frame allocs, `1,000.6 FPS` HalfBlock / `628.9 FPS` Quadrant / `222.4 FPS` Hybrid / `210.6 FPS` Braille / `177.8 FPS` EdgeASCII at `160x45`, `100%` bit-exact `1T == 8T` determinism, `:19796` studio |
-| **`17. Project: Turyn v2.8.0 (Native Win32 + D3D11 G-SYNC 3D Boomer Shooter)`** | `190/190 PASS` | `1,950,000+` | Zero-crate Rust, `0` HTTP ports; `141 FPS` G-SYNC Flip SwapChain, `256/256+` Local-Pruned CSG Destruction, Navier Falls 4-District Free-Roam Campaign (Subterranean Monorail Sump Vault, Multi-Faction Breach Crossfire & Harbor Leviathan Mini-Boss), Gerstner/Fresnel Hydro-Water & Wet Asphalt PBR, Artifact Upgrade Forge, 6 Weapons/Artifacts, Act I-III Bosses, 46-Voice `48 kHz` Adaptive Audio + Zero-Churn `30 FPS` `.AVI` Recorder |
+| **`17. Project: Turyn v2.9.0 (Native Win32 + D3D11 G-SYNC 3D Boomer Shooter)`** | `198/198 PASS` | `2,337,572` | Zero-crate Rust (`137/137` unit tests, `0` HTTP ports); `141 FPS` G-SYNC Flip SwapChain, Warp-Compacted `4/8` & `6/8` Reflex DRS, `TileAddMask[8]` + Near-First `Pack16` `256/256+` CSG Destruction (`0` cave-bore overflow across `4/4` `--benchmark-navier` scenes), Navier Falls 4-District Free-Roam + Moving Monorail Convoys (`1,550+ UPS` super-jumps), `.omlvl` Sub-Scene Prefabs, `F12` Frame-Time Sparkline, Act I-III Bosses, 46-Voice `48 kHz` Adaptive Audio + 8-Slot `30 FPS` `.AVI` Recorder v3 |
 
 ## License
 

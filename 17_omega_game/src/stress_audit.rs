@@ -78,11 +78,11 @@ pub struct GameAuditReport {
     pub summary_line: String,
 }
 
-pub fn run_all_190_game_stress_vectors() -> Result<GameAuditReport, String> {
+pub fn run_all_198_game_stress_vectors() -> Result<GameAuditReport, String> {
     let t0 = std::time::Instant::now();
     let mut trials: u64 = 0;
     let mut passed = 0usize;
-    let total = 190usize;
+    let total = 198usize;
 
     // -------------------------------------------------------------------------
     // G01: Math3D Vectors, Matrices, Ray-AABB & Analytic SDF Primitives
@@ -626,7 +626,7 @@ pub fn run_all_190_game_stress_vectors() -> Result<GameAuditReport, String> {
         );
 
         let hud_txt = unpack_cb_hud_text(&cb);
-        if !hud_txt.contains("TURYN V2.8")
+        if !hud_txt.contains("TURYN V2.9")
             || !hud_txt.contains("OBJ:05")
             || !hud_txt.contains("CSG 001/256")
         {
@@ -1920,7 +1920,7 @@ pub fn run_all_190_game_stress_vectors() -> Result<GameAuditReport, String> {
             h as u32,
         );
         let hud_txt = unpack_cb_hud_text(&cb_ed);
-        if !hud_txt.contains("TURYN FORGE V1.9") || !hud_txt.contains("1:CSG-CARVE") {
+        if !hud_txt.contains("TURYN FORGE V2.9") || !hud_txt.contains("1:CSG-CARVE") {
             return Err(format!("G34: Editor HUD CBuffer text invalid: '{}'", hud_txt));
         }
 
@@ -6321,7 +6321,7 @@ pub fn run_all_190_game_stress_vectors() -> Result<GameAuditReport, String> {
         for c in 0..64 {
             row0.push((menu.grid.texels[c][0] as u8) as char);
         }
-        if !row0.contains("PROJECT: TURYN V2.8.0") {
+        if !row0.contains("PROJECT: TURYN V2.9.0") {
             return Err(format!("G106: Pause Deck missing PROJECT: TURYN V2.6.0 (`{}`)", row0));
         }
         menu.selected_row = 2;
@@ -6725,7 +6725,7 @@ pub fn run_all_190_game_stress_vectors() -> Result<GameAuditReport, String> {
         );
         let full_txt = unpack_cb_hud_text(&cb);
         let top_bar = &full_txt[0..96];
-        if !top_bar.starts_with("TURYN V2.8 [REC 999.9S]|")
+        if !top_bar.starts_with("TURYN V2.9 [REC 999.9S]|")
             || !top_bar.contains("[REC 999.9S]")
             || !top_bar.contains("453FPS")
             || !top_bar.contains("OBJ:")
@@ -7432,13 +7432,13 @@ pub fn run_all_190_game_stress_vectors() -> Result<GameAuditReport, String> {
         let _ = std::fs::remove_dir_all(&tmp_dir);
         if rep.frames_written < 12
             || rec.reused_frame_buffers < 8
-            || !log_body.contains("PROJECT: TURYN V2.8.0 (STATION 17)")
+            || !log_body.contains("PROJECT: TURYN V2.9.0 (STATION 17)")
         {
             return Err(format!(
                 "G131: Recorder pool reuse failed (written={}, reused={}, header_ok={})",
                 rep.frames_written,
                 rec.reused_frame_buffers,
-                log_body.contains("PROJECT: TURYN V2.8.0 (STATION 17)")
+                log_body.contains("PROJECT: TURYN V2.9.0 (STATION 17)")
             ));
         }
         trials += (rep.frames_written as u64) * 64 * 48;
@@ -9076,7 +9076,7 @@ pub fn run_all_190_game_stress_vectors() -> Result<GameAuditReport, String> {
             &logs,
             true,
         );
-        if !grid.row_string(0).contains("PROJECT: TURYN V2.8.0") {
+        if !grid.row_string(0).contains("PROJECT: TURYN V2.9.0") {
             return Err(format!("G172: Telemetry header not bumped to V2.6.0: `{}`", grid.row_string(0)));
         }
         trials += (96 * 54) as u64;
@@ -9431,7 +9431,7 @@ pub fn run_all_190_game_stress_vectors() -> Result<GameAuditReport, String> {
             &logs,
             true,
         );
-        if !grid.row_string(0).contains("PROJECT: TURYN V2.8.0") {
+        if !grid.row_string(0).contains("PROJECT: TURYN V2.9.0") {
             return Err(format!("G180: Telemetry header not bumped to V2.8.0: `{}`", grid.row_string(0)));
         }
         trials += (96 * 54) as u64;
@@ -9752,20 +9752,398 @@ pub fn run_all_190_game_stress_vectors() -> Result<GameAuditReport, String> {
             &logs,
             true,
         );
-        if !grid.row_string(0).contains("PROJECT: TURYN V2.8.0") {
+        if !grid.row_string(0).contains("PROJECT: TURYN V2.9.0") {
             return Err(format!("G190: Telemetry header not bumped to V2.8.0: `{}`", grid.row_string(0)));
         }
         trials += (96 * 54) as u64;
         passed += 1;
     }
 
+
+
+
+    // =========================================================================
+    // MILESTONE v2.9.0: WARP-COMPACTED 4/8 & 6/8 DRS + TILEADDMASK + NEAR-FIRST
+    // PACK16 + INERTIAL MONORAIL CONVOYS + .OMLVL PREFABS + F12 SPARKLINE (G191..G198)
+    // =========================================================================
+
+    // G191: Warp-Compacted `4/8`-Warp (`50%` DRS) & `6/8`-Warp (`75%` DRS) Tile Mapping Bijection
+    {
+        let mut seen50 = [false; 256];
+        for gidx in 0..128u32 {
+            let sy = (gidx >> 3) & 15;
+            let sx = ((gidx & 7) << 1) | (sy & 1);
+            let flat = (sy * 16 + sx) as usize;
+            if ((sx ^ sy) & 1) != 0 || seen50[flat] {
+                return Err(format!("G191: Invalid 50% DRS mapping gidx={} -> ({},{})", gidx, sx, sy));
+            }
+            seen50[flat] = true;
+            trials += 1;
+        }
+        let mut seen75 = [false; 256];
+        for gidx in 0..192u32 {
+            let q = gidx / 3;
+            let rem = gidx - q * 3;
+            let sx = ((q & 7) << 1) + if rem == 1 { 1 } else { 0 };
+            let sy = ((q >> 3) << 1) + if rem == 2 { 1 } else { 0 };
+            let flat = (sy * 16 + sx) as usize;
+            if ((sx & 1) == 1 && (sy & 1) == 1) || seen75[flat] {
+                return Err(format!("G191: Invalid 75% DRS mapping gidx={} -> ({},{})", gidx, sx, sy));
+            }
+            seen75[flat] = true;
+            trials += 1;
+        }
+        passed += 1;
+    }
+
+    // G192: Pass-1 HLSL `TileAddMask[8]` Zero-Poisoning + Near-First `band_min_r` + `sun_backface` Contract
+    {
+        let hlsl = crate::d3d11_swapchain::build_game_hdr_hlsl();
+        for tok in [
+            "TileAddMask[8]",
+            "TileAnyAdd",
+            "any_tile_add_reaches",
+            "warp_raymarch_active",
+            "disp_is_vm",
+            "sun_backface",
+            "band_min_r",
+        ] {
+            if !hlsl.contains(tok) {
+                return Err(format!("G192: Missing v2.9.0 Pass-1 HLSL token `{}`", tok));
+            }
+            trials += 4;
+        }
+        let first_ret = hlsl
+            .find("if (dtid.x >= w || dtid.y >= h) return;")
+            .ok_or_else(|| "G192: Missing bounds return".to_string())?;
+        let last_bar = hlsl
+            .rfind("GroupMemoryBarrierWithGroupSync();")
+            .ok_or_else(|| "G192: Missing barrier".to_string())?;
+        if last_bar >= first_ret || hlsl.matches("eval_base_arena(").count() > 5 {
+            return Err("G192: HLSL barrier ordering or AST copy budget violated".into());
+        }
+        trials += 16;
+        passed += 1;
+    }
+
+    // G193: Saturated `CSG 256+131` (387 Lifetime Craters) Near-First `t_enter` Eviction Parity
+    {
+        let mut w = SdfCsgWorld::new(ArenaBiome::NavierFallsCity);
+        for c in [
+            Vec3::new(-16.2, 0.9, -20.0),
+            Vec3::new(16.2, 0.9, -20.0),
+            Vec3::new(-16.2, 0.9, 18.0),
+            Vec3::new(16.2, 0.9, 18.0),
+        ] {
+            w.push_add_box(c, 0.85);
+        }
+        for i in 0..351usize {
+            let gx = -70.0 + ((i % 15) as f32) * 10.0;
+            let gz = -50.0 + (((i / 15) % 14) as f32) * 8.5;
+            w.push_subtract_sphere(Vec3::new(gx, 2.2, gz), 2.1);
+        }
+        for k in 0..32usize {
+            w.push_subtract_sphere(Vec3::new(-22.0, 2.5, 3.0 + (k as f32) * 2.4), 2.4);
+        }
+        if w.brushes.len() != 256 || w.write_cursor != 387 {
+            return Err("G193: Ring-wrap cursor mismatch".into());
+        }
+        let ro = Vec3::new(-22.0, 2.5, 0.0);
+        let rd = Vec3::new(0.0, 0.0, 1.0);
+        let pack = w.build_ray_csg_pack16(ro, rd, 120.0);
+        if pack.overflowed || pack.valid_t_limit < 25.0 {
+            return Err(format!("G193: Near-first eviction failed: valid_t={}", pack.valid_t_limit));
+        }
+        let mut solid_checks = 0usize;
+        for step in 1..24 {
+            let t = (step as f32) * 1.1;
+            let p = ro + rd * t;
+            let (d_base, _) = w.eval_base_arena(p);
+            let (d0, m0) = w.eval_sdf_with_mat(p);
+            let (d1, m1) = w.eval_sdf_with_mat_ray_pack16(p, t, &pack);
+            if d1 > d0 + 1e-4 {
+                return Err(format!("G193: Pack16 non-conservative overstep at t={}: {} > {}", t, d1, d0));
+            }
+            if d_base <= 0.24 {
+                solid_checks += 1;
+                if (d0 - d1).abs() > 1e-4 || m0 != m1 {
+                    return Err(format!("G193: Pack16 solid-wall SDF mismatch at t={}: ({},{}) vs ({},{})", t, d0, m0, d1, m1));
+                }
+            }
+            trials += 2;
+        }
+        if solid_checks < 10 {
+            return Err(format!("G193: Expected >=10 solid-wall tunnel samples, got {}", solid_checks));
+        }
+        passed += 1;
+    }
+
+    // G194: `MeshWorld::kinematic_colliders` Zero-Static-Signature Churn & Raycast/Sphere Parity
+    {
+        let mut world = SdfCsgWorld::new(ArenaBiome::NavierFallsCity);
+        let mut meshes = MeshWorld::new_for_biome(world.biome);
+        let mut inter = crate::world_interactives::InteractiveWorldState::new(&mut meshes);
+        let doc = crate::pause_and_campaign::build_navier_falls_district_omlvl(&meshes);
+        inter.load_from_saved(&doc.interactives, false, &mut world, &mut meshes);
+        if inter.platforms.len() < 3 || meshes.kinematic_colliders.len() < 3 {
+            return Err("G194: Navier Falls missing 3 Monorail Convoys".into());
+        }
+        meshes.gpu_dirty = false;
+        let sig0 = meshes.compute_static_signature();
+        let cfg = BoomerMoveConfig::default();
+        let mut p = PlayerState::spawn_at(Vec3::new(0.0, 2.0, -24.0), 0.0);
+        for _ in 0..48 {
+            inter.step_moving_platforms_and_carry_120hz(FIXED_DT, &mut p, &cfg, &mut meshes);
+            trials += 1;
+        }
+        if meshes.compute_static_signature() != sig0 || meshes.gpu_dirty {
+            return Err("G194: Kinematic convoys dirtied static VtxStaticTex / TLAS!".into());
+        }
+        let car = inter.platforms[0].pos;
+        let ray = Ray3::new(Vec3::new(car.x, car.y + 3.0, car.z), Vec3::new(0.0, -1.0, 0.0));
+        if meshes.raycast(ray, 10.0).is_none() {
+            return Err("G194: Downward raycast missed MONORAIL-CONVOY-CAR kinematic collider".into());
+        }
+        trials += 16;
+        passed += 1;
+    }
+
+    // G195: Galilean Moving-Platform Positional/Angular Carry & `>= 1,450 UPS` Monorail Super-Jump
+    {
+        let cfg = BoomerMoveConfig::default();
+        let mut world = SdfCsgWorld::new(ArenaBiome::NavierFallsCity);
+        let mut meshes = MeshWorld::new_for_biome(world.biome);
+        let mut inter = crate::world_interactives::InteractiveWorldState::new(&mut meshes);
+        inter.load_from_saved(
+            &crate::world_interactives::SavedInteractives {
+                platforms: vec![crate::world_interactives::SavedMovingPlatform {
+                    kind: crate::world_interactives::PlatformTrajectoryKind::LinearShuttle,
+                    anchor_a: Vec3::new(-6.4, 8.95, -34.0),
+                    anchor_b: Vec3::new(-6.4, 8.95, 34.0),
+                    speed: 21.0,
+                    phase_offset: 1.50,
+                    scale: 1.0,
+                }],
+                ..Default::default()
+            },
+            false,
+            &mut world,
+            &mut meshes,
+        );
+        let cp = inter.platforms[0].pos;
+        let mut player = PlayerState::spawn_at(Vec3::new(cp.x, cp.y + 0.46, cp.z), 0.0);
+        player.grounded = true;
+        let mut sfx = Vec::new();
+        for _ in 0..30 {
+            inter.step_moving_platforms_and_carry_120hz(FIXED_DT, &mut player, &cfg, &mut meshes);
+            crate::physics_boomer::step_player_120hz_hybrid(
+                &mut player,
+                &FrameMoveIntent::default(),
+                &cfg,
+                &mut world,
+                &mut meshes,
+                &mut sfx,
+                FIXED_DT,
+            );
+            trials += 1;
+        }
+        if player.pos.z - cp.z < 4.0 {
+            return Err(format!("G195: Rider slipped off Monorail Convoy: dz={}", player.pos.z - cp.z));
+        }
+        player.vel = Vec3::new(0.0, 0.0, 27.5);
+        inter.step_moving_platforms_and_carry_120hz(FIXED_DT, &mut player, &cfg, &mut meshes);
+        crate::physics_boomer::step_player_120hz_hybrid(
+            &mut player,
+            &FrameMoveIntent {
+                move_forward: 1.0,
+                dash_pressed: true,
+                jump_pressed: true,
+                jump_held: true,
+                ..Default::default()
+            },
+            &cfg,
+            &mut world,
+            &mut meshes,
+            &mut sfx,
+            FIXED_DT,
+        );
+        if player.speed_ups() < 1450.0 {
+            return Err(format!("G195: Super-jump below 1450 UPS: {:.1}", player.speed_ups()));
+        }
+        trials += 16;
+        passed += 1;
+    }
+
+    // G196: Act III `OrbitalBridge` Yaw Carry & `.omlvl` `platform` Directive Roundtrip
+    {
+        let mut world = SdfCsgWorld::new(ArenaBiome::EventInfinityAbyss);
+        let mut meshes = MeshWorld::new_for_biome(world.biome);
+        let doc = crate::pause_and_campaign::build_act3_event_infinity_abyss_omlvl(&meshes);
+        if doc.interactives.platforms.len() < 2 {
+            return Err("G196: Act III Abyss missing 2 Orbital Singularity Ferries".into());
+        }
+        let serialized = doc.serialize_omlvl();
+        if !serialized.contains("platform orbital ") {
+            return Err("G196: Missing `platform orbital` directive in .omlvl export".into());
+        }
+        let parsed = crate::editor_omlvl::LevelDocument::parse_omlvl(&serialized)?;
+        if parsed.interactives.platforms.len() != doc.interactives.platforms.len() {
+            return Err("G196: Orbital platform .omlvl count mismatch".into());
+        }
+        for (pa, pb) in parsed.interactives.platforms.iter().zip(doc.interactives.platforms.iter()) {
+            if pa.kind != pb.kind
+                || (pa.anchor_a - pb.anchor_a).len() > 1e-3
+                || (pa.anchor_b - pb.anchor_b).len() > 1e-3
+                || (pa.speed - pb.speed).abs() > 1e-3
+                || (pa.phase_offset - pb.phase_offset).abs() > 1e-3
+                || (pa.scale - pb.scale).abs() > 1e-3
+            {
+                return Err("G196: Orbital platform .omlvl roundtrip mismatch".into());
+            }
+        }
+        let mut inter = crate::world_interactives::InteractiveWorldState::new(&mut meshes);
+        inter.load_from_saved(&parsed.interactives, false, &mut world, &mut meshes);
+        let cfg = BoomerMoveConfig::default();
+        let fp = inter.platforms[0].pos;
+        let mut player = PlayerState::spawn_at(Vec3::new(fp.x, fp.y + 0.44, fp.z), 0.5);
+        player.grounded = true;
+        let yaw0 = player.yaw;
+        for _ in 0..18 {
+            inter.step_moving_platforms_and_carry_120hz(FIXED_DT, &mut player, &cfg, &mut meshes);
+            trials += 1;
+        }
+        if (player.yaw - yaw0).abs() < 0.02 {
+            return Err("G196: OrbitalBridge failed to rotate rider yaw".into());
+        }
+        passed += 1;
+    }
+
+    // G197: 3D Forge Modular `.omlvl` Sub-Scene Prefab Stamping & 1-Step Atomic Undo/Redo
+    {
+        let tmp_dir = std::env::temp_dir().join("turyn_g197_prefabs");
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        let mut world = SdfCsgWorld::new(ArenaBiome::NavierFallsCity);
+        let mut meshes = MeshWorld::new_for_biome(world.biome);
+        let mut combat = CombatArenaState::new(&mut meshes, world.biome);
+        let mut inter = crate::world_interactives::InteractiveWorldState::new(&mut meshes);
+        let mut player = PlayerState::spawn_at(Vec3::new(0.0, 2.0, -20.0), 0.0);
+        let mut editor = crate::editor_omlvl::WorldEditorState::new(tmp_dir.clone());
+        editor.ensure_default_prefabs_on_disk(&meshes);
+
+        let b0 = world.brushes.len();
+        let p0 = meshes.instances.len();
+        let prt0 = inter.portals.len();
+        for (i, kind) in crate::editor_omlvl::PrefabKind::ALL.iter().copied().enumerate() {
+            let cnt = editor.stamp_prefab_into_world(
+                kind,
+                Vec3::new((i as f32) * 8.0 - 12.0, 0.0, -8.0),
+                (i as f32) * 0.4,
+                &mut world,
+                &mut meshes,
+                &mut combat,
+                Some(&mut inter),
+            );
+            if cnt < 3 {
+                return Err(format!("G197: Prefab {:?} stamped <3 entities ({})", kind, cnt));
+            }
+            trials += 8;
+        }
+        if inter.portals.len() < prt0 + 2 {
+            return Err("G197: LinkedPortalGate prefab failed to stamp paired portals".into());
+        }
+        let mut sfx = Vec::new();
+        for _ in 0..4 {
+            if !editor.undo_with_interactives(
+                &mut world,
+                &mut meshes,
+                &mut combat,
+                Some(&mut inter),
+                &mut player,
+                &mut sfx,
+            ) {
+                return Err("G197: Atomic prefab Undo failed".into());
+            }
+            trials += 4;
+        }
+        if world.brushes.len() != b0 || meshes.instances.len() != p0 || inter.portals.len() != prt0 {
+            return Err("G197: 4x atomic Undo did not restore clean pre-prefab world".into());
+        }
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        passed += 1;
+    }
+
+    // G198: End-to-End `Project: Turyn v2.9.0` CPU Frame Render + Row-2 `F12` Sparkline & `DRS:4/8W` Certification
+    {
+        let cfg = BoomerMoveConfig::default();
+        let mut world = SdfCsgWorld::new(ArenaBiome::NavierFallsCity);
+        let mut meshes = MeshWorld::new_for_biome(world.biome);
+        let _combat = CombatArenaState::new(&mut meshes, world.biome);
+        let mut inter = crate::world_interactives::InteractiveWorldState::new(&mut meshes);
+        let doc = crate::pause_and_campaign::build_navier_falls_district_omlvl(&meshes);
+        inter.load_from_saved(&doc.interactives, false, &mut world, &mut meshes);
+        let player = PlayerState::spawn_at(Vec3::new(-8.0, 4.0, -22.0), 0.25);
+        let mut dyn_insts = Vec::new();
+        inter.append_dynamic_visuals(1.2, &mut dyn_insts);
+        let mut hud = crate::d3d11_swapchain::HudCombatSummary::default();
+        hud.weather_mode = 2;
+        hud.drs_tier = 2;
+        hud.status_banner = "V2.9 WARP-DRS + MONORAIL CONVOYS!".to_string();
+        let rgb = crate::d3d11_swapchain::render_game_frame_combat_cpu_rgb(
+            &world,
+            &meshes,
+            &dyn_insts,
+            &hud,
+            &player,
+            &cfg,
+            1.2,
+            false,
+            128,
+            72,
+        );
+        let mean_luma: f64 = rgb.iter().map(|&b| b as f64).sum::<f64>() / (rgb.len() as f64);
+        if mean_luma < 8.0 {
+            return Err(format!("G198: v2.9.0 CPU frame under-illuminated ({:.2})", mean_luma));
+        }
+        let mut logs = crate::telemetry_recorder::EngineLogRing::new();
+        let mut sampler = crate::telemetry_recorder::HardwareTelemetrySampler::new();
+        sampler.update_frame(
+            0.0082,
+            122.0,
+            10.0,
+            Some((124.4, 6001.0)),
+            1280,
+            720,
+            18420,
+            1560,
+            256,
+            6,
+            (20, 10, 6),
+            8,
+            4,
+            player.pos,
+            1584.0,
+            1584.0,
+            &mut logs,
+        );
+        sampler.latest.drs_tier = 2;
+        let rec = crate::telemetry_recorder::InGameSessionRecorder::new(std::env::temp_dir().join("turyn_g198_rec"));
+        let mut grid = crate::pause_and_campaign::MenuGridBuffer::new();
+        crate::telemetry_recorder::write_telemetry_and_logs_grid(&mut grid, "RTX 3050", &sampler.latest, &rec, &logs, true);
+        if !grid.row_string(0).contains("PROJECT: TURYN V2.9.0")
+            || !grid.row_string(2).contains("DRS:4/8W")
+        {
+            return Err(format!("G198: Unexpected F12 rows: r0=`{}` r2=`{}`", grid.row_string(0), grid.row_string(2)));
+        }
+        trials += 32;
+        passed += 1;
+    }
+
     if passed != total {
         return Err(format!("Expected {} passed vectors, got {}", total, passed));
     }
-
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
     let summary_line = format!(
-        "[PROJECT: TURYN v2.8.0 190-VECTOR 3WORKER-POOL+GODRAYS+CONTACT-SHD+REFLEX-DRS+D3D11-WATCHDOG+CSG-CONTINUITY AUDIT] {}/{} PASS | {} trials | {:.1} ms",
+        "[PROJECT: TURYN v2.9.0 198-VECTOR WARP-DRS+TILEADDMASK+NEARFIRST-PACK16+MONORAIL-CONVOYS+OMLVL-PREFABS+SPARKLINE AUDIT] {}/{} PASS | {} trials | {:.1} ms",
         passed, total, trials, elapsed_ms
     );
     Ok(GameAuditReport {
@@ -9776,9 +10154,13 @@ pub fn run_all_190_game_stress_vectors() -> Result<GameAuditReport, String> {
     })
 }
 
-/// Backwards-compatible aliases calling the full 190-vector Project: Turyn v2.8.0 audit.
+/// Backwards-compatible aliases calling the full 198-vector Project: Turyn v2.9.0 audit.
+pub fn run_all_190_game_stress_vectors() -> Result<GameAuditReport, String> {
+    run_all_198_game_stress_vectors()
+}
+
 pub fn run_all_182_game_stress_vectors() -> Result<GameAuditReport, String> {
-    run_all_190_game_stress_vectors()
+    run_all_198_game_stress_vectors()
 }
 
 pub fn run_all_180_game_stress_vectors() -> Result<GameAuditReport, String> {

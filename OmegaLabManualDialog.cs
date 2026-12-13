@@ -641,27 +641,26 @@ namespace OmegaStandaloneLab
                 "  2. 128 Procedural 3D SDF Worlds + cs_5_0 Pass 1+2 VRAM Ping-Pong & Dual-Kawase HDR:\r\n" +
                 "     3D topological morph DSL (=~>), interactive 6DoF mouse-orbit viewport on :19796,\r\n" +
                 "     4-shot Storyboard Co-Pilot, and 48 kHz 2-stream stereo .AVI / .APNG / .WAV export.\r\n"));
-            list.Add(new ManualChapter("19. Project: Turyn v2.8.0 (Station 17) - Flagship Zero-Crate Rust + HLSL 3D Game Engine",
-                "PROJECT: TURYN v2.8.0 (17_omega_game, [Shift+F4]) - OMEGALABS FLAGSHIP 3D GAME ENGINE\r\n" +
+            list.Add(new ManualChapter("19. Project: Turyn v2.9.0 (Station 17) - Flagship Zero-Crate Rust + HLSL 3D Game Engine",
+                "PROJECT: TURYN v2.9.0 (17_omega_game, [Shift+F4]) - OMEGALABS FLAGSHIP 3D GAME ENGINE\r\n" +
                 "======================================================================================\r\n" +
                 "  1. Pure Native Win32 + D3D11 G-SYNC Flip-Model Engine (0 External Crates, 0 HTTP Ports):\r\n" +
-                "     62,510 lines of zero-crate Rust + 5x SM5.0 HLSL (vs_5_0/ps_5_0/cs_5_0), Hardware G-SYNC\r\n" +
-                "     141 FPS pacer (Key V), Ctrl+V Reflex DRS Governor, Contact-Hardening Shadows, Analytic\r\n" +
-                "     Volumetric God-Rays, 16-layer Toksvig Texture2DArray PBR, and D3D11 Device Watchdog.\r\n" +
+                "     64,693 lines of zero-crate Rust + 5x SM5.0 HLSL (vs_5_0/ps_5_0/cs_5_0), Hardware G-SYNC\r\n" +
+                "     141 FPS pacer (Key V), Ctrl+V Warp-Compacted 4/8 & 6/8 Reflex DRS Governor, Contact-\r\n" +
+                "     Hardening Shadows, Analytic Volumetric God-Rays, 16-layer Toksvig PBR & D3D11 Watchdog.\r\n" +
                 "  2. Hybrid 131K-Vertex .OBJ + 5x 3D SDF Biomes + Saturated 256/256+ CSG Destruction:\r\n" +
-                "     Zero-spill uint4 (16-brush) CSG ray/local pruning, O(log N) InstanceTlasBvh, persistent\r\n" +
-                "     3-worker .OBJ vertex pool, single-pass non-Euclidean Escher ray-portals, 90/180-deg\r\n" +
-                "     wall/ceiling gravity flips, and Teardown-style 4-tier structural domino collapses.\r\n" +
-                "  3. Navier Falls 4-District Free-Roam Campaign, 6 Weapons/Artifacts & 3 Act Bosses:\r\n" +
-                "     176m x 168m Navier Falls city (Civic Gorge, South Harbor, Subterranean Monorail Sump,\r\n" +
-                "     Breach Plaza), 1,360+ UPS Skyline Ziplines, Key 9 Dynamic 3-State Weather, Key 0 Floodgate\r\n" +
-                "     Story Contract, Panopticon Hub (F7) + Artifact Upgrade Forge (F6), 6 weapons (1:RAIL..\r\n" +
-                "     6:ASTR) + Somatic Spells (TK Rip, Chrono-Shear, Astral Tether, Singularity Whip), 6\r\n" +
-                "     sculpted 2-layer metal-over-flesh enemy archetypes, and Act I-III Bosses.\r\n" +
-                "  4. In-Window Tab 3D Forge (.omlvl), 48 kHz Multi-Stem Synth v2 & 8-Slot .AVI Recorder v3:\r\n" +
-                "     Press Tab / Xbox View for 6DoF .omlvl world editing, F3 for Braille Cognitive Visor,\r\n" +
-                "     F12 / L for live Win32+DXGI Hardware Telemetry, and F8 for zero-drop 30 FPS MPNG .AVI\r\n" +
-                "     + .CSV + .LOG recording (cs_rec_downsample + 8 GPU staging slots + Adaptive LZ77).\r\n"));
+                "     TileAddMask[8] zero-poisoning AddBox separation + near-first uint4 Pack16 CSG (0 coaxial\r\n" +
+                "     cave-bore overflow rays), O(log N) InstanceTlasBvh, persistent 3-worker .OBJ vertex pool,\r\n" +
+                "     single-pass Escher ray-portals, 90/180-deg wall-gravity & 4-tier domino collapses.\r\n" +
+                "  3. Navier Falls 4-District City, Moving Monorail Convoys, 6 Weapons & Act I-III Bosses:\r\n" +
+                "     176m x 168m Navier Falls city + 3 live Moving Monorail Convoys (1,550+ UPS Galilean\r\n" +
+                "     Super-Jumps) + 3 Abyss/Boss Singularity Ferries, 1,360+ UPS Ziplines, Key 9 Weather,\r\n" +
+                "     Panopticon Hub (F7) + Upgrade Forge (F6), 6 weapons (1:RAIL..6:ASTR) + Somatic Spells,\r\n" +
+                "     6 sculpted 2-layer metal-over-flesh enemy archetypes, and Act I-III Bosses.\r\n" +
+                "  4. Tab 3D Forge + Modular .omlvl Prefabs, F12 Frame-Time Sparkline & 8-Slot .AVI Recorder v3:\r\n" +
+                "     Press Tab / Xbox View for 6DoF .omlvl editing + 6:PREFAB sub-scene stamping (1-step\r\n" +
+                "     Ctrl+Z undo), F3 for Braille Cognitive Visor, F12 / L for 20-sample Frame-Time Sparkline\r\n" +
+                "     (P50/P95/P99 + active DRS warps), and F8 for zero-drop 30 FPS MPNG .AVI + .CSV + .LOG.\r\n"));
             return list;
         }
     }

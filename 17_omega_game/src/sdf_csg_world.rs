@@ -808,9 +808,13 @@ impl SdfCsgWorld {
             u
         };
 
-        let mut pack = [0u32; 4];
-        let mut cnt = 0u8;
-        let mut has_add = false;
+        // Milestone v2.9.0 Near-First 16-Brush `t_enter` Eviction + Chronological `b_id` Sort:
+        // Retains the 16 closest ray-intersecting brushes along `[0, valid_t]` even after `CSG 256+131`
+        // ring-wrap places far 50m..85m plaza craters in low slot IDs ahead of 2.0m near-camera tunnel spheres!
+        let mut near_ids = [0u8; 16];
+        let mut near_t = [0.0f32; 16];
+        let mut near_add = [false; 16];
+        let mut cnt = 0usize;
         let mut valid_t = max_t;
         let mut had_extra = false;
 
@@ -836,27 +840,41 @@ impl SdfCsgWorld {
                     let tcl = tp.clamp(0.0, max_t);
                     let dvec = vb - rd * tcl;
                     if dvec.len_sq() <= r_eff * r_eff {
+                        let t_enter = (tp - r_eff).max(0.0);
+                        let is_add = b.op == CsgEditOp::AddBox;
                         if cnt < 16 {
-                            if b.op == CsgEditOp::AddBox {
-                                has_add = true;
-                            }
-                            let bid = (i as u32) & 0xFF;
-                            pack[(cnt >> 2) as usize] |= bid << (((cnt & 3) as u32) * 8);
+                            near_ids[cnt] = i as u8;
+                            near_t[cnt] = t_enter;
+                            near_add[cnt] = is_add;
                             cnt += 1;
                         } else {
                             had_extra = true;
-                            let t_enter = (tp - r_eff).max(0.0);
-                            if t_enter < valid_t {
-                                valid_t = t_enter;
-                                if valid_t <= 0.08 {
-                                    return RayCsgPack16 {
-                                        pack,
-                                        count: 16,
-                                        has_add: true,
-                                        overflowed: true,
-                                        valid_t_limit: 0.0,
-                                    };
+                            let mut worst_k = 0usize;
+                            let mut worst_t = near_t[0];
+                            for k in 1..16 {
+                                if near_t[k] > worst_t {
+                                    worst_t = near_t[k];
+                                    worst_k = k;
                                 }
+                            }
+                            if t_enter < worst_t {
+                                if worst_t < valid_t {
+                                    valid_t = worst_t;
+                                }
+                                near_ids[worst_k] = i as u8;
+                                near_t[worst_k] = t_enter;
+                                near_add[worst_k] = is_add;
+                            } else if t_enter < valid_t {
+                                valid_t = t_enter;
+                            }
+                            if valid_t <= 0.08 {
+                                return RayCsgPack16 {
+                                    pack: [0; 4],
+                                    count: 16,
+                                    has_add: true,
+                                    overflowed: true,
+                                    valid_t_limit: 0.0,
+                                };
                             }
                         }
                     }
@@ -864,9 +882,32 @@ impl SdfCsgWorld {
             }
         }
 
+        // Insertion-sort the <=16 retained brushes into ascending `b_id` so non-commutative CSG order is 100% preserved!
+        for a in 1..cnt {
+            let key_id = near_ids[a];
+            let key_add = near_add[a];
+            let mut j = a;
+            while j > 0 && near_ids[j - 1] > key_id {
+                near_ids[j] = near_ids[j - 1];
+                near_add[j] = near_add[j - 1];
+                j -= 1;
+            }
+            near_ids[j] = key_id;
+            near_add[j] = key_add;
+        }
+
+        let mut pack = [0u32; 4];
+        let mut has_add = false;
+        for idx in 0..cnt {
+            if near_add[idx] {
+                has_add = true;
+            }
+            pack[idx >> 2] |= (near_ids[idx] as u32) << (((idx & 3) as u32) * 8);
+        }
+
         RayCsgPack16 {
             pack,
-            count: cnt,
+            count: cnt as u8,
             has_add,
             overflowed: had_extra && valid_t <= 0.08,
             valid_t_limit: valid_t,

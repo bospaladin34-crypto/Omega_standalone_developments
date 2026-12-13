@@ -98,6 +98,10 @@ struct CliOptions {
     v28_persistent_worker_pool_drs_256csg_preview: bool,
     v28_abyss_hawking_godrays_pad_hud_preview: bool,
     v28_hub_navier_csg_continuity_telemetry_preview: bool,
+    v29_warp_drs_tile_add_256plus131_preview: bool,
+    v29_monorail_convoy_superjump_preview: bool,
+    v29_3dforge_modular_prefab_preview: bool,
+    v29_f12_sparkline_percentiles_drs_preview: bool,
     act3_mode: bool,
     act3_boss_mode: bool,
     act3_abyss_astrolabe_preview: bool,
@@ -181,6 +185,10 @@ impl Default for CliOptions {
             v28_persistent_worker_pool_drs_256csg_preview: false,
             v28_abyss_hawking_godrays_pad_hud_preview: false,
             v28_hub_navier_csg_continuity_telemetry_preview: false,
+            v29_warp_drs_tile_add_256plus131_preview: false,
+            v29_monorail_convoy_superjump_preview: false,
+            v29_3dforge_modular_prefab_preview: false,
+            v29_f12_sparkline_percentiles_drs_preview: false,
             act3_mode: false,
             act3_boss_mode: false,
             act3_abyss_astrolabe_preview: false,
@@ -261,6 +269,23 @@ fn parse_cli_args(args: &[String]) -> CliOptions {
             "--v28-hub-navier-csg-continuity-telemetry-preview" => {
                 opt.navier_falls_mode = true;
                 opt.v28_hub_navier_csg_continuity_telemetry_preview = true;
+            }
+            "--v29-warp-drs-tile-add-256plus131-preview" => {
+                opt.navier_falls_mode = true;
+                opt.v29_warp_drs_tile_add_256plus131_preview = true;
+            }
+            "--v29-monorail-convoy-superjump-preview" => {
+                opt.navier_falls_mode = true;
+                opt.v29_monorail_convoy_superjump_preview = true;
+            }
+            "--v29-3dforge-modular-prefab-preview" => {
+                opt.navier_falls_mode = true;
+                opt.editor_mode = true;
+                opt.v29_3dforge_modular_prefab_preview = true;
+            }
+            "--v29-f12-sparkline-percentiles-drs-preview" => {
+                opt.navier_falls_mode = true;
+                opt.v29_f12_sparkline_percentiles_drs_preview = true;
             }
             "--showcase-action" => opt.showcase_action = true,
             "--hub" => opt.hub_mode = true,
@@ -876,7 +901,7 @@ fn main() {
         0.0,
         LogCategory::Boot,
         &format!(
-            "BOOT PROJECT: TURYN V2.8.0 | RAM {:.1}MB | UINT4 PACK16 + TLAS BVH + 8-SLOT GPU REC",
+            "BOOT PROJECT: TURYN V2.9.0 | RAM {:.1}MB | WARP-DRS + TILEADD + MONORAILS + PREFABS",
             telem_sampler.latest.working_set_mb
         ),
     );
@@ -3035,6 +3060,152 @@ fn main() {
             );
             session_recorder.recording = false;
         }
+        if opt.v29_warp_drs_tile_add_256plus131_preview {
+            // Showcase Shot 1 (v2.9.0): Warp-Compacted 4/8 DRS + TileAddMask[8] Zero-Poisoning +
+            // Near-First Pack16 under Saturated `CSG 256+131` (387 Lifetime Craters) Skyscraper Breach Tunnel!
+            campaign.world_state.set_navier_weather(omega_game::pause_and_campaign::NavierWeatherState::NeonRainSquall);
+            world.clear_csg();
+            for c in [
+                Vec3::new(-16.2, 0.9, -20.0),
+                Vec3::new(16.2, 0.9, -20.0),
+                Vec3::new(-16.2, 0.9, 18.0),
+                Vec3::new(16.2, 0.9, 18.0),
+            ] {
+                world.push_add_box(c, 0.85);
+            }
+            for i in 0..355usize {
+                let gx = -72.0 + ((i % 16) as f32) * 9.2;
+                let gz = -58.0 + (((i / 16) % 15) as f32) * 8.1;
+                let gy = 1.6 + ((i % 5) as f32) * 4.8;
+                world.push_subtract_sphere(Vec3::new(gx, gy, gz), 2.10);
+            }
+            for step in 0..28usize {
+                let f = step as f32;
+                world.push_subtract_sphere(
+                    Vec3::new(-16.8 - f * 0.36, 2.2 + (f * 0.22).sin() * 0.45, -10.5 + f * 0.55),
+                    2.45,
+                );
+            }
+            assert_eq!(world.brushes.len(), 256);
+            assert_eq!(world.write_cursor, 387); // Exact `CSG 256+131` from REC #040!
+            player = PlayerState::spawn_at(Vec3::new(-13.2, 2.6, -15.4), -0.46);
+            player.prev_pos = player.pos;
+            player.pitch = 0.04;
+            player.vel = Vec3::new(-6.4, 0.4, 16.5);
+            player.peak_speed_ups = 1584.0;
+            player.dynamic_fov_deg = 105.0;
+            combat.active_weapon = WeaponSlot::CsgCraterLauncher;
+            combat.player_hp = 225.0;
+            combat.kills = 84;
+            combat.score = 31_640;
+            combat.fx_ring.emit_csg_explosion_fx(Vec3::new(-18.6, 2.6, -7.2), 3.15);
+            combat.fx_ring.push_flash_light(Vec3::new(-18.2, 3.0, -7.5), 24.0, [0.35, 2.15, 2.45], 2.40, 1.0);
+            boss_director.style.points = 1920.0;
+            boss_director.style.current_rank = StyleRank::SOmega;
+            boss_director.status_banner = "WARP-COMPACTED 4/8 DRS + TILEADDMASK CSG 256+131!".to_string();
+            boss_director.status_timer = 5.0;
+        }
+        if opt.v29_monorail_convoy_superjump_preview {
+            // Showcase Shot 2 (v2.9.0): Navier Elevated Gorge Express Monorail Convoy + 1,584 UPS Super-Jump!
+            campaign.world_state.set_navier_weather(omega_game::pause_and_campaign::NavierWeatherState::HydroElectricalStorm);
+            if let Some(mp) = interactives.platforms.first_mut() {
+                mp.phase = 1.38;
+                mp.step_dt(1.0 / 120.0);
+            }
+            interactives.sync_kinematic_colliders(&mut meshes);
+            player = PlayerState::spawn_at(Vec3::new(-9.6, 10.4, -12.6), 0.34);
+            player.prev_pos = player.pos;
+            player.pitch = -0.09;
+            player.vel = Vec3::new(6.5, 4.2, 48.8);
+            player.platform_vel = Vec3::new(0.0, 0.0, 21.0);
+            player.platform_launch_timer = 2.8;
+            player.peak_speed_ups = 1584.0;
+            player.dynamic_fov_deg = 108.0;
+            combat.active_weapon = WeaponSlot::PlasmaRailgun;
+            combat.player_hp = 225.0;
+            combat.kills = 72;
+            combat.score = 27_850;
+            combat.fx_ring.push_flash_light(Vec3::new(0.0, 9.8, -2.5), 26.0, [0.30, 2.05, 2.55], 2.35, 1.0);
+            boss_director.style.points = 1860.0;
+            boss_director.style.current_rank = StyleRank::SOmega;
+            boss_director.status_banner = "NAVIER MONORAIL CONVOY LAUNCH: 1584 UPS SUPER-JUMP!".to_string();
+            boss_director.status_timer = 5.0;
+        }
+        if opt.v29_3dforge_modular_prefab_preview {
+            // Showcase Shot 3 (v2.9.0): Tab 3D Forge World Editor `6:PREFAB[MONORAIL]` Stamping!
+            editor.active = true;
+            editor.tool = EditorTool::WorldInteractive;
+            editor.world_subtool = omega_game::editor_omlvl::WorldSubTool::ModularPrefab;
+            editor.prefab_kind = omega_game::editor_omlvl::PrefabKind::SniperBastion;
+            let _ = editor.stamp_prefab_into_world(
+                omega_game::editor_omlvl::PrefabKind::SniperBastion,
+                Vec3::new(-7.5, 0.0, -9.5),
+                0.28,
+                &mut world,
+                &mut meshes,
+                &mut combat,
+                Some(&mut interactives),
+            );
+            editor.prefab_kind = omega_game::editor_omlvl::PrefabKind::MonorailStation;
+            editor.cursor_pos = Vec3::new(4.8, 0.0, -9.0);
+            editor.prop_yaw_deg = -15.0;
+            editor.set_toast("STAMPED PREFAB [BASTION] -> NEXT: [MONORAIL]");
+            player = PlayerState::spawn_at(Vec3::new(-1.2, 4.6, -21.5), 0.08);
+            player.prev_pos = player.pos;
+            player.pitch = -0.22;
+        }
+        if opt.v29_f12_sparkline_percentiles_drs_preview {
+            // Showcase Shot 4 (v2.9.0): F12 Hardware Telemetry Deck with Row-2 20-Frame Sparkline,
+            // P50/P95/P99 ms, & Active DRS Warp-Retirement (`DRS:4/8W`)!
+            combat.armor_shatters = 31;
+            combat.astral_extractions = 19;
+            engine_logs.log(0.2, LogCategory::Boot, "V2.9 BOOT: WARP-DRS + TILEADDMASK + MONORAILS");
+            engine_logs.log(3.6, LogCategory::Perf, "REC #037-#040 SYNC: 11157F / 3.43GB / 0MB LEAK");
+            engine_logs.log(8.4, LogCategory::World, "NAVIER GORGE MONORAIL: 1584 UPS SUPER-JUMP!");
+            engine_logs.log(14.2, LogCategory::World, "FORGE 6:PREFAB STAMPED SNIPER_BASTION.OMLVL");
+            engine_logs.log(19.8, LogCategory::Perf, "CSG 256+131: 4/8 WARPS RETIRED + BACKFACE SHD");
+            engine_logs.log(24.5, LogCategory::Record, "SPARKLINE P50:08.4 P95:11.6 P99:13.9 DRS:4/8W");
+            session_recorder.recording = true;
+            session_recorder.active_session_id = 41;
+            session_recorder.session_elapsed_sec = 92.4;
+            session_recorder.captured_frames = 2772;
+            let sample_curve = [
+                7.2f32, 7.4, 7.6, 8.1, 8.4, 8.9, 9.4, 10.2, 11.6, 12.4,
+                13.9, 11.2, 9.6, 8.8, 8.4, 8.1, 7.9, 7.6, 7.4, 7.3,
+            ];
+            for (k, &ms) in sample_curve.iter().enumerate() {
+                telem_sampler.update_frame(
+                    ms * 0.001,
+                    1000.0 / ms,
+                    72.0 + (k as f32) * 0.5,
+                    Some((124.4, 6001.0)),
+                    opt.width,
+                    opt.height,
+                    18_420,
+                    1_560,
+                    256,
+                    combat.enemies.len() as u32,
+                    (32, 16, 8),
+                    combat.armor_shatters,
+                    combat.astral_extractions,
+                    player.pos,
+                    1584.0,
+                    1584.0,
+                    &mut engine_logs,
+                );
+            }
+            telem_sampler.latest.drs_tier = 2; // Active 4/8-Warp Turbo DRS retirement readout!
+            pause_menu.open_telemetry();
+            write_telemetry_and_logs_grid(
+                &mut pause_menu.grid,
+                "NVIDIA GEFORCE RTX 3050 6GB LAPTOP GPU",
+                &telem_sampler.latest,
+                &session_recorder,
+                &engine_logs,
+                true,
+            );
+            session_recorder.recording = false;
+        }
         if opt.telemetry_preview {
             combat.armor_shatters = 7;
             combat.astral_extractions = 4;
@@ -3154,7 +3325,7 @@ fn main() {
             std::process::exit(1);
         }
         println!(
-            "[OK] Rendered {}x{} Project: Turyn v2.8.0 frame (arena={:?}, pause={}, editor={}, glyph={}) -> {}",
+            "[OK] Rendered {}x{} Project: Turyn v2.9.0 frame (arena={:?}, pause={}, editor={}, glyph={}) -> {}",
             opt.width,
             opt.height,
             world.biome,
@@ -3170,7 +3341,7 @@ fn main() {
     // Live Pure Native Win32 + D3D11 + XInput OmegaGame v1.7.0 Engine Loop
     // =========================================================================
     println!("=========================================================================");
-    println!(" PROJECT: TURYN v2.8.0 :: STATION 17 DEDUP-AST HLSL + UINT4 PACK16 + TLAS BVH + 8-SLOT GPU REC");
+    println!(" PROJECT: TURYN v2.9.0 :: STATION 17 WARP-COMPACTED DRS + TILEADDMASK + MONORAILS + .OMLVL PREFABS");
     println!(" Pause & Manual : ESC (Keyboard) or START (Xbox) -> Pause, 12 Sectors & Help!");
     println!(" G-SYNC Pacer   : Press V Anytime -> G-SYNC 141 FPS / UNCAPPED / VSYNC");
     println!(" Act III & City : 7=Act III Abyss | 8=Singularity Boss | N=Navier II | 6=Astrolabe");
@@ -3178,7 +3349,7 @@ fn main() {
 
     let init_t0 = Instant::now();
     let mut window = match NativeWindow::create_hidden(
-        "Station 17 :: Project: Turyn v2.8.0 [Dedup-AST SM5.0 + Uint4 Pack16 CSG + TLAS BVH + 8-Slot GPU Staging]",
+        "Station 17 :: Project: Turyn v2.9.0 [Warp-Compacted DRS + TileAddMask 256-CSG + Monorail Convoys + Forge Prefabs]",
         opt.width,
         opt.height,
     ) {
@@ -4405,6 +4576,12 @@ fn main() {
                             &mut sfx_queue,
                         );
                     } else {
+                        interactives.step_moving_platforms_and_carry_120hz(
+                            FIXED_DT,
+                            &mut player,
+                            &cfg,
+                            &mut meshes,
+                        );
                         step_player_120hz_hybrid(
                             &mut player,
                             &pending_intent,
@@ -4900,6 +5077,7 @@ fn main() {
             }
         }
 
+        telem_sampler.latest.drs_tier = drs_gov.active_tier;
         if pause_menu.open && pause_menu.gpu_dirty {
             if pause_menu.screen == PauseScreen::TelemetryAndLogs {
                 write_telemetry_and_logs_grid(
@@ -5097,7 +5275,7 @@ fn main() {
                 String::new()
             };
             let title = format!(
-                "Station 17 :: Project: Turyn v2.8.0 | {}{}{} | {:.0} FPS [{}] | RAM:{:.1}MB | CSG:{}/256 | {}",
+                "Station 17 :: Project: Turyn v2.9.0 | {}{}{} | {:.0} FPS [{}] | RAM:{:.1}MB | CSG:{}/256 | {}",
                 rec_t,
                 pad_str,
                 mode_str,
@@ -5276,7 +5454,7 @@ fn run_deterministic_navier_csg_benchmark() {
     };
 
     println!("=========================================================================");
-    println!(" PROJECT: TURYN v2.8.0 :: DUAL-SCENE NAVIER CSG & TLAS BVH A1-B-A2 BENCH");
+    println!(" PROJECT: TURYN v2.9.0 :: 4-SCENE NAVIER 256+131 CSG & TLAS BVH A1-B-A2 BENCH");
     println!("=========================================================================");
 
     // Scene 1: REC #028 153/256 CSG Grazing Skyscraper Corridor (`pos = (-16.9, 12.9, 4.6)`)
@@ -5373,6 +5551,37 @@ fn run_deterministic_navier_csg_benchmark() {
         query_rays.len()
     );
     assert_eq!(tlas_exact, query_rays.len());
+
+    // Scene 4 (Milestone v2.9.0): REC #040 `CSG 256+131` (387 Lifetime Craters + 4 AddBox Plinths)
+    // Ring-Wrapped Skyscraper Breach Tunnel verifying Near-First `t_enter` Eviction!
+    let mut world4 = SdfCsgWorld::new(ArenaBiome::NavierFallsCity);
+    for c in [
+        Vec3::new(-16.2, 0.9, -20.0),
+        Vec3::new(16.2, 0.9, -20.0),
+        Vec3::new(-16.2, 0.9, 18.0),
+        Vec3::new(16.2, 0.9, 18.0),
+    ] {
+        world4.push_add_box(c, 0.85);
+    }
+    for i in 0..351usize {
+        let gx = -74.0 + ((i % 16) as f32) * 9.6;
+        let gz = -60.0 + (((i / 16) % 15) as f32) * 8.4;
+        let gy = 1.6 + ((i % 5) as f32) * 5.0;
+        world4.push_subtract_sphere(Vec3::new(gx, gy, gz), 2.15);
+    }
+    for step in 0..32usize {
+        let f = step as f32;
+        world4.push_subtract_sphere(
+            Vec3::new(-18.0 - f * 0.38, 1.4 - f * 0.04, 8.70 + (f * 0.25).sin() * 0.30),
+            2.45,
+        );
+    }
+    assert_eq!(world4.brushes.len(), 256);
+    assert_eq!(world4.write_cursor, 387);
+    let mut p4 = PlayerState::spawn_at(Vec3::new(-24.23, 0.20, 8.70), 0.05);
+    p4.pitch = 0.03;
+    let (f4, r4, u4) = p4.camera_basis();
+    run_scene("SCENE #4 (REC #040 256+131 RING-WRAP TUNNEL)", &world4, p4.eye_pos(&cfg), f4, r4, u4);
     println!("=========================================================================");
 }
 #[cfg(test)]
@@ -5380,7 +5589,7 @@ mod tests {
     use super::*;
     use omega_game::editor_omlvl::{build_default_citadel_gauntlet_omlvl, LevelDocument};
     use omega_game::obj_mesh_bvh::{BvhNode32, ObjMesh};
-    use omega_game::pause_and_campaign::{build_three_campaign_stages, MenuNavInput};
+    use omega_game::pause_and_campaign::{build_three_campaign_stages, MenuGridBuffer, MenuNavInput};
     use omega_game::physics_boomer::step_player_120hz;
     use omega_game::win32_window::{
         eval_xbox_stick_radial, EditorInputEvents, XInputVibration, XboxRumbleEnvelope,
@@ -5717,9 +5926,9 @@ mod tests {
 
     #[test]
     fn test_full_40_vector_game_stress_suite() {
-        let rep = omega_game::stress_audit::run_all_190_game_stress_vectors().expect("190-vector v2.8.0 game audit");
-        assert_eq!(rep.passed, 190);
-        assert_eq!(rep.total, 190);
+        let rep = omega_game::stress_audit::run_all_198_game_stress_vectors().expect("198-vector v2.9.0 game audit");
+        assert_eq!(rep.passed, 198);
+        assert_eq!(rep.total, 198);
     }
 
     #[test]
@@ -6848,7 +7057,7 @@ mod tests {
             let bi = i & 3;
             top.push((((cb.hud_chars[wi >> 2][wi & 3] >> (bi * 8)) & 0xFF) as u8) as char);
         }
-        assert!(top.starts_with("TURYN V2.8 [REC 999.9S]|"), "top={}", top);
+        assert!(top.starts_with("TURYN V2.9 [REC 999.9S]|"), "top={}", top);
         assert!(top.contains("453FPS"), "top={}", top);
         assert!(top.contains("OBJ:"), "OBJ clipped in top='{}'", top);
     }
@@ -6962,7 +7171,6 @@ mod tests {
     fn test_v200_act3_omlvl_roundtrip_and_dossier_6_infinity() {
         use omega_game::pause_and_campaign::{
             build_act3_boss_singularity_omlvl, build_act3_event_infinity_abyss_omlvl,
-            MenuGridBuffer,
         };
         let mut mw = MeshWorld::new_for_biome(ArenaBiome::EventInfinityAbyss);
         let d_ep = build_act3_event_infinity_abyss_omlvl(&mw);
@@ -7881,7 +8089,7 @@ mod tests {
         }
         let top = std::str::from_utf8(&bytes[0..96]).unwrap();
         let bot = std::str::from_utf8(&bytes[96..192]).unwrap();
-        assert!(top.contains("TURYN V2.8"), "top={}", top);
+        assert!(top.contains("TURYN V2.9"), "top={}", top);
         assert!(top.contains("WALL SPALL!"), "Expected zero mid-word truncation: top=`{}`", top);
         assert!(bot.contains("[PK 1310]"), "Expected 4-digit peak speed: bot=`{}`", bot);
         assert!(bot.contains("CSG 256+086"), "Expected ring-wrap CSG 256+086: bot=`{}`", bot);
@@ -7956,7 +8164,7 @@ mod tests {
         let mut meshes = MeshWorld::new_for_biome(world.biome);
         let mut combat = CombatArenaState::new(&mut meshes, world.biome);
         let mut inter = InteractiveWorldState::new(&mut meshes);
-        let mut grid = omega_game::pause_and_campaign::MenuGridBuffer::new();
+        let mut grid = MenuGridBuffer::new();
         inter.write_dossier_grid(7, &mut grid, false);
         assert!(grid.row_string(1).contains("LOG 07-HARBOR"));
         inter.write_dossier_grid(8, &mut grid, true);
@@ -8186,7 +8394,7 @@ mod tests {
             .iter()
             .any(|t| matches!(t.kind, omega_game::world_interactives::TriggerKind::DossierTerminal(9))));
         let inter = InteractiveWorldState::new(&mut mw);
-        let mut grid = omega_game::pause_and_campaign::MenuGridBuffer::new();
+        let mut grid = MenuGridBuffer::new();
         inter.write_dossier_grid(9, &mut grid, false);
         assert!(grid.row_string(1).contains("LOG 09-STORM"));
 
@@ -8933,4 +9141,289 @@ mod tests {
                 && opt.v28_hub_navier_csg_continuity_telemetry_preview
         );
     }
+
+    #[test]
+    fn test_v290_warp_compacted_drs_50pct_and_75pct_bijection() {
+        let mut seen_50 = [[false; 16]; 16];
+        for gidx in 0..128u32 {
+            let sy = ((gidx >> 3) & 15) as usize;
+            let sx = (((gidx & 7) << 1) as usize) | (sy & 1);
+            assert_eq!((sx ^ sy) & 1, 0);
+            assert!(!seen_50[sy][sx], "Duplicate 50% DRS sample at ({}, {})", sx, sy);
+            seen_50[sy][sx] = true;
+        }
+        let cnt_50: usize = seen_50.iter().flatten().filter(|&&b| b).count();
+        assert_eq!(cnt_50, 128);
+
+        let mut seen_75 = [[false; 16]; 16];
+        for gidx in 0..192u32 {
+            let q = gidx / 3;
+            let rem = gidx - q * 3;
+            let sx = (((q & 7) << 1) + if rem == 1 { 1 } else { 0 }) as usize;
+            let sy = (((q >> 3) << 1) + if rem == 2 { 1 } else { 0 }) as usize;
+            assert!(!((sx & 1) == 1 && (sy & 1) == 1));
+            assert!(!seen_75[sy][sx], "Duplicate 75% DRS sample at ({}, {})", sx, sy);
+            seen_75[sy][sx] = true;
+        }
+        let cnt_75: usize = seen_75.iter().flatten().filter(|&&b| b).count();
+        assert_eq!(cnt_75, 192);
+    }
+
+    #[test]
+    fn test_v290_hlsl_tile_add_mask_near_first_pack16_and_backface_shadow_tokens() {
+        let hlsl = build_game_hdr_hlsl();
+        for tok in [
+            "TileAddMask[8]",
+            "TileAnyAdd",
+            "any_tile_add_reaches",
+            "warp_raymarch_active",
+            "sun_backface",
+            "band_min_r",
+        ] {
+            assert!(hlsl.contains(tok), "Missing v2.9.0 HLSL optimization token `{}`", tok);
+        }
+        let first_ret = hlsl.find("if (dtid.x >= w || dtid.y >= h) return;").unwrap();
+        let last_bar = hlsl.rfind("GroupMemoryBarrierWithGroupSync();").unwrap();
+        assert!(last_bar < first_ret);
+        assert!(hlsl.matches("eval_base_arena(").count() <= 5);
+    }
+
+    #[test]
+    fn test_v290_cpu_near_first_pack16_ring_wrapped_387_craters_retains_near_spheres() {
+        let mut w = SdfCsgWorld::new(ArenaBiome::NavierFallsCity);
+        // 20 far coaxial craters (`t = 40..98m`) in low slots `0..19` along West skyscraper line `x = -22.0`
+        for i in 0..20usize {
+            w.push_subtract_sphere(Vec3::new(-22.0, 2.5, 40.0 + (i as f32) * 3.0), 2.2);
+        }
+        for i in 20..240usize {
+            w.push_subtract_sphere(Vec3::new(60.0, 2.0 + ((i % 7) as f32) * 3.0, -50.0), 1.5);
+        }
+        // 4 near-camera tunnel spheres (`t = 2.5..9.1m`) in high slots `240..243` carving solid West tower!
+        for k in 0..4usize {
+            w.push_subtract_sphere(Vec3::new(-22.0, 2.5, 2.5 + (k as f32) * 2.2), 2.4);
+        }
+        let ro = Vec3::new(-22.0, 2.5, 0.0);
+        let rd = Vec3::new(0.0, 0.0, 1.0);
+        let pack = w.build_ray_csg_pack16(ro, rd, 120.0);
+        assert_eq!(pack.count, 16);
+        assert!(!pack.overflowed);
+        assert!(
+            pack.valid_t_limit >= 35.0,
+            "Near-first eviction must push valid_t_limit out past 35m, got {}",
+            pack.valid_t_limit
+        );
+        // Inside carved West tower wall (`d_base < 0.0 <= 0.24`), Pack16 and full CSG match bit-for-bit!
+        let p_test = ro + rd * 4.2;
+        let (d_ref, m_ref) = w.eval_sdf_with_mat(p_test);
+        let (d_p16, m_p16) = w.eval_sdf_with_mat_ray_pack16(p_test, 4.2, &pack);
+        assert!(d_ref > 0.2, "Expected carved tunnel interior > 0.2, got {}", d_ref);
+        assert!((d_ref - d_p16).abs() < 1e-5 && m_ref == m_p16);
+    }
+
+    #[test]
+    fn test_v290_kinematic_colliders_zero_static_signature_churn() {
+        let mut world = SdfCsgWorld::new(ArenaBiome::NavierFallsCity);
+        let mut meshes = MeshWorld::new_for_biome(world.biome);
+        let mut inter = InteractiveWorldState::new(&mut meshes);
+        let doc = omega_game::pause_and_campaign::build_navier_falls_district_omlvl(&meshes);
+        inter.load_from_saved(&doc.interactives, false, &mut world, &mut meshes);
+        assert_eq!(inter.platforms.len(), 3);
+        assert_eq!(meshes.kinematic_colliders.len(), 3);
+
+        meshes.gpu_dirty = false;
+        let sig_before = meshes.compute_static_signature();
+        let cfg = BoomerMoveConfig::default();
+        let mut player = PlayerState::spawn_at(Vec3::new(0.0, 2.0, -24.0), 0.0);
+        for _ in 0..30 {
+            inter.step_moving_platforms_and_carry_120hz(FIXED_DT, &mut player, &cfg, &mut meshes);
+        }
+        assert_eq!(meshes.compute_static_signature(), sig_before);
+        assert!(!meshes.gpu_dirty, "Moving platforms must NOT dirty VtxStaticTex!");
+    }
+
+    #[test]
+    fn test_v290_galilean_monorail_carry_and_1550ups_superjump_launch() {
+        let cfg = BoomerMoveConfig::default();
+        let mut world = SdfCsgWorld::new(ArenaBiome::NavierFallsCity);
+        let mut meshes = MeshWorld::new_for_biome(world.biome);
+        let mut inter = InteractiveWorldState::new(&mut meshes);
+        inter.load_from_saved(
+            &omega_game::world_interactives::SavedInteractives {
+                platforms: vec![omega_game::world_interactives::SavedMovingPlatform {
+                    kind: omega_game::world_interactives::PlatformTrajectoryKind::LinearShuttle,
+                    anchor_a: Vec3::new(-6.4, 8.95, -34.0),
+                    anchor_b: Vec3::new(-6.4, 8.95, 34.0),
+                    speed: 21.0,
+                    phase_offset: 1.50,
+                    scale: 1.0,
+                }],
+                ..Default::default()
+            },
+            false,
+            &mut world,
+            &mut meshes,
+        );
+        let car_p = inter.platforms[0].pos;
+        let mut player = PlayerState::spawn_at(Vec3::new(car_p.x, car_p.y + 0.46, car_p.z), 0.0);
+        player.grounded = true;
+        let mut sfx = Vec::new();
+        let start_z = player.pos.z;
+        for _ in 0..24 {
+            inter.step_moving_platforms_and_carry_120hz(FIXED_DT, &mut player, &cfg, &mut meshes);
+            step_player_120hz_hybrid(
+                &mut player,
+                &FrameMoveIntent::default(),
+                &cfg,
+                &mut world,
+                &mut meshes,
+                &mut sfx,
+                FIXED_DT,
+            );
+        }
+        assert!(
+            player.pos.z - start_z > 3.2,
+            "Galilean carry failed to transport idle rider: dz={}",
+            player.pos.z - start_z
+        );
+
+        player.vel = Vec3::new(0.0, 0.0, 27.5);
+        inter.step_moving_platforms_and_carry_120hz(FIXED_DT, &mut player, &cfg, &mut meshes);
+        step_player_120hz_hybrid(
+            &mut player,
+            &FrameMoveIntent {
+                move_forward: 1.0,
+                dash_pressed: true,
+                jump_pressed: true,
+                jump_held: true,
+                ..Default::default()
+            },
+            &cfg,
+            &mut world,
+            &mut meshes,
+            &mut sfx,
+            FIXED_DT,
+        );
+        assert!(
+            player.speed_ups() >= 1450.0,
+            "Expected >= 1,450 UPS Monorail Super-Jump, got {:.1} UPS",
+            player.speed_ups()
+        );
+    }
+
+    #[test]
+    fn test_v290_omlvl_platform_roundtrip_and_modular_prefab_atomic_undo() {
+        let tmp_dir = std::env::temp_dir().join("turyn_v290_prefab_test");
+        let _ = fs::remove_dir_all(&tmp_dir);
+        let mut world = SdfCsgWorld::new(ArenaBiome::NavierFallsCity);
+        let mut meshes = MeshWorld::new_for_biome(world.biome);
+        let mut combat = CombatArenaState::new(&mut meshes, world.biome);
+        let mut inter = InteractiveWorldState::new(&mut meshes);
+        let mut player = PlayerState::spawn_at(Vec3::new(0.0, 2.0, -18.0), 0.0);
+        let mut editor = WorldEditorState::new(tmp_dir.clone());
+        editor.ensure_default_prefabs_on_disk(&meshes);
+
+        for kind in omega_game::editor_omlvl::PrefabKind::ALL {
+            assert!(editor.prefab_path(kind).exists());
+        }
+
+        let base_brushes = world.brushes.len();
+        let base_props = meshes.instances.len();
+        let base_plats = inter.platforms.len();
+        let stamped = editor.stamp_prefab_into_world(
+            omega_game::editor_omlvl::PrefabKind::MonorailStation,
+            Vec3::new(4.0, 0.0, -8.0),
+            0.5,
+            &mut world,
+            &mut meshes,
+            &mut combat,
+            Some(&mut inter),
+        );
+        assert!(stamped >= 3);
+        assert_eq!(inter.platforms.len(), base_plats + 1);
+
+        let doc = LevelDocument::capture_from_world_with_interactives(
+            "V290Roundtrip",
+            &world,
+            &meshes,
+            &combat,
+            Some(&inter),
+            0.5,
+        );
+        let txt = doc.serialize_omlvl();
+        assert!(txt.contains("platform linear "));
+        let parsed = LevelDocument::parse_omlvl(&txt).expect("parse v2.9.0 platform .omlvl");
+        assert_eq!(parsed.interactives.platforms.len(), base_plats + 1);
+
+        let mut sfx = Vec::new();
+        assert!(editor.undo_with_interactives(
+            &mut world,
+            &mut meshes,
+            &mut combat,
+            Some(&mut inter),
+            &mut player,
+            &mut sfx,
+        ));
+        assert_eq!(world.brushes.len(), base_brushes);
+        assert_eq!(meshes.instances.len(), base_props);
+        assert_eq!(inter.platforms.len(), base_plats);
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_v290_f12_sparkline_glyph_safety_percentiles_and_drs_warps_row2() {
+        let mut logs = EngineLogRing::new();
+        let mut sampler = HardwareTelemetrySampler::new();
+        let rec = InGameSessionRecorder::new(std::env::temp_dir().join("turyn_v290_spark_rec"));
+        for i in 0..24 {
+            let dt = (7.0 + (i as f32) * 1.6) * 0.001;
+            sampler.update_frame(
+                dt,
+                90.0,
+                i as f32 * 0.1,
+                Some((124.0, 6001.0)),
+                1280,
+                720,
+                16000,
+                1560,
+                256,
+                6,
+                (16, 8, 4),
+                5,
+                3,
+                Vec3::ZERO,
+                960.0,
+                1560.0,
+                &mut logs,
+            );
+        }
+        sampler.latest.drs_tier = 2;
+        assert!(sampler.latest.p50_frame_ms <= sampler.latest.p95_frame_ms);
+        assert!(sampler.latest.p95_frame_ms <= sampler.latest.p99_frame_ms);
+        for &b in &sampler.latest.frame_sparkline {
+            assert!(b"_.-=+#!".contains(&b), "Unsafe sparkline byte {}", b);
+        }
+        let mut grid = omega_game::pause_and_campaign::MenuGridBuffer::new();
+        write_telemetry_and_logs_grid(&mut grid, "RTX 3050", &sampler.latest, &rec, &logs, true);
+        assert!(grid.row_string(0).contains("PROJECT: TURYN V2.9.0"));
+        let r2 = grid.row_string(2);
+        assert!(r2.contains("FT[") && r2.contains("P50:") && r2.contains("P95:") && r2.contains("DRS:4/8W"), "r2={}", r2);
+    }
+
+    #[test]
+    fn test_v290_cli_showcase_flags_parse() {
+        let args = vec![
+            "omega_game".to_string(),
+            "--v29-warp-drs-tile-add-256plus131-preview".to_string(),
+            "--v29-monorail-convoy-superjump-preview".to_string(),
+            "--v29-3dforge-modular-prefab-preview".to_string(),
+            "--v29-f12-sparkline-percentiles-drs-preview".to_string(),
+        ];
+        let opt = parse_cli_args(&args);
+        assert!(opt.v29_warp_drs_tile_add_256plus131_preview);
+        assert!(opt.v29_monorail_convoy_superjump_preview);
+        assert!(opt.v29_3dforge_modular_prefab_preview);
+        assert!(opt.v29_f12_sparkline_percentiles_drs_preview);
+        assert!(opt.navier_falls_mode && opt.editor_mode);
+    }
+
 }

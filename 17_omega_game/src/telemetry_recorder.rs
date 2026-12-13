@@ -226,8 +226,12 @@ impl EngineLogRing {
 pub struct HardwareResourceSnapshot {
     pub fps: f32,
     pub frame_ms: f32,
+    pub p50_frame_ms: f32,
+    pub p95_frame_ms: f32,
     pub p99_frame_ms: f32,
     pub one_pct_low_fps: f32,
+    pub drs_tier: u8,
+    pub frame_sparkline: [u8; 20],
     pub working_set_mb: f32,
     pub peak_working_set_mb: f32,
     pub private_commit_mb: f32,
@@ -616,8 +620,12 @@ impl HardwareTelemetrySampler {
         let latest = HardwareResourceSnapshot {
             fps: 60.0,
             frame_ms: 16.67,
+            p50_frame_ms: 16.67,
+            p95_frame_ms: 17.0,
             p99_frame_ms: 17.2,
             one_pct_low_fps: 58.1,
+            drs_tier: 0,
+            frame_sparkline: [b'-'; 20],
             working_set_mb: ws,
             peak_working_set_mb: peak,
             private_commit_mb: priv_m,
@@ -680,8 +688,23 @@ impl HardwareTelemetrySampler {
         let n = self.ring_filled.max(1);
         sorted[..n].copy_from_slice(&self.frame_ms_ring[..n]);
         sorted[..n].sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let p50_ms = sorted[((n * 50) / 100).min(n - 1)].max(0.5);
+        let p95_ms = sorted[((n * 95) / 100).min(n - 1)].max(0.5);
         let p99_idx = ((n * 98) / 100).min(n - 1);
         let p99_ms = sorted[p99_idx].max(0.5);
+
+        let mut chrono_20 = [16.67f32; 20];
+        let take_n = self.ring_filled.min(20);
+        for k in 0..20 {
+            if k < 20 - take_n {
+                chrono_20[k] = f_ms;
+            } else {
+                let age = 19 - k;
+                let idx = self.ring_cursor.wrapping_sub(1 + age) % 120;
+                chrono_20[k] = self.frame_ms_ring[idx];
+            }
+        }
+        let spark_20 = format_frame_ms_sparkline_20(&chrono_20);
 
         self.poll_accum_sec += frame_dt;
         if self.poll_accum_sec >= 0.25 {
@@ -708,8 +731,11 @@ impl HardwareTelemetrySampler {
 
         self.latest.fps = fps_smooth.clamp(1.0, 9999.0);
         self.latest.frame_ms = f_ms;
+        self.latest.p50_frame_ms = p50_ms;
+        self.latest.p95_frame_ms = p95_ms;
         self.latest.p99_frame_ms = p99_ms;
         self.latest.one_pct_low_fps = (1000.0 / p99_ms).clamp(1.0, 9999.0);
+        self.latest.frame_sparkline = spark_20;
         self.latest.world_obj_verts = world_obj_verts;
         self.latest.viewmodel_verts = viewmodel_verts;
         self.latest.csg_brushes = csg_brushes;
@@ -1760,7 +1786,7 @@ fn write_telemetry_csv_and_log(
 
     let summary = format!(
         "=========================================================================\n\
-         PROJECT: TURYN V2.8.0 (STATION 17) :: SESSION RECORDING & TELEMETRY REPORT\n\
+         PROJECT: TURYN V2.9.0 (STATION 17) :: SESSION RECORDING & TELEMETRY REPORT\n\
          =========================================================================\n\
          Session ID         : REC #{:03}\n\
          Video Artifact     : {} ({}x{} @ {} FPS MPNG AVI, {:.1} KB)\n\
@@ -2077,7 +2103,7 @@ impl InGameSessionRecorder {
             "EXPORTED TURYN_TELEMETRY_SNAPSHOT.LOG TO RECORDINGS/",
         );
         let body = format!(
-            "PROJECT: TURYN V2.8.0 :: LIVE HARDWARE TELEMETRY & LOGS SNAPSHOT\n\
+            "PROJECT: TURYN V2.9.0 :: LIVE HARDWARE TELEMETRY & LOGS SNAPSHOT\n\
              Adapter         : {}\n\
              FPS / Frame     : {:.1} FPS ({:.2} ms | 1% Low: {:.1} FPS)\n\
              Process RAM     : {:.2} MB Working Set (Peak {:.2} MB / 70.0 MB Cap)\n\
@@ -2161,6 +2187,40 @@ impl Drop for InGameSessionRecorder {
     }
 }
 
+/// Maps a 20-frame window of `frame_ms` samples onto 100% `5x7`-font-safe sparkline glyphs (`_.-=+#!`).
+#[inline]
+pub fn format_frame_ms_sparkline_20(samples: &[f32]) -> [u8; 20] {
+    let mut out = [b'_'; 20];
+    for i in 0..20 {
+        let ms = samples.get(i).copied().unwrap_or(7.0);
+        out[i] = if ms <= 8.0 {
+            b'_'
+        } else if ms <= 12.0 {
+            b'.'
+        } else if ms <= 16.7 {
+            b'-'
+        } else if ms <= 22.5 {
+            b'='
+        } else if ms <= 33.4 {
+            b'+'
+        } else if ms <= 45.0 {
+            b'#'
+        } else {
+            b'!'
+        };
+    }
+    out
+}
+
+#[inline]
+pub const fn active_drs_warps_tag(drs_tier: u8) -> &'static str {
+    match drs_tier {
+        1 => "6/8W",
+        2 => "4/8W",
+        _ => "8/8W",
+    }
+}
+
 fn ascii_meter_10(frac: f32) -> String {
     let filled = ((frac.clamp(0.0, 1.0) * 10.0).round() as usize).min(10);
     let mut s = String::with_capacity(12);
@@ -2186,7 +2246,7 @@ pub fn write_telemetry_and_logs_grid(
     grid.fill_row_bg(1, BG_HEADER);
     grid.write_centered(
         0,
-        "PROJECT: TURYN V2.8.0 :: HARDWARE TELEMETRY, RECORDER & LOGS",
+        "PROJECT: TURYN V2.9.0 :: HARDWARE TELEMETRY, RECORDER & LOGS",
         FG_CYAN,
     );
 
@@ -2211,6 +2271,31 @@ pub fn write_telemetry_and_logs_grid(
         1,
         &sub,
         if recorder.recording { FG_CRIMSON } else { FG_EMERALD },
+    );
+
+    // Row 2 (Milestone v2.9.0): Live 20-Frame Sparkline + P50/P95/P99 Frame-Time Percentiles + Active DRS Warps!
+    grid.fill_row_bg(2, BG_SUBPILL);
+    let spark_bytes = if snap.frame_sparkline[0] == 0 {
+        [b'-'; 20]
+    } else {
+        snap.frame_sparkline
+    };
+    let spark_str = std::str::from_utf8(&spark_bytes).unwrap_or("--------------------");
+    let p50_disp = if snap.p50_frame_ms > 0.1 { snap.p50_frame_ms } else { snap.frame_ms };
+    let p95_disp = if snap.p95_frame_ms > 0.1 { snap.p95_frame_ms } else { snap.p99_frame_ms.max(snap.frame_ms) };
+    let p99_disp = snap.p99_frame_ms.max(p95_disp);
+    let row2_line = format!(
+        "FT[{}] P50:{:04.1} P95:{:04.1} P99:{:04.1} DRS:{}",
+        spark_str,
+        p50_disp.min(99.9),
+        p95_disp.min(99.9),
+        p99_disp.min(99.9),
+        active_drs_warps_tag(snap.drs_tier)
+    );
+    grid.write_centered(
+        2,
+        &row2_line,
+        if p95_disp <= 16.7 { FG_EMERALD } else if p95_disp <= 33.4 { FG_GOLD } else { FG_CRIMSON },
     );
 
     // Rows 3..8: Live Hardware & Engine Resource Bars

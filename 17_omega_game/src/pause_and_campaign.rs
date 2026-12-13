@@ -22,7 +22,8 @@ use crate::physics_boomer::PlayerState;
 use crate::sdf_csg_world::{ArenaBiome, CsgBrush, CsgEditOp, SdfCsgWorld};
 use crate::world_interactives::{
     DoorLockMode, GravityAxis, InteractiveWorldState, PortalLinkKind, SavedBulkhead, SavedDoor,
-    SavedGravityVol, SavedInteractives, SavedPortalArch, SavedTrigger, TriggerKind,
+    PlatformTrajectoryKind, SavedGravityVol, SavedInteractives, SavedMovingPlatform,
+    SavedPortalArch, SavedTrigger, TriggerKind,
 };
 
 pub const MENU_COLS: usize = 64;
@@ -706,7 +707,7 @@ impl PauseMenuState {
         self.grid.fill_row_bg(1, BG_HEADER);
         self.grid.write_centered(
             0,
-            "PROJECT: TURYN V2.8.0 :: PANOPTICON ARTIFACT UPGRADE FORGE",
+            "PROJECT: TURYN V2.9.0 :: PANOPTICON ARTIFACT UPGRADE FORGE",
             FG_CYAN,
         );
         let sub = format!(
@@ -849,7 +850,7 @@ impl PauseMenuState {
                 self.grid.fill_row_bg(1, BG_HEADER);
                 self.grid.write_centered(
                     0,
-                    "PROJECT: TURYN V2.8.0 :: PAUSE & PANOPTICON COMMAND DECK",
+                    "PROJECT: TURYN V2.9.0 :: PAUSE & PANOPTICON COMMAND DECK",
                     FG_CYAN,
                 );
                 let camp_badge = if campaign.completed {
@@ -978,7 +979,7 @@ impl PauseMenuState {
                 self.grid.fill_row_bg(0, BG_HEADER);
                 self.grid.write_centered(
                     0,
-                    "PROJECT: TURYN V2.8.0 :: CONTROLS & ENGINE REFERENCE MANUAL",
+                    "PROJECT: TURYN V2.9.0 :: CONTROLS & ENGINE REFERENCE MANUAL",
                     FG_CYAN,
                 );
 
@@ -1099,7 +1100,7 @@ impl PauseMenuState {
                 self.grid.fill_row_bg(0, BG_HEADER);
                 self.grid.write_centered(
                     0,
-                    "PROJECT: TURYN V2.8.0 :: HARDWARE TELEMETRY, RECORDER & LOGS",
+                    "PROJECT: TURYN V2.9.0 :: HARDWARE TELEMETRY, RECORDER & LOGS",
                     FG_CYAN,
                 );
             }
@@ -1475,7 +1476,7 @@ impl WorldCampaignState {
 
     pub fn serialize(&self) -> String {
         format!(
-            "# Project: Turyn v2.8.0 Persistent Free-Roam WorldCampaignState
+            "# Project: Turyn v2.9.0 Persistent Free-Roam WorldCampaignState
              active_district_id={}
              player_hp={:.2}
              overcharge_bonus={:.2}
@@ -2222,6 +2223,7 @@ pub fn build_three_campaign_stages(meshes: &MeshWorld) -> Vec<LevelDocument> {
                     link: PortalLinkKind::PairedPortal(1),
                 },
             ],
+            platforms: Vec::new(),
         },
     };
 
@@ -2371,6 +2373,7 @@ pub fn build_three_campaign_stages(meshes: &MeshWorld) -> Vec<LevelDocument> {
                 up_axis: GravityAxis::PosY,
                 link: PortalLinkKind::SectorTransition(0),
             }],
+            platforms: Vec::new(),
         },
     };
 
@@ -2618,6 +2621,7 @@ pub fn build_panopticon_sanctuary_hub_omlvl(meshes: &MeshWorld) -> LevelDocument
                     link: PortalLinkKind::SectorTransition(10),
                 },
             ],
+            platforms: Vec::new(),
         },
     }
 }
@@ -2719,6 +2723,7 @@ pub fn build_boss_colossus_shaft_omlvl(meshes: &MeshWorld) -> LevelDocument {
                     link: PortalLinkKind::PairedPortal(1),
                 },
             ],
+            platforms: Vec::new(),
         },
     }
 }
@@ -2823,6 +2828,7 @@ pub fn build_breach_gauntlet_omlvl(meshes: &MeshWorld) -> LevelDocument {
                     link: PortalLinkKind::PairedPortal(1),
                 },
             ],
+            platforms: Vec::new(),
         },
     }
 }
@@ -3011,6 +3017,7 @@ pub fn build_act2_folding_stairwell_omlvl(meshes: &MeshWorld) -> LevelDocument {
                     link: PortalLinkKind::SectorTransition(7),
                 },
             ],
+            platforms: Vec::new(),
         },
     }
 }
@@ -3107,6 +3114,7 @@ pub fn build_act2_boss_monolith_omlvl(meshes: &MeshWorld) -> LevelDocument {
                     link: PortalLinkKind::PairedPortal(1),
                 },
             ],
+            platforms: Vec::new(),
         },
     }
 }
@@ -3404,6 +3412,35 @@ pub fn build_navier_falls_district_omlvl(meshes: &MeshWorld) -> LevelDocument {
                     link: PortalLinkKind::SectorTransition(0),
                 },
             ],
+            platforms: vec![
+                // 1. Central Gorge Express Monorail (`y = 8.95m` between highway overpass & skybridge — 672 UPS peak!)
+                SavedMovingPlatform {
+                    kind: PlatformTrajectoryKind::LinearShuttle,
+                    anchor_a: Vec3::new(-6.4, 8.95, -34.0),
+                    anchor_b: Vec3::new(-6.4, 8.95, 34.0),
+                    speed: 21.0,
+                    phase_offset: 0.35,
+                    scale: 1.05,
+                },
+                // 2. West Outer Viaduct Mag-Shuttle (`x = -54.0m, y = 8.50m`)
+                SavedMovingPlatform {
+                    kind: PlatformTrajectoryKind::LinearShuttle,
+                    anchor_a: Vec3::new(-54.0, 8.50, -38.0),
+                    anchor_b: Vec3::new(-54.0, 8.50, 38.0),
+                    speed: 19.5,
+                    phase_offset: 1.75,
+                    scale: 1.0,
+                },
+                // 3. East Sub-Gorge Hydro-Canal Skimmer (`x = 8.2m, y = 1.65m`)
+                SavedMovingPlatform {
+                    kind: PlatformTrajectoryKind::LinearShuttle,
+                    anchor_a: Vec3::new(8.2, 1.65, -32.0),
+                    anchor_b: Vec3::new(8.2, 1.65, 30.0),
+                    speed: 17.5,
+                    phase_offset: 3.10,
+                    scale: 0.95,
+                },
+            ],
         },
     }
 }
@@ -3607,6 +3644,24 @@ pub fn build_act3_event_infinity_abyss_omlvl(meshes: &MeshWorld) -> LevelDocumen
                     link: PortalLinkKind::SectorTransition(10),
                 },
             ],
+            platforms: vec![
+                SavedMovingPlatform {
+                    kind: PlatformTrajectoryKind::OrbitalBridge,
+                    anchor_a: Vec3::new(0.0, 2.15, 0.0),
+                    anchor_b: Vec3::new(9.6, 0.45, 0.0),
+                    speed: 16.5,
+                    phase_offset: 0.0,
+                    scale: 0.92,
+                },
+                SavedMovingPlatform {
+                    kind: PlatformTrajectoryKind::OrbitalBridge,
+                    anchor_a: Vec3::new(0.0, 7.60, 0.0),
+                    anchor_b: Vec3::new(13.8, 0.55, 0.0),
+                    speed: 18.0,
+                    phase_offset: std::f32::consts::PI,
+                    scale: 0.95,
+                },
+            ],
         },
     }
 }
@@ -3709,6 +3764,14 @@ pub fn build_act3_boss_singularity_omlvl(meshes: &MeshWorld) -> LevelDocument {
                     link: PortalLinkKind::PairedPortal(1),
                 },
             ],
+            platforms: vec![SavedMovingPlatform {
+                kind: PlatformTrajectoryKind::OrbitalBridge,
+                anchor_a: Vec3::new(0.0, 2.20, 0.0),
+                anchor_b: Vec3::new(10.2, 0.40, 0.0),
+                speed: 17.0,
+                phase_offset: 0.85,
+                scale: 0.92,
+            }],
         },
     }
 }

@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "v6.8.0",
+    [string]$Version = "v6.9.0",
     [string]$BaselineCommit = "",
     [switch]$SkipRebuild
 )
@@ -9,7 +9,7 @@ if ([string]::IsNullOrWhiteSpace($BaselineCommit)) {
     try {
         $BaselineCommit = (& git -C $RepoRoot rev-parse --short HEAD 2>$null | Out-String).Trim()
     } catch { }
-    if ([string]::IsNullOrWhiteSpace($BaselineCommit)) { $BaselineCommit = "v3.1.0" }
+    if ([string]::IsNullOrWhiteSpace($BaselineCommit)) { $BaselineCommit = "v6.9.0" }
 }
 
 $DistDir  = Join-Path $RepoRoot "dist"
@@ -36,7 +36,7 @@ New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
 New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
 
-# 1. Stage all 15 compiled Windows x64 binaries (Deck + Stations 01..10, 12..15) in canonical layout
+# 1. Stage all 18 compiled Windows x64 binaries (Deck + Stations 01..10, 12..17) in canonical layout
 $RequiredBinaries = @(
     "OmegaLabLauncher.exe",
     "01_omega_mirror\OmegaMirror.exe",
@@ -137,8 +137,8 @@ if (Test-Path (Join-Path $RepoRoot "17_omega_game\assets")) {
 if (Test-Path (Join-Path $RepoRoot "17_omega_game\levels")) {
     Copy-Item -Path (Join-Path $RepoRoot "17_omega_game\levels") -Destination (Join-Path $StageDir "17_omega_game\levels") -Recurse -Force
 }
-foreach ($turynDir in @("17_omega_game\recordings","17_omega_game\saves","17_omega_game\shader_cache")) {
-    New-Item -ItemType Directory -Force -Path (Join-Path $StageDir $turynDir) | Out-Null
+foreach ($turynRuntimeDir in @("17_omega_game\recordings","17_omega_game\saves","17_omega_game\shader_cache")) {
+    New-Item -ItemType Directory -Force -Path (Join-Path $StageDir $turynRuntimeDir) | Out-Null
 }
 
 foreach ($emptyDir in @("downloads","corpus","bridge_export","workspace")) {
@@ -173,15 +173,15 @@ $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($SumsPath, (($SumLines -join [string][char]10) + [string][char]10), $Utf8NoBom)
 
 $NotesLines = @(
-    "## Unified Omega Standalone & R&D Labs $Version GM (Windows x64 -- 17 Stations + Project: Turyn v2.8.0)",
+    "## Unified Omega Standalone & R&D Labs $Version GM (Windows x64 -- 17 Stations + Project: Turyn v2.9.0)",
     "",
     "**Verified Source Baseline:** '$BaselineCommit' on 'project_turyn'",
-    "**Architecture:** Zero-Crate Rust ('158/158' invariant & engine unit tests across 7 crates) + Zero-NuGet Windows C# 5.0 ('csc.exe' x64) + SM5.0 Direct3D 11 / DirectCompute 'cs_5_0' + Universal C11 Edge & RE Engines",
+    "**Architecture:** Zero-NuGet Windows C# 5.0 ('csc.exe' x64) + Zero-Crate Rust ('186/186' unit tests across 7 crates incl. '137/137' in '17_omega_game') + Direct3D 11 SM5.0 ('vs_5_0'/'ps_5_0'/'cs_5_0') + Universal C11 Edge & RE Engines",
     "",
     "### What's New in $Version",
-    "- **Station 17 -- Project: Turyn v2.8.0 (Flagship Mainline 3D Game Engine):** 62,510-line zero-crate Rust + 5-shader SM5.0 HLSL ('vs_5_0'/'ps_5_0'/'cs_5_0') hybrid '.OBJ' & 3D SDF/256-CSG reality-warper FPS engine featuring Hardware G-SYNC Flip-Model 141 FPS SwapChain + 'Ctrl+V' Reflex DRS Governor, Contact-Hardening Soft Shadows & Analytic Volumetric God-Rays, Zero-Spill 'uint4' (16-brush) Saturated 256/256+ CSG & 'O(log N)' Instance TLAS BVH, Persistent 3-Worker '.OBJ' Pool, Navier Falls 4-District Free-Roam Campaign + 3-State Weather + 1,360+ UPS Ziplines, 6 Weapons/Artifacts + Upgrade Forge, Act I-III Bosses, 48-Voice 48 kHz Multi-Stem Synth v2, and Symmetric 8-Slot Zero-Drop 30 FPS '.AVI'+'.CSV' Recorder v3 ('190/190' stress vectors, '129/129' unit tests).",
-    "- **Station 16 -- OmegaGlyph v2.9.0 (':19796'):** Zero-crate Rust 3D SDF & TrueColor Braille/EdgeASCII/Quadrant studio ('38/38' stress vectors).",
-    "- **Unified 17-Station Master Deck (':19800'):** Wired Stations 16 ('[Shift+F2]') and 17 ('[Shift+F4]' zero-HTTP native Win32 process tracker + campaign/city/3D Forge quick-launch modes) into 'OmegaLabLauncher.exe'.",
+    "- **Station 17 -- Project: Turyn v2.9.0 ('ProjectTuryn.exe' / 'OmegaGame.exe', 0 HTTP ports, '[Shift+F4]'):** 64,693-line zero-crate Rust + 5-shader SM5.0 D3D11 G-SYNC 3D engine featuring Warp-Compacted '4/8'-warp ('50%' Turbo) & '6/8'-warp ('75%' Balanced) Reflex DRS tile retirement, 'TileAddMask[8]' zero-poisoning 'AddBox' separation, zero-spill near-first 'Pack16' CSG ('8,288 -> 0' coaxial cave-bore overflow elimination across '4/4' '--benchmark-navier' scenes), sun-backface soft-shadow early-out, Inertial Moving-Platform & Navier Monorail Convoy physics ('1,550+ UPS' Galilean super-jumps), Modular '.omlvl' Sub-Scene Prefab Stamping ('levels/prefabs/*.omlvl', '6:PREFAB' in Tab 3D Forge), Live 'F12' 20-sample Frame-Time Sparkline ('P50'/'P95'/'P99' + active DRS warps), symmetric 8-slot 30 FPS '.AVI' Recorder v3, and '198/198' headless stress vectors ('2,337,572' trials).",
+    "- **Station 16 -- OmegaGlyph v2.9.0 (':19796', '[Shift+F2]'):** Zero-crate Rust TigerStyle 'RenderArena', 5 TrueColor glyph/Braille/ASCII engines ('1,000.6 FPS' HD), 128 procedural 3D SDF worlds, and live '512 B' 'OTRI' Skyrim bridge ('38/38' vectors).",
+    "- **Unified 17-Station Master Deck (':19800'):** Wired Stations 01..17 into 'OmegaLabLauncher.exe' with single-click launch/focus, 'Modes / City' campaign selector, '3D Forge' editor shortcut, and full 'assets/' + 'levels/' + 'levels/prefabs/' portable bundling.",
     "",
     "### Quick Run (Zero Compilation Needed)",
     "1. Download **'$ZipName'** below (and optionally verify against 'SHA256SUMS.txt': 'certutil -hashfile $ZipName SHA256').",

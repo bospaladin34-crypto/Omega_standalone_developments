@@ -21,7 +21,7 @@ use crate::pause_and_campaign::{
 use crate::pbr_material_array::{
     PBR_CHRONO_CRYSTAL, PBR_CSG_REALITY_BLEED, PBR_ESCHER_LIMESTONE, PBR_HAZARD_STEEL,
     PBR_LEY_BASALT, PBR_REBAR_SPALL, PBR_SENTIENT_OCULAR, PBR_SINGULARITY_HORIZON,
-    PBR_STAIR_OBSIDIAN, PBR_TRUSS_GRATING, PBR_TURYN_ARTIFACT_ALLOY,
+    PBR_STAIR_OBSIDIAN, PBR_TITAN_GEODESIC_STEEL, PBR_TRUSS_GRATING, PBR_TURYN_ARTIFACT_ALLOY,
 };
 use crate::physics_boomer::{BoomerMoveConfig, PlayerState};
 use crate::sdf_csg_world::{
@@ -306,6 +306,172 @@ pub struct SavedPortalArch {
     pub link: PortalLinkKind,
 }
 
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum PlatformTrajectoryKind {
+    LinearShuttle,
+    OrbitalBridge,
+}
+
+impl PlatformTrajectoryKind {
+    pub const fn to_token(self) -> &'static str {
+        match self {
+            Self::LinearShuttle => "linear",
+            Self::OrbitalBridge => "orbital",
+        }
+    }
+
+    pub fn from_token(tok: &str) -> Self {
+        if tok.eq_ignore_ascii_case("orbital") || tok.eq_ignore_ascii_case("orbit") {
+            Self::OrbitalBridge
+        } else {
+            Self::LinearShuttle
+        }
+    }
+
+    pub const fn short_tag(self) -> &'static str {
+        match self {
+            Self::LinearShuttle => "SHUTTLE",
+            Self::OrbitalBridge => "ORBIT",
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct SavedMovingPlatform {
+    pub kind: PlatformTrajectoryKind,
+    pub anchor_a: Vec3,
+    pub anchor_b: Vec3,
+    pub speed: f32,
+    pub phase_offset: f32,
+    pub scale: f32,
+}
+
+#[derive(Copy, Clone, Debug)]
+pub struct MovingKinematicPlatform {
+    pub kind: PlatformTrajectoryKind,
+    pub anchor_a: Vec3,
+    pub anchor_b: Vec3,
+    pub speed: f32,
+    pub phase: f32,
+    pub scale: f32,
+    pub pos: Vec3,
+    pub prev_pos: Vec3,
+    pub yaw: f32,
+    pub prev_yaw: f32,
+    pub vel: Vec3,
+    pub angular_vel_yaw: f32,
+}
+
+impl MovingKinematicPlatform {
+    pub fn from_saved(s: &SavedMovingPlatform) -> Self {
+        let sc = s.scale.clamp(0.4, 3.0);
+        let spd = s.speed.clamp(1.0, 32.0);
+        let (pos, yaw, vel, ang_v) = Self::eval_kinematics(s.kind, s.anchor_a, s.anchor_b, spd, s.phase_offset);
+        Self {
+            kind: s.kind,
+            anchor_a: s.anchor_a,
+            anchor_b: s.anchor_b,
+            speed: spd,
+            phase: s.phase_offset,
+            scale: sc,
+            pos,
+            prev_pos: pos,
+            yaw,
+            prev_yaw: yaw,
+            vel,
+            angular_vel_yaw: ang_v,
+        }
+    }
+
+    #[inline]
+    pub fn eval_kinematics(
+        kind: PlatformTrajectoryKind,
+        a: Vec3,
+        b: Vec3,
+        speed: f32,
+        phase: f32,
+    ) -> (Vec3, f32, Vec3, f32) {
+        match kind {
+            PlatformTrajectoryKind::LinearShuttle => {
+                let span = b - a;
+                let dist = span.len().max(2.0);
+                let omega = (2.0 * speed) / dist;
+                let u = 0.5 - 0.5 * phase.cos();
+                let du_dt = 0.5 * phase.sin() * omega;
+                let pos = a + span * u;
+                let vel = span * du_dt;
+                let yaw = if span.x.abs() + span.z.abs() > 1e-3 {
+                    span.x.atan2(span.z)
+                } else {
+                    0.0
+                };
+                (pos, yaw, vel, 0.0)
+            }
+            PlatformTrajectoryKind::OrbitalBridge => {
+                let rad = b.x.abs().max(3.0);
+                let bob_y = b.y;
+                let omega = speed / rad;
+                let (sp, cp) = phase.sin_cos();
+                let pos = Vec3::new(
+                    a.x + rad * cp,
+                    a.y + bob_y * (2.0 * phase).sin(),
+                    a.z + rad * sp,
+                );
+                let vel = Vec3::new(
+                    -rad * omega * sp,
+                    2.0 * omega * bob_y * (2.0 * phase).cos(),
+                    rad * omega * cp,
+                );
+                let yaw = (-sp).atan2(cp);
+                (pos, yaw, vel, -omega)
+            }
+        }
+    }
+
+    #[inline]
+    pub fn omega(&self) -> f32 {
+        match self.kind {
+            PlatformTrajectoryKind::LinearShuttle => {
+                let dist = (self.anchor_b - self.anchor_a).len().max(2.0);
+                (2.0 * self.speed) / dist
+            }
+            PlatformTrajectoryKind::OrbitalBridge => {
+                self.speed / self.anchor_b.x.abs().max(3.0)
+            }
+        }
+    }
+
+    pub fn step_dt(&mut self, dt: f32) {
+        self.prev_pos = self.pos;
+        self.prev_yaw = self.yaw;
+        self.phase = (self.phase + self.omega() * dt).rem_euclid(std::f32::consts::TAU);
+        let (np, ny, nv, nang) =
+            Self::eval_kinematics(self.kind, self.anchor_a, self.anchor_b, self.speed, self.phase);
+        self.pos = np;
+        self.yaw = ny;
+        self.vel = if dt > 1e-5 { (np - self.prev_pos) * (1.0 / dt) } else { nv };
+        let mut dyaw = ny - self.prev_yaw;
+        while dyaw > std::f32::consts::PI {
+            dyaw -= std::f32::consts::TAU;
+        }
+        while dyaw < -std::f32::consts::PI {
+            dyaw += std::f32::consts::TAU;
+        }
+        self.angular_vel_yaw = if dt > 1e-5 { dyaw / dt } else { nang };
+    }
+
+    #[inline]
+    pub fn point_velocity_at(&self, wp: Vec3) -> Vec3 {
+        let r = wp - self.pos;
+        let rot_v = Vec3::new(
+            r.z * self.angular_vel_yaw,
+            0.0,
+            -r.x * self.angular_vel_yaw,
+        );
+        self.vel + rot_v
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SavedInteractives {
     pub doors: Vec<SavedDoor>,
@@ -313,6 +479,7 @@ pub struct SavedInteractives {
     pub bulkheads: Vec<SavedBulkhead>,
     pub grav_vols: Vec<SavedGravityVol>,
     pub portals: Vec<SavedPortalArch>,
+    pub platforms: Vec<SavedMovingPlatform>,
 }
 
 impl SavedInteractives {
@@ -322,6 +489,7 @@ impl SavedInteractives {
             && self.bulkheads.is_empty()
             && self.grav_vols.is_empty()
             && self.portals.is_empty()
+            && self.platforms.is_empty()
     }
 
     pub fn total_count(&self) -> usize {
@@ -330,6 +498,7 @@ impl SavedInteractives {
             + self.bulkheads.len()
             + self.grav_vols.len()
             + self.portals.len()
+            + self.platforms.len()
     }
 }
 
@@ -404,6 +573,7 @@ pub struct InteractiveTemplateIds {
     pub escher_grav_mesh: usize,
     pub portal_arch_mesh: usize,
     pub portal_frame_arch_mesh: usize,
+    pub monorail_car_mesh: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -414,6 +584,7 @@ pub struct InteractiveWorldState {
     pub bulkheads: Vec<BreakableBulkhead>,
     pub grav_vols: Vec<EscherGravityVolume>,
     pub portals: Vec<EscherPortalArch>,
+    pub platforms: Vec<MovingKinematicPlatform>,
     pub unlocked_channels: u16,
     pub active_dossier: Option<u8>,
     pub newly_recovered_dossier: Option<u8>,
@@ -424,6 +595,7 @@ pub struct InteractiveWorldState {
     pub status_timer: f32,
     pub is_hub_world: bool,
     last_observed_csg_cursor: usize,
+    platforms_stepped_pre_physics: bool,
 }
 
 impl InteractiveWorldState {
@@ -436,6 +608,7 @@ impl InteractiveWorldState {
             bulkheads: Vec::new(),
             grav_vols: Vec::new(),
             portals: Vec::new(),
+            platforms: Vec::new(),
             unlocked_channels: 0,
             active_dossier: None,
             newly_recovered_dossier: None,
@@ -446,6 +619,7 @@ impl InteractiveWorldState {
             status_timer: 0.0,
             is_hub_world: false,
             last_observed_csg_cursor: 0,
+            platforms_stepped_pre_physics: false,
         }
     }
 
@@ -455,6 +629,8 @@ impl InteractiveWorldState {
         self.bulkheads.clear();
         self.grav_vols.clear();
         self.portals.clear();
+        self.platforms.clear();
+        self.platforms_stepped_pre_physics = false;
         self.unlocked_channels = 0;
         self.active_dossier = None;
         self.newly_recovered_dossier = None;
@@ -468,6 +644,7 @@ impl InteractiveWorldState {
         world.active_portals.clear();
         world.active_grav_zones.clear();
         meshes.interactive_colliders.clear();
+        meshes.kinematic_colliders.clear();
     }
 
     pub fn to_saved(&self) -> SavedInteractives {
@@ -520,6 +697,18 @@ impl InteractiveWorldState {
                     yaw: p.yaw,
                     up_axis: p.up_axis,
                     link: p.link,
+                })
+                .collect(),
+            platforms: self
+                .platforms
+                .iter()
+                .map(|mp| SavedMovingPlatform {
+                    kind: mp.kind,
+                    anchor_a: mp.anchor_a,
+                    anchor_b: mp.anchor_b,
+                    speed: mp.speed,
+                    phase_offset: mp.phase,
+                    scale: mp.scale,
                 })
                 .collect(),
         }
@@ -579,6 +768,9 @@ impl InteractiveWorldState {
                 link: sp.link,
             });
         }
+        for smp in &saved.platforms {
+            self.platforms.push(MovingKinematicPlatform::from_saved(smp));
+        }
         self.sync_world_and_colliders(world, meshes);
     }
 
@@ -588,8 +780,23 @@ impl InteractiveWorldState {
     }
 
     /// Synchronizes solid Airlock Doors, Unbroken Secret Bulkheads & Portal Stone Archways into
-    /// `meshes.interactive_colliders`, and packs Non-Euclidean Portals & Gravity Zones into `world`!
+    /// `meshes.interactive_colliders`, syncs 120 Hz Monorail Convoys into `meshes.kinematic_colliders`
+    /// (with 0 `VtxStaticTex` uploads and 0 `static_tlas` rebuilds!), and packs Portals & Gravity Zones!
+    pub fn sync_kinematic_colliders(&self, meshes: &mut MeshWorld) {
+        meshes.kinematic_colliders.clear();
+        for mp in &self.platforms {
+            meshes.kinematic_colliders.push(MeshInstance::new(
+                self.tpl_ids.monorail_car_mesh,
+                mp.pos,
+                mp.yaw,
+                mp.scale,
+                0.56,
+            ));
+        }
+    }
+
     pub fn sync_world_and_colliders(&self, world: &mut SdfCsgWorld, meshes: &mut MeshWorld) {
+        let prev_sig = meshes.compute_static_signature();
         meshes.interactive_colliders.clear();
 
         // 1. Solid sliding Blast Airlock Doors (`open_frac` slides door +3.65m upward!)
@@ -647,7 +854,11 @@ impl InteractiveWorldState {
                 ));
             }
         }
-        meshes.gpu_dirty = true;
+        if meshes.compute_static_signature() != prev_sig {
+            meshes.gpu_dirty = true;
+            meshes.rebuild_static_tlas();
+        }
+        self.sync_kinematic_colliders(meshes);
 
         // 4. Sync GPU/CPU Non-Euclidean Ray-Portals (`world.active_portals`)
         world.active_portals.clear();
@@ -767,6 +978,89 @@ impl InteractiveWorldState {
                 0.68,
             ));
         }
+        for mp in &self.platforms {
+            let hue = 0.54 + 0.08 * (time_sec * 3.8 + mp.phase).sin();
+            out.push(MeshInstance::new(
+                self.tpl_ids.monorail_car_mesh,
+                mp.pos,
+                mp.yaw,
+                mp.scale,
+                hue,
+            ));
+        }
+    }
+
+    /// Milestone v2.9.0 Pre-Physics 120 Hz Galilean Moving-Platform & Monorail Convoy Step:
+    /// Advances all `MovingKinematicPlatform` trajectories, carries `player` position & yaw without
+    /// slip when standing on a convoy deck (`|lx| <= 2.38, |lz| <= 4.68, ly in [0.16..0.72 + R]`),
+    /// arms `player.platform_vel` + `0.18s` `platform_coyote_timer` for `1,550+ UPS` Super-Jumps,
+    /// and updates `meshes.kinematic_colliders` with 0 `VtxStaticTex` uploads!
+    pub fn step_moving_platforms_and_carry_120hz(
+        &mut self,
+        dt: f32,
+        player: &mut PlayerState,
+        cfg: &BoomerMoveConfig,
+        meshes: &mut MeshWorld,
+    ) {
+        self.advance_platforms_and_carry_internal(dt, player, cfg, meshes);
+        self.platforms_stepped_pre_physics = true;
+    }
+
+    fn advance_platforms_and_carry_internal(
+        &mut self,
+        dt: f32,
+        player: &mut PlayerState,
+        cfg: &BoomerMoveConfig,
+        meshes: &mut MeshWorld,
+    ) {
+        if self.platforms.is_empty() {
+            meshes.kinematic_colliders.clear();
+            return;
+        }
+        let mut carried = false;
+        let u = player.grav_up.normalized_or(Vec3::UP);
+        for mp in &mut self.platforms {
+            // Check rider footprint against pre-step platform frame before advancing `mp`!
+            let prev_inst = MeshInstance::new(0, mp.pos, mp.yaw, mp.scale, 0.0);
+            let foot_probe = player.pos;
+            let loc = prev_inst.world_to_local_point(foot_probe);
+            let on_deck = !carried
+                && player.vel.dot(u) <= 4.5
+                && loc.x.abs() <= 2.40
+                && loc.z.abs() <= 4.72
+                && loc.y >= 0.14
+                && loc.y <= 0.62 + (cfg.capsule_radius / mp.scale) + 0.22;
+
+            mp.step_dt(dt);
+
+            if on_deck {
+                carried = true;
+                let mut dyaw = mp.yaw - mp.prev_yaw;
+                while dyaw > std::f32::consts::PI {
+                    dyaw -= std::f32::consts::TAU;
+                }
+                while dyaw < -std::f32::consts::PI {
+                    dyaw += std::f32::consts::TAU;
+                }
+                let rel = player.pos - mp.prev_pos;
+                let (sd, cd) = dyaw.sin_cos();
+                let rot_rel = Vec3::new(
+                    rel.x * cd + rel.z * sd,
+                    rel.y,
+                    -rel.x * sd + rel.z * cd,
+                );
+                let target_y = mp.pos.y + 0.44 * mp.scale;
+                let mut next_pos = mp.pos + rot_rel;
+                if next_pos.y < target_y {
+                    next_pos.y = target_y;
+                }
+                player.pos = next_pos;
+                player.yaw += dyaw;
+                player.platform_vel = mp.point_velocity_at(player.pos);
+                player.platform_coyote_timer = 0.18;
+            }
+        }
+        self.sync_kinematic_colliders(meshes);
     }
 
     /// Handles ranged weapon hits on `SwitchChannel` Pylons & `BreakableBulkhead`s, OR contextual
@@ -891,12 +1185,16 @@ impl InteractiveWorldState {
         &mut self,
         dt: f32,
         player: &mut PlayerState,
-        _cfg: &BoomerMoveConfig,
+        cfg: &BoomerMoveConfig,
         world: &mut SdfCsgWorld,
         meshes: &mut MeshWorld,
         combat: &mut CombatArenaState,
         sfx_out: &mut Vec<SfxEvent>,
     ) {
+        if !self.platforms_stepped_pre_physics {
+            self.advance_platforms_and_carry_internal(dt, player, cfg, meshes);
+        }
+        self.platforms_stepped_pre_physics = false;
         self.status_timer = (self.status_timer - dt).max(0.0);
         if self.is_hub_world {
             // Keep Panopticon Sanctuary Hub peaceful unless an explicit Firing Range ambush is triggered!
@@ -1496,7 +1794,7 @@ impl InteractiveWorldState {
         );
         grid.write_centered(
             25,
-            "PROJECT: TURYN V2.8.0 :: GOD-RAYS, REFLEX DRS & 3-WORKER VTX POOL",
+            "PROJECT: TURYN V2.9.0 :: WARP-DRS, MONORAIL CONVOYS & .OMLVL PREFABS",
             FG_SLATE,
         );
     }
@@ -1531,6 +1829,8 @@ pub fn register_interactive_obj_templates(meshes: &mut MeshWorld) -> Interactive
     let escher_grav_mesh = push_or_find_tpl(meshes, "ESCHER-GRAV-STAIR", build_escher_grav_obj);
     let portal_frame_arch_mesh =
         push_or_find_tpl(meshes, "ESCHER-PORTAL-ARCH", build_portal_arch_obj);
+    let monorail_car_mesh =
+        push_or_find_tpl(meshes, "MONORAIL-CONVOY-CAR", build_monorail_convoy_car_obj);
     InteractiveTemplateIds {
         airlock_door_mesh,
         switch_pylon_mesh,
@@ -1538,6 +1838,7 @@ pub fn register_interactive_obj_templates(meshes: &mut MeshWorld) -> Interactive
         escher_grav_mesh,
         portal_arch_mesh: portal_frame_arch_mesh,
         portal_frame_arch_mesh,
+        monorail_car_mesh,
     }
 }
 
@@ -1768,6 +2069,83 @@ fn build_portal_arch_obj() -> ObjMesh {
         0.95,
     );
     ObjMesh::parse_obj("ESCHER-PORTAL-ARCH", &s).expect("valid ESCHER-PORTAL-ARCH .OBJ")
+}
+
+fn build_monorail_convoy_car_obj() -> ObjMesh {
+    // Sculpted Art-Deco Navier Hydro-Metropolis Magnetic Monorail Convoy Carriage:
+    // Flat walkable 4.6m x 9.2m Geodesic Titan Steel roof deck at `y = 0.44m`, Chrono-Crystal
+    // mag-lev coils underneath (`y = -0.36..0.0m`), and Astral Bronze prow cowlings!
+    let mut s = String::with_capacity(10_240);
+    let mut vb = 1usize;
+    let mut tb = 1usize;
+    // Main flat walkable passenger/cargo roof deck (`x in [-2.30, +2.30], y in [0.04, 0.44], z in [-4.60, +4.60]`)
+    push_obj_box_mtl(
+        &mut s,
+        &mut vb,
+        &mut tb,
+        Vec3::new(0.0, 0.24, 0.0),
+        Vec3::new(2.30, 0.20, 4.60),
+        PBR_TITAN_GEODESIC_STEEL,
+        0.52,
+    );
+    // Hazard-chevron side rub-rails
+    push_obj_box_mtl(
+        &mut s,
+        &mut vb,
+        &mut tb,
+        Vec3::new(-2.34, 0.22, 0.0),
+        Vec3::new(0.06, 0.16, 4.40),
+        PBR_HAZARD_STEEL,
+        0.65,
+    );
+    push_obj_box_mtl(
+        &mut s,
+        &mut vb,
+        &mut tb,
+        Vec3::new(2.34, 0.22, 0.0),
+        Vec3::new(0.06, 0.16, 4.40),
+        PBR_HAZARD_STEEL,
+        0.65,
+    );
+    //Glowing Chrono-Crystal Mag-Lev Bogie Skids underneath (`y < 0.04` so roof stays 100% flat!)
+    push_obj_box_mtl(
+        &mut s,
+        &mut vb,
+        &mut tb,
+        Vec3::new(0.0, -0.14, -2.85),
+        Vec3::new(1.75, 0.18, 1.15),
+        PBR_CHRONO_CRYSTAL,
+        0.92,
+    );
+    push_obj_box_mtl(
+        &mut s,
+        &mut vb,
+        &mut tb,
+        Vec3::new(0.0, -0.14, 2.85),
+        Vec3::new(1.75, 0.18, 1.15),
+        PBR_CHRONO_CRYSTAL,
+        0.92,
+    );
+    // Fore & aft Turyn Artifact Alloy aerodynamic prow cowlings (`y <= 0.43m` flush with roof!)
+    push_obj_box_mtl(
+        &mut s,
+        &mut vb,
+        &mut tb,
+        Vec3::new(0.0, 0.20, 4.82),
+        Vec3::new(1.85, 0.18, 0.24),
+        PBR_TURYN_ARTIFACT_ALLOY,
+        0.85,
+    );
+    push_obj_box_mtl(
+        &mut s,
+        &mut vb,
+        &mut tb,
+        Vec3::new(0.0, 0.20, -4.82),
+        Vec3::new(1.85, 0.18, 0.24),
+        PBR_TURYN_ARTIFACT_ALLOY,
+        0.85,
+    );
+    ObjMesh::parse_obj("MONORAIL-CONVOY-CAR", &s).expect("valid MONORAIL-CONVOY-CAR .OBJ")
 }
 
 #[inline]

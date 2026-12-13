@@ -286,7 +286,7 @@ impl Default for TurynProfileSave {
 impl TurynProfileSave {
     pub fn serialize(&self) -> String {
         format!(
-            "# Project: Turyn v2.8.0 Persistent Operative Profile\n\
+            "# Project: Turyn v2.9.0 Persistent Operative Profile\n\
              colossus_clears={}\n\
              best_colossus_sec={:.3}\n\
              best_colossus_rank={}\n\
@@ -1573,7 +1573,7 @@ impl BossAndGauntletDirector {
         // 6. Milestone v2.4 District 2 Mini-Boss: The Hydro-Harbor Leviathan Warden (`1,650 HP`)!
         self.harbor_warden = HarborLeviathanMiniBoss::spawn_at(Vec3::new(0.0, 4.8, -58.5));
         self.sync_combat_counters(world, combat);
-        self.status_banner = "NAVIER V2.8: GOD-RAYS + DRS + 3-WORKER POOL".to_string();
+        self.status_banner = "NAVIER V2.9: WARP-DRS + MONORAILS + PREFABS".to_string();
         self.status_timer = 4.2;
     }
 
@@ -6734,9 +6734,9 @@ impl BossAndGauntletDirector {
         grid.write_centered(
             0,
             if d.victory {
-                "PROJECT: TURYN V2.8 :: CONTAINMENT BREACH DEBRIEF"
+                "PROJECT: TURYN V2.9 :: CONTAINMENT BREACH DEBRIEF"
             } else {
-                "PROJECT: TURYN V2.8 :: CONTAINMENT COLLAPSE FAILURE"
+                "PROJECT: TURYN V2.9 :: CONTAINMENT COLLAPSE FAILURE"
             },
             if d.victory { FG_CYAN } else { FG_CRIMSON },
         );

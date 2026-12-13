@@ -3,7 +3,7 @@
 - **Primary Author & Principal Systems Architect**: **Donevin Frownfelter** (`@bospaladin34-crypto`, commit author `Donevin Frownfelter <bospaladin34@users.noreply.github.com>`)
 - **Repository**: `E:\Omega_standalone_developments` (`https://github.com/bospaladin34-crypto/Omega_standalone_developments.git`)
 - **Dedicated Branch Governance**:
-  - **`project_turyn`**: Dedicated mainline development branch for **OmegaLabs Station 17 — Project: Turyn (`v2.8.0+`, `17_omega_game`)** and Unified Suite `v6.8.0+` (`OmegaLabLauncher.exe` 17-Station Deck + `16_omega_glyph` `v2.9.0`).
+  - **`project_turyn`**: Dedicated mainline development branch for **OmegaLabs Station 17 — Project: Turyn (`v2.9.0+`, `17_omega_game`)** and Unified Suite `v6.9.0+` (`OmegaLabLauncher.exe` 17-Station Deck + `16_omega_glyph` `v2.9.0`).
   - **`vesper_production`**: Upstream baseline branch for prior standalone R&D suite releases (`Stations 00..15/16`). Keep `Project: Turyn` mainline development isolated on `project_turyn` until explicitly merged or tagged by the operator.
 - **Strict Separation Guarantee**: Completely decoupled from `C:\sovereign_manifold_v31` so `Project: Turyn` game engine builds, Direct3D 11 / HLSL shaders, `.omlvl` maps, `.OBJ` 3D assets, `.AVI`/`.CSV` hardware telemetry recordings, and standalone OmegaLabs releases never pollute or collide with ACT-Omega mainline git history.
 - **Cloud Documentation & Studio Vault (Google Drive)**:
@@ -32,6 +32,6 @@
 
 4. **Mandatory Pre-Commit Verification Gate**:
    - Before committing or pushing on `project_turyn`, verify all three gates exit `0` with `0` warnings:
-     1. `cargo test --release --manifest-path E:\Omega_standalone_developments\17_omega_game\Cargo.toml` (`129/129+` PASS)
-     2. `E:\Omega_standalone_developments\17_omega_game\ProjectTuryn.exe --stress-test` (`190/190+` PASS)
+     1. `cargo test --release --manifest-path E:\Omega_standalone_developments\17_omega_game\Cargo.toml` (`137/137+` PASS)
+     2. `E:\Omega_standalone_developments\17_omega_game\ProjectTuryn.exe --stress-test` (`198/198+` PASS)
      3. `powershell.exe -NoProfile -ExecutionPolicy Bypass -File E:\Omega_standalone_developments\Build-OmegaLabs.ps1 -SkipLaunch -RunStressSuites` (all 18 targets + all 7 Rust test suites + all 15 audited station stress suites PASS).

@@ -104,6 +104,10 @@ pub struct PlayerState {
     pub grav_north: Vec3,
     pub manual_grav_timer: f32,
     pub portal_cooldown: f32,
+    // Milestone v2.9.0 Inertial Moving-Platform & Navier Monorail Convoy State
+    pub platform_vel: Vec3,
+    pub platform_coyote_timer: f32,
+    pub platform_launch_timer: f32,
 }
 
 impl PlayerState {
@@ -135,6 +139,9 @@ impl PlayerState {
             grav_north: Vec3::new(0.0, 0.0, 1.0),
             manual_grav_timer: 0.0,
             portal_cooldown: 0.0,
+            platform_vel: Vec3::ZERO,
+            platform_coyote_timer: 0.0,
+            platform_launch_timer: 0.0,
         }
     }
 
@@ -180,7 +187,15 @@ impl PlayerState {
 
     #[inline]
     pub fn speed_ups(&self) -> f32 {
-        self.tangent_speed() * QUAKE_UNITS_PER_METER
+        let u = self.grav_up.normalized_or(Vec3::UP);
+        let v_tan = self.vel - u * self.vel.dot(u);
+        let eff_tan = if self.grounded && self.platform_coyote_timer > 0.04 {
+            let p_tan = self.platform_vel - u * self.platform_vel.dot(u);
+            v_tan + p_tan
+        } else {
+            v_tan
+        };
+        eff_tan.len() * QUAKE_UNITS_PER_METER
     }
 
     pub fn apply_mouse_look(&mut self, dx_counts: f32, dy_counts: f32, sensitivity: f32) {
@@ -377,6 +392,7 @@ pub fn step_player_120hz(
         templates: Vec::new(),
         instances: Vec::new(),
         interactive_colliders: Vec::new(),
+        kinematic_colliders: Vec::new(),
         active_template: 0,
         user_template_count: 0,
         gpu_dirty: false,
@@ -422,6 +438,13 @@ pub fn step_player_120hz_hybrid(
         }
     }
 
+    let had_platform_coyote = player.platform_coyote_timer > 0.0;
+    player.platform_coyote_timer = (player.platform_coyote_timer - dt).max(0.0);
+    player.platform_launch_timer = (player.platform_launch_timer - dt).max(0.0);
+    if player.platform_coyote_timer <= 0.0 && player.platform_launch_timer <= 0.0 {
+        player.platform_vel = Vec3::ZERO;
+    }
+
     if intent.jump_pressed {
         player.jump_buffer_timer = 0.12;
     }
@@ -446,6 +469,7 @@ pub fn step_player_120hz_hybrid(
     player.grapple_target_valid = aim_hit.is_some();
 
     // 2. Directional Dash (`Left Shift` / Xbox `B` or `L3`, 2 regenerating charges in local gravity plane!)
+    let mut injected_platform_inertia = false;
     if intent.dash_pressed && player.dash_charges >= 1.0 {
         player.dash_charges -= 1.0;
         player.dash_active_timer = 0.16;
@@ -454,19 +478,36 @@ pub fn step_player_120hz_hybrid(
         let v_tan_len = (player.vel - u * v_up).len();
         let keep_speed = v_tan_len.max(cfg.dash_speed);
         player.vel = dash_dir * keep_speed + u * v_up.max(2.2);
+        if had_platform_coyote && player.platform_vel.len_sq() > 0.25 {
+            let p_vu = player.platform_vel.dot(u).max(0.0);
+            let p_tan = player.platform_vel - u * player.platform_vel.dot(u);
+            player.vel += p_tan + u * p_vu;
+            player.platform_launch_timer = 3.2;
+            player.platform_coyote_timer = 0.0;
+            injected_platform_inertia = true;
+        }
         player.grounded = false;
         sfx_out.push(SfxEvent::local(SfxKind::Dash));
     }
 
     // 3. Bunny-Hop / Coyote Jump along local `grav_up` (processed BEFORE ground friction!)
-    let can_jump = player.grounded || player.coyote_timer > 0.0;
+    let can_jump = player.grounded || player.coyote_timer > 0.0 || had_platform_coyote;
     let wants_jump = player.jump_buffer_timer > 0.0 || (player.grounded && intent.jump_held);
     if can_jump && wants_jump {
         let v_up = player.vel.dot(u);
-        let v_tan = player.vel - u * v_up;
-        player.vel = v_tan + u * cfg.jump_speed;
+        let mut v_tan = player.vel - u * v_up;
+        let mut lift = cfg.jump_speed;
+        if had_platform_coyote && !injected_platform_inertia && player.platform_vel.len_sq() > 0.25 {
+            let p_vu = player.platform_vel.dot(u).max(0.0);
+            let p_tan = player.platform_vel - u * player.platform_vel.dot(u);
+            v_tan += p_tan;
+            lift += p_vu;
+            player.platform_launch_timer = 3.2;
+        }
+        player.vel = v_tan + u * lift;
         player.grounded = false;
         player.coyote_timer = 0.0;
+        player.platform_coyote_timer = 0.0;
         player.jump_buffer_timer = 0.0;
         sfx_out.push(SfxEvent::local(SfxKind::Jump));
     }
@@ -543,8 +584,13 @@ pub fn step_player_120hz_hybrid(
     let v_up_now = player.vel.dot(u);
     let v_tan_now = player.vel - u * v_up_now;
     let h_spd = v_tan_now.len();
-    if h_spd > cfg.max_total_horiz_speed {
-        let sc = cfg.max_total_horiz_speed / h_spd;
+    let eff_horiz_cap = if player.platform_launch_timer > 0.0 {
+        (cfg.max_total_horiz_speed + player.platform_vel.len() + 6.0).min(56.0) // up to ~1,792 UPS Super-Jump!
+    } else {
+        cfg.max_total_horiz_speed
+    };
+    if h_spd > eff_horiz_cap {
+        let sc = eff_horiz_cap / h_spd;
         player.vel = v_tan_now * sc + u * v_up_now;
     }
 
@@ -557,8 +603,9 @@ pub fn step_player_120hz_hybrid(
     let substeps = 2;
     let sub_dt = dt / (substeps as f32);
     let offsets = [cfg.capsule_radius, 0.92, cfg.eye_height + 0.12];
-    let has_mesh_colliders =
-        !meshes.instances.is_empty() || !meshes.interactive_colliders.is_empty();
+    let has_mesh_colliders = !meshes.instances.is_empty()
+        || !meshes.interactive_colliders.is_empty()
+        || !meshes.kinematic_colliders.is_empty();
 
     for _ in 0..substeps {
         player.pos += player.vel * sub_dt;
