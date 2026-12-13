@@ -66,6 +66,27 @@ pub fn quantize_braille_2x4(
     cell_y: usize,
     bg_dim_scale_q8: u16,
 ) -> (char, [u8; 3], [u8; 3], u8) {
+    quantize_braille_2x4_temporal(
+        rgb8,
+        grad8,
+        dither_enable,
+        cell_x,
+        cell_y,
+        bg_dim_scale_q8,
+        None,
+    )
+}
+
+#[inline]
+pub fn quantize_braille_2x4_temporal(
+    rgb8: &[[u8; 3]; 8],
+    grad8: &[u8; 8],
+    dither_enable: bool,
+    cell_x: usize,
+    cell_y: usize,
+    bg_dim_scale_q8: u16,
+    prev_ch: Option<char>,
+) -> (char, [u8; 3], [u8; 3], u8) {
     assert!(bg_dim_scale_q8 <= 256);
 
     let mut lum = [0i32; 8];
@@ -194,6 +215,22 @@ pub fn quantize_braille_2x4(
         (((raw_bg[2] as u32) * (bg_dim_scale_q8 as u32)) >> 8) as u8,
     ];
 
+    if let Some(pch) = prev_ch {
+        let pu = pch as u32;
+        let p_mask_opt = if pch == ' ' {
+            Some(0u8)
+        } else if pu >= 0x2800 && pu <= 0x28FF {
+            Some((pu - 0x2800) as u8)
+        } else {
+            None
+        };
+        if let Some(pm) = p_mask_opt {
+            if max_grad <= 32 && (mask ^ pm).count_ones() <= 1 {
+                mask = pm;
+            }
+        }
+    }
+
     let ch = if mask == 0 { ' ' } else { braille_char_from_mask(mask) };
     (ch, fg, bg, max_grad)
 }
@@ -202,6 +239,14 @@ pub fn quantize_braille_2x4(
 /// of a 2x2 pixel block -> exact 16-glyph Unicode Quadrant Mosaic character.
 #[inline]
 pub fn quantize_quadrant_2x2_optimal(rgb4: &[[u8; 3]; 4]) -> (char, [u8; 3], [u8; 3]) {
+    quantize_quadrant_2x2_temporal(rgb4, None)
+}
+
+#[inline]
+pub fn quantize_quadrant_2x2_temporal(
+    rgb4: &[[u8; 3]; 4],
+    prev_ch: Option<char>,
+) -> (char, [u8; 3], [u8; 3]) {
     // Partition 0 (all bg) first
     let sum_r = (rgb4[0][0] as u32) + (rgb4[1][0] as u32) + (rgb4[2][0] as u32) + (rgb4[3][0] as u32);
     let sum_g = (rgb4[0][1] as u32) + (rgb4[1][1] as u32) + (rgb4[2][1] as u32) + (rgb4[3][1] as u32);
@@ -219,6 +264,9 @@ pub fn quantize_quadrant_2x2_optimal(rgb4: &[[u8; 3]; 4]) -> (char, [u8; 3], [u8
     }
     if best_err == 0 {
         return (' ', mean_all, mean_all);
+    }
+    if prev_ch == Some(' ') || prev_ch == Some('\u{2588}') {
+        best_err = (best_err * 218) >> 8;
     }
 
     let mut best_mask = 0usize;
@@ -270,6 +318,13 @@ pub fn quantize_quadrant_2x2_optimal(rgb4: &[[u8; 3]; 4]) -> (char, [u8; 3], [u8
             q += 1;
         }
 
+        let cand_pos = QUADRANT_CHARS[m];
+        let cand_neg = QUADRANT_CHARS[(!m) & 0x0F];
+        if let Some(pch) = prev_ch {
+            if pch == cand_pos || pch == cand_neg {
+                err = (err * 218) >> 8;
+            }
+        }
         if err < best_err {
             best_err = err;
             // Canonicalize so foreground is always the brighter cluster (crisper terminal glyph rendering)

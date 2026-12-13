@@ -382,6 +382,28 @@ impl GlyphAtlas {
         dir_contrast_exp: f32,
         edge_orient_weight: f32,
     ) -> usize {
+        self.quantize_edge_aware_temporal(
+            int6,
+            ext6,
+            grad_x,
+            grad_y,
+            dir_contrast_exp,
+            edge_orient_weight,
+            None,
+        )
+    }
+
+    #[inline]
+    pub fn quantize_edge_aware_temporal(
+        &self,
+        int6: &[f32; 6],
+        ext6: &[f32; 6],
+        grad_x: f32,
+        grad_y: f32,
+        dir_contrast_exp: f32,
+        edge_orient_weight: f32,
+        prev_glyph_idx: Option<usize>,
+    ) -> usize {
         assert!(dir_contrast_exp >= 0.5 && dir_contrast_exp <= 8.0);
         assert!(edge_orient_weight >= 0.0 && edge_orient_weight <= 4.0);
 
@@ -461,6 +483,13 @@ impl GlyphAtlas {
                 let align = (tx * gt[0] + ty * gt[1]).abs(); // [0 = perpendicular mismatch, 1 = collinear match]
                 let orient_term = an * (1.0 - 2.0 * align) * 0.28 * edge_orient_weight * edge_strength;
                 cost += orient_term;
+            }
+
+            if prev_glyph_idx == Some(g) {
+                // Temporal hysteresis tie-breaker for low-motion cells: prevents
+                // borderline background/gradient ASCII shimmer (e.g. ':' vs ';')
+                // while yielding immediately to genuine moving edges or silhouettes.
+                cost = cost * 0.80 - 0.0022;
             }
 
             if cost < best_cost {

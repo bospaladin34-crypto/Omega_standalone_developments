@@ -1,0 +1,14 @@
+[package]
+name = "omega_game"
+version = "2.8.0"
+edition = "2021"
+
+[lib]
+name = "omega_game"
+path = "src/lib.rs"
+
+[[bin]]
+name = "omega_game"
+path = "src/main.rs"
+
+[dependencies]

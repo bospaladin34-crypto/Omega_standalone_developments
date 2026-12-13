@@ -20,7 +20,7 @@ function Sync-SingleUnifiedDesktopShortcut {
     $CanonicalPath = Join-Path $DesktopDir $CanonicalName
     $ArchivedCount = 0
 
-    $StationExePattern = "(OmegaLabLauncher|OmegaMirror|OmegaBrowser|OmegaAV|OmegaSynth|OmegaSonar|OmegaSheaf|OmegaPenrose|OmegaSteg|OmegaForge|OmegaShell|OmegaConductor|OmegaTensor|OmegaBraidRE|OmegaEngine|OmegaGlyph|OmegaWorkbench|OmegaPocket|OmegaVault|OmegaSpatial|OmegaRnD)"
+    $StationExePattern = "(OmegaLabLauncher|OmegaMirror|OmegaBrowser|OmegaAV|OmegaSynth|OmegaSonar|OmegaSheaf|OmegaPenrose|OmegaSteg|OmegaForge|OmegaShell|OmegaConductor|OmegaTensor|OmegaBraidRE|OmegaEngine|OmegaGlyph|ProjectTuryn|OmegaGame|OmegaWorkbench|OmegaPocket|OmegaVault|OmegaSpatial|OmegaRnD)"
     $LegacyNamePattern = "^(Omega\s*(Mirror|Browser|AV|Synth|Sonar|Sheaf|Penrose|Steg|Forge|Shell|Conductor|Tensor|BraidRE|Engine|Workbench|Pocket|Vault|Spatial|Standalone|RnD|R&D\s+Lab)|ACT-Omega\s+Lab\b)"
 
     $ScanDirs = @($DesktopDir, (Join-Path $env:USERPROFILE "Desktop"), [Environment]::GetFolderPath("CommonDesktopDirectory")) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and (Test-Path -LiteralPath $_) } | Select-Object -Unique
@@ -76,14 +76,14 @@ if (-not (Test-Path $Csc)) {
 }
 
 Write-Host "=========================================================================" -ForegroundColor Cyan
-Write-Host " OMEGA UNIFIED LABS v4.0.0 :: ZERO-NUGET 17-PASS COMPILER & VERIFIER" -ForegroundColor Cyan
+Write-Host " OMEGA UNIFIED LABS v6.8.0 :: ZERO-NUGET 18-PASS COMPILER & VERIFIER" -ForegroundColor Cyan
 Write-Host "=========================================================================" -ForegroundColor Cyan
 
 # Stop any running station binaries before recompiling in place
 $StationNames = @(
     "OmegaLabLauncher","OmegaMirror","OmegaBrowser","OmegaAV","OmegaSynth",
     "OmegaSonar","OmegaSheaf","OmegaPenrose","OmegaSteg","OmegaForge",
-    "OmegaShell","OmegaConductor","OmegaTensor","OmegaBraidRE","OmegaEngine","OmegaGlyph","omega_glyph"
+    "OmegaShell","OmegaConductor","OmegaTensor","OmegaBraidRE","OmegaEngine","OmegaGlyph","omega_glyph","ProjectTuryn","OmegaGame","omega_game"
 )
 foreach ($sn in $StationNames) {
     Get-Process -Name $sn -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
@@ -394,6 +394,33 @@ if ((-not $SkipRust) -and (Test-Path (Join-Path $GlDir "Cargo.toml"))) {
     }
 }
 
+# 17. Project: Turyn (Zero-Crate Rust Pure Native Win32 + D3D11 SwapChain 3D SDF/CSG Reality-Warper FPS + Navier Falls City)
+$GmDir = Join-Path $RepoRoot "17_omega_game"
+$TurynExe = Join-Path $GmDir "ProjectTuryn.exe"
+$GmExe = Join-Path $GmDir "OmegaGame.exe"
+if ((-not $SkipRust) -and (Test-Path (Join-Path $GmDir "Cargo.toml"))) {
+    $CgoGm = Get-Command "cargo.exe" -ErrorAction SilentlyContinue
+    $CgoGmExe = if ($CgoGm) { $CgoGm.Source } elseif (Test-Path "$env:USERPROFILE\.cargo\bin\cargo.exe") { "$env:USERPROFILE\.cargo\bin\cargo.exe" } else { "" }
+    if ($CgoGmExe -ne "") {
+        $rcGm = Invoke-IsolatedCargoCommand -CargoExe $CgoGmExe -WorkDir $GmDir -CargoArgs @("build", "--release", "--quiet")
+        if ($rcGm -ne 0) {
+            Write-Host "  [FAIL] 17. Project: Turyn cargo build --release failed" -ForegroundColor Red
+            $FailCount++
+        } else {
+            $BuiltGm = Join-Path (Join-Path (Join-Path $GmDir "target") "release") "omega_game.exe"
+            if (Test-Path -LiteralPath $BuiltGm) {
+                Copy-Item -LiteralPath $BuiltGm -Destination $TurynExe -Force
+                Copy-Item -LiteralPath $BuiltGm -Destination $GmExe -Force
+                $gmKb = [Math]::Round(((Get-Item $TurynExe).Length / 1024.0), 1)
+                Write-Host ("  [PASS] 17. Project: Turyn (Win32+D3D11 FPS) -> {0,7} KB" -f $gmKb) -ForegroundColor Green
+            } else {
+                Write-Host "  [FAIL] 17. Project: Turyn missing release binary" -ForegroundColor Red
+                $FailCount++
+            }
+        }
+    }
+}
+
 # Optional Rust #![no_std] Zero-Crate Invariant Suites (00_core_rust_audit + 14_omega_braid_re\rust_braid_re_core)
 if (-not $SkipRust) {
     $CargoCmd = Get-Command "cargo.exe" -ErrorAction SilentlyContinue
@@ -403,7 +430,9 @@ if (-not $SkipRust) {
             @("omega_braid_re_core", (Join-Path $ReDir "rust_braid_re_core"), "9/9"),
             @("omega_tri_engine_core", (Join-Path $EnDir "rust_tri_engine_core"), "8/8"),
             @("omega_skyrim_world_bridge_core", (Join-Path $EnDir "rust_skse64_core"), "9/9"),
-            @("omega_glyph", $GlDir, "4/4")
+            @("omega_skyrim_world_bridge_v192", (Join-Path $EnDir "skse64_bridge"), "6/6"),
+            @("omega_glyph", $GlDir, "7/7"),
+            @("project_turyn (omega_game)", $GmDir, "129/129")
         )
         foreach ($rs in $RustSuites) {
             if (Test-Path $rs[1]) {
@@ -426,7 +455,7 @@ if ($FailCount -gt 0) {
 
 # Optional Headless Stress-Suite Verification (All 12 Audited Binaries!)
 if ($RunStressSuites) {
-    Write-Host ">>> Running Headless Stress Suites Across All 14 Audited Stations..." -ForegroundColor Magenta
+    Write-Host ">>> Running Headless Stress Suites Across All 15 Audited Stations..." -ForegroundColor Magenta
     $StressTargets = @(
         @("OmegaLabLauncher (:19800 Chaos)", $LauncherExe),
         @("01. OmegaMirror", (Join-Path $MirrorDir "OmegaMirror.exe")),
@@ -444,6 +473,9 @@ if ($RunStressSuites) {
     )
     if (Test-Path -LiteralPath $GlExe) {
         $StressTargets += ,@("16. OmegaGlyph (:19796)", $GlExe)
+    }
+    if (Test-Path -LiteralPath $TurynExe) {
+        $StressTargets += ,@("17. Project: Turyn (v2.8.0)", $TurynExe)
     }
     foreach ($st in $StressTargets) {
         $lbl = $st[0]
@@ -490,4 +522,4 @@ if ($CreateDesktopShortcut) {
 if (-not $SkipLaunch) {
     Start-Process -FilePath $LauncherExe -WorkingDirectory $RepoRoot
 }
-Write-Host ">>> [ALL PASS] Unified Suite v4.0.0 (16 Stations + Rust Audits) Compiled Cleanly!" -ForegroundColor Green
+Write-Host ">>> [ALL PASS] Unified Suite v6.8.0 (17 Stations + Rust Audits) Compiled Cleanly!" -ForegroundColor Green

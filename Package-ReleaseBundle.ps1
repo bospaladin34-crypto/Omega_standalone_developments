@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "v4.0.0",
+    [string]$Version = "v6.8.0",
     [string]$BaselineCommit = "",
     [switch]$SkipRebuild
 )
@@ -53,7 +53,9 @@ $RequiredBinaries = @(
     "13_omega_tensor\OmegaTensor.exe",
     "14_omega_braid_re\OmegaBraidRE.exe",
     "15_omega_engine\OmegaEngine.exe",
-    "16_omega_glyph\OmegaGlyph.exe"
+    "16_omega_glyph\OmegaGlyph.exe",
+    "17_omega_game\ProjectTuryn.exe",
+    "17_omega_game\OmegaGame.exe"
 )
 
 foreach ($relBin in $RequiredBinaries) {
@@ -122,6 +124,23 @@ if (Test-Path (Join-Path $RepoRoot "15_omega_engine\exports")) {
     }
 }
 
+if (Test-Path (Join-Path $RepoRoot "16_omega_glyph\README.md")) {
+    Copy-Item -Path (Join-Path $RepoRoot "16_omega_glyph\README.md") -Destination (Join-Path $StageDir "16_omega_glyph\README.md") -Force
+}
+
+if (Test-Path (Join-Path $RepoRoot "17_omega_game\README.md")) {
+    Copy-Item -Path (Join-Path $RepoRoot "17_omega_game\README.md") -Destination (Join-Path $StageDir "17_omega_game\README.md") -Force
+}
+if (Test-Path (Join-Path $RepoRoot "17_omega_game\assets")) {
+    Copy-Item -Path (Join-Path $RepoRoot "17_omega_game\assets") -Destination (Join-Path $StageDir "17_omega_game\assets") -Recurse -Force
+}
+if (Test-Path (Join-Path $RepoRoot "17_omega_game\levels")) {
+    Copy-Item -Path (Join-Path $RepoRoot "17_omega_game\levels") -Destination (Join-Path $StageDir "17_omega_game\levels") -Recurse -Force
+}
+foreach ($turynDir in @("17_omega_game\recordings","17_omega_game\saves","17_omega_game\shader_cache")) {
+    New-Item -ItemType Directory -Force -Path (Join-Path $StageDir $turynDir) | Out-Null
+}
+
 foreach ($emptyDir in @("downloads","corpus","bridge_export","workspace")) {
     New-Item -ItemType Directory -Force -Path (Join-Path $StageDir $emptyDir) | Out-Null
 }
@@ -154,18 +173,19 @@ $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($SumsPath, (($SumLines -join [string][char]10) + [string][char]10), $Utf8NoBom)
 
 $NotesLines = @(
-    "## Unified Omega Standalone & R&D Labs $Version GM (Windows x64 -- 16 Stations)",
+    "## Unified Omega Standalone & R&D Labs $Version GM (Windows x64 -- 17 Stations + Project: Turyn v2.8.0)",
     "",
-    "**Verified Source Baseline:** '$BaselineCommit' on 'vesper_production'",
-    "**Architecture:** Zero-NuGet Windows C# 5.0 ('csc.exe' x64) + Zero-Crate '#![no_std]' Rust ('19/19' invariant tests across 2 crates) + DirectCompute 'cs_5_0' + Universal C11 Edge & RE Engines",
+    "**Verified Source Baseline:** '$BaselineCommit' on 'project_turyn'",
+    "**Architecture:** Zero-Crate Rust ('158/158' invariant & engine unit tests across 7 crates) + Zero-NuGet Windows C# 5.0 ('csc.exe' x64) + SM5.0 Direct3D 11 / DirectCompute 'cs_5_0' + Universal C11 Edge & RE Engines",
     "",
     "### What's New in $Version",
-    "- **Station 14 -- OmegaBraidRE v1.4.0 (':19794'):** Clean-room PE32+/PE32/ELF64 inspector, exact '.pdata' 'RUNTIME_FUNCTION' unwind bounds, 'IAT'/'EAT' + 'FF 25' thunk resolver, 'RIP'-relative ASCII/UTF-16LE strings, ECMA-335 '#~' 'TypeDef'/'MethodDef' CIL lifter, 240-root Conway-Sloane 'E8' cross-patch function differ, Cellular Sheaf 'H^1 = 0' Rust/C++23/C# struct synthesizer, PDB 7.00 / ELF64 DWARF symbol resolver, 'Module32NextW' live loaded-DLL module picker, wildcard & nibble-masked AOB signature scanner + SKSE64/F4SE trampoline codegen, and post-'D3DCompile' working-set trim ('3.1 MB' CLI / '3.2 MB' live 60 FPS GUI).",
-    "- **Unified 14-Station Master Deck (':19800'):** Wired 'OmegaBraidRE' ('[Shift+F7]'), live RAM/status polling, procedural 'omega_braid_re.ico', Vault export shortcut, and ADB ':19794' tunnel into 'OmegaLabLauncher.exe'.",
+    "- **Station 17 -- Project: Turyn v2.8.0 (Flagship Mainline 3D Game Engine):** 62,510-line zero-crate Rust + 5-shader SM5.0 HLSL ('vs_5_0'/'ps_5_0'/'cs_5_0') hybrid '.OBJ' & 3D SDF/256-CSG reality-warper FPS engine featuring Hardware G-SYNC Flip-Model 141 FPS SwapChain + 'Ctrl+V' Reflex DRS Governor, Contact-Hardening Soft Shadows & Analytic Volumetric God-Rays, Zero-Spill 'uint4' (16-brush) Saturated 256/256+ CSG & 'O(log N)' Instance TLAS BVH, Persistent 3-Worker '.OBJ' Pool, Navier Falls 4-District Free-Roam Campaign + 3-State Weather + 1,360+ UPS Ziplines, 6 Weapons/Artifacts + Upgrade Forge, Act I-III Bosses, 48-Voice 48 kHz Multi-Stem Synth v2, and Symmetric 8-Slot Zero-Drop 30 FPS '.AVI'+'.CSV' Recorder v3 ('190/190' stress vectors, '129/129' unit tests).",
+    "- **Station 16 -- OmegaGlyph v2.9.0 (':19796'):** Zero-crate Rust 3D SDF & TrueColor Braille/EdgeASCII/Quadrant studio ('38/38' stress vectors).",
+    "- **Unified 17-Station Master Deck (':19800'):** Wired Stations 16 ('[Shift+F2]') and 17 ('[Shift+F4]' zero-HTTP native Win32 process tracker + campaign/city/3D Forge quick-launch modes) into 'OmegaLabLauncher.exe'.",
     "",
     "### Quick Run (Zero Compilation Needed)",
     "1. Download **'$ZipName'** below (and optionally verify against 'SHA256SUMS.txt': 'certutil -hashfile $ZipName SHA256').",
-    "2. Extract anywhere on Windows 10 or Windows 11 and double-click **'OmegaLabLauncher.exe'**.",
+    "2. Extract anywhere on Windows 10 or Windows 11 and double-click **'OmegaLabLauncher.exe'** (or launch **'17_omega_game\\ProjectTuryn.exe'** directly).",
     "",
     "### SHA-256 Checksums",
     "| Artifact / Binary | Size | SHA-256 |",

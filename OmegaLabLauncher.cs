@@ -63,7 +63,7 @@ namespace OmegaStandaloneLab
         private bool _globalCtrlShiftF7Armed = false;
         private static readonly string FENCE = new string((char)96, 3);
 
-        private readonly string _root, _mrDir, _brDir, _avDir, _syDir, _snDir, _sfDir, _pnDir, _sgDir, _fgDir, _shDir, _p10Dir, _cdDir, _tnDir, _reDir, _enDir, _dlDir, _mrExe, _brExe, _avExe, _syExe, _snExe, _sfExe, _pnExe, _sgExe, _fgExe, _shExe, _cdExe, _tnExe, _reExe, _enExe, _harvPs1;
+        private readonly string _root, _mrDir, _brDir, _avDir, _syDir, _snDir, _sfDir, _pnDir, _sgDir, _fgDir, _shDir, _p10Dir, _cdDir, _tnDir, _reDir, _enDir, _glDir, _tuDir, _dlDir, _mrExe, _brExe, _avExe, _syExe, _snExe, _sfExe, _pnExe, _sgExe, _fgExe, _shExe, _cdExe, _tnExe, _reExe, _enExe, _glExe, _tuExe, _gmFallbackExe, _harvPs1;
         private readonly Label _lBr, _lMr, _lAv, _lRam, _lAdb, _lP10Tensor, _lCorp, _lAct, _lDrop;
         private string _cachedP10Line = "P10 10-Kernel Tensor (:19788): probing daemon...";
         private int _p10PollTick = 0;
@@ -98,6 +98,8 @@ namespace OmegaStandaloneLab
             _tnDir = Path.Combine(root, "13_omega_tensor");
             _reDir = Path.Combine(root, "14_omega_braid_re");
             _enDir = Path.Combine(root, "15_omega_engine");
+            _glDir = Path.Combine(root, "16_omega_glyph");
+            _tuDir = Path.Combine(root, "17_omega_game");
             _dlDir = Path.Combine(root, "downloads");
             _mrExe = Path.Combine(_mrDir, "OmegaMirror.exe");
             _brExe = Path.Combine(_brDir, "OmegaBrowser.exe");
@@ -113,15 +115,18 @@ namespace OmegaStandaloneLab
             _tnExe = Path.Combine(_tnDir, "OmegaTensor.exe");
             _reExe = Path.Combine(_reDir, "OmegaBraidRE.exe");
             _enExe = Path.Combine(_enDir, "OmegaEngine.exe");
+            _glExe = Path.Combine(_glDir, "OmegaGlyph.exe");
+            _tuExe = Path.Combine(_tuDir, "ProjectTuryn.exe");
+            _gmFallbackExe = Path.Combine(_tuDir, "OmegaGame.exe");
             _harvPs1 = Path.Combine(_brDir, "Invoke-OmegaHarvest.ps1");
             Directory.CreateDirectory(_dlDir);
 
             AutoScaleMode = AutoScaleMode.None;
-            Text = "ACT-Omega :: Unified Standalone & R&D Labs v3.7.1 (15-Station Deck + BraidRE :19794 + OmegaEngine 3D :19795)";
+            Text = "ACT-Omega :: Unified Standalone & R&D Labs v6.8.0 (17-Station Deck + OmegaGlyph :19796 + Project: Turyn v2.8.0)";
             Rectangle wa = Screen.PrimaryScreen != null ? Screen.PrimaryScreen.WorkingArea : new Rectangle(0, 0, 1920, 1080);
-            int fitH = Math.Min(924, Math.Max(680, wa.Height - 38));
+            int fitH = Math.Min(988, Math.Max(680, wa.Height - 38));
             ClientSize = new Size(1124, fitH);
-            if (fitH < 924) { AutoScroll = true; AutoScrollMinSize = new Size(1104, 924); }
+            if (fitH < 988) { AutoScroll = true; AutoScrollMinSize = new Size(1104, 988); }
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -133,19 +138,19 @@ namespace OmegaStandaloneLab
 
             Label sub = new Label();
             sub.UseMnemonic = false;
-            sub.Text = "ACT-OMEGA UNIFIED LABS v3.7.1 :: COMPLETE 15-STATION DECK + OMEGABRAIDRE (:19794) [Shift+F7] + OMEGAENGINE 3D (:19795) [Shift+F3]";
+            sub.Text = "ACT-OMEGA UNIFIED LABS v6.8.0 :: 17-STATION MASTER DECK + OMEGAGLYPH (:19796) [Shift+F2] + PROJECT: TURYN v2.8.0 [Shift+F4]";
             sub.SetBounds(18, 8, 1088, 18);
             sub.ForeColor = C(56, 189, 248);
             sub.Font = new Font("Segoe UI Semibold", 11.0f, FontStyle.Regular, GraphicsUnit.Pixel);
 
             Label hdr = new Label();
             hdr.UseMnemonic = false;
-            hdr.Text = "Unified 15-Station Master Launcher (Single Desktop Icon + System Tray Hub)";
+            hdr.Text = "Unified 17-Station Master Launcher (Single Desktop Icon + System Tray Hub)";
             hdr.SetBounds(18, 27, 302, 26);
             hdr.ForeColor = Color.White;
             hdr.Font = new Font("Segoe UI Semibold", 10.6f, FontStyle.Bold, GraphicsUnit.Pixel);
 
-            Button bHubTop = Btn("All 15 Stations & R&D Hub", 324, 23, 154, C(14, 116, 144));
+            Button bHubTop = Btn("All 17 Stations & R&D Hub", 324, 23, 154, C(14, 116, 144));
             bHubTop.Height = 32;
             bHubTop.FlatAppearance.BorderColor = C(56, 189, 248);
             bHubTop.Click += delegate { ContextMenuStrip hm = BuildUnifiedLauncherMenu(); hm.Show(bHubTop, new Point(0, bHubTop.Height)); };
@@ -304,10 +309,10 @@ namespace OmegaStandaloneLab
             bReX.Height = 28;
             bReX.Click += delegate { StopApps(new string[] { "OmegaBraidRE" }); };
 
-            Button bEn = Btn("Launch / Focus OmegaEngine v1.7.7 (:19795) [Shift+F3]", 18, 610, 348, C(2, 132, 199));
+            Button bEn = Btn("Launch / Focus OmegaEngine v1.9.1 (:19795) [Shift+F3]", 18, 610, 348, C(2, 132, 199));
             bEn.Height = 28;
             bEn.FlatAppearance.BorderColor = C(56, 189, 248);
-            bEn.Click += delegate { LaunchOrFocus("OmegaEngine", _enExe, "OmegaEngine v1.7.7 (3D DirectCompute Arena)"); };
+            bEn.Click += delegate { LaunchOrFocus("OmegaEngine", _enExe, "OmegaEngine v1.9.1 (3D DirectCompute + Skyrim AE)"); };
             Button bEnB = Btn("ReShade .fx Exports", 374, 610, 176, C(5, 150, 105));
             bEnB.Height = 28;
             bEnB.Click += delegate { OpenDir(Path.Combine(_dlDir, "omega_engine_exports")); };
@@ -315,22 +320,47 @@ namespace OmegaStandaloneLab
             bEnX.Height = 28;
             bEnX.Click += delegate { StopApps(new string[] { "OmegaEngine" }); };
 
-            Button bP10 = Btn("Dual-Pixel 7-Tier + TPU (:19788..:19793)", 18, 642, 282, C(4, 120, 87));
+            Button bGl = Btn("Launch / Open OmegaGlyph v2.9.0 (:19796) [Shift+F2]", 18, 642, 348, C(8, 145, 178));
+            bGl.Height = 28;
+            bGl.FlatAppearance.BorderColor = C(34, 211, 238);
+            bGl.Click += delegate { LaunchOrOpenOmegaGlyph(); };
+            Button bGlB = Btn("Glyph Exports", 374, 642, 176, C(30, 58, 138));
+            bGlB.Height = 28;
+            bGlB.Click += delegate { OpenDir(Path.Combine(_glDir, "exports")); };
+            Button bGlX = Btn("Stop", 558, 642, 92, C(127, 29, 29));
+            bGlX.Height = 28;
+            bGlX.Click += delegate { StopApps(new string[] { "OmegaGlyph", "omega_glyph" }); };
+
+            Button bTu = Btn("Project: Turyn v2.8.0 (G-SYNC 3D) [Shift+F4]", 18, 674, 282, C(180, 83, 9));
+            bTu.Height = 28;
+            bTu.FlatAppearance.BorderColor = C(250, 204, 21);
+            bTu.Click += delegate { LaunchOrFocusTuryn(""); };
+            Button bTuM = Btn("Modes / City", 306, 674, 122, C(109, 40, 217));
+            bTuM.Height = 28;
+            bTuM.Click += delegate { ShowTurynModesMenu(bTuM); };
+            Button bTuEd = Btn("3D Forge", 434, 674, 118, C(5, 150, 105));
+            bTuEd.Height = 28;
+            bTuEd.Click += delegate { LaunchOrFocusTuryn("--editor"); };
+            Button bTuX = Btn("Stop", 558, 674, 92, C(127, 29, 29));
+            bTuX.Height = 28;
+            bTuX.Click += delegate { StopApps(new string[] { "ProjectTuryn", "OmegaGame", "omega_game" }); };
+
+            Button bP10 = Btn("Dual-Pixel 7-Tier + TPU (:19788..:19793)", 18, 706, 282, C(4, 120, 87));
             bP10.Height = 28;
             bP10.FlatAppearance.BorderColor = C(52, 211, 153);
             bP10.Click += delegate { OmegaLabPixel10CockpitDialog.ShowOrFocus(this, _root); };
-            Button bP10Bench = Btn("Bench 13x+TPU", 306, 642, 122, C(147, 51, 234));
+            Button bP10Bench = Btn("Bench 13x+TPU", 306, 706, 122, C(147, 51, 234));
             bP10Bench.Height = 28;
             bP10Bench.Click += delegate { RunPixel10NineKernelBenchToConsoleAsync(); };
-            Button bP10Rtx = Btn("RTX + P10 Tensor", 434, 642, 118, C(180, 83, 9));
+            Button bP10Rtx = Btn("RTX + P10 Tensor", 434, 706, 118, C(180, 83, 9));
             bP10Rtx.Height = 28;
             bP10Rtx.Click += delegate { RunDualSiliconTensorBenchToConsoleAsync(); };
-            Button bP10X = Btn("Stop", 558, 642, 92, C(127, 29, 29));
+            Button bP10X = Btn("Stop", 558, 706, 92, C(127, 29, 29));
             bP10X.Height = 28;
             bP10X.Click += delegate { StopPixel10WorkerAsync(); };
 
             Panel dropPanel = new Panel();
-            dropPanel.SetBounds(18, 675, 632, 44);
+            dropPanel.SetBounds(18, 739, 632, 44);
             dropPanel.BackColor = C(13, 25, 46);
             dropPanel.AllowDrop = true;
             _lDrop = new Label();
@@ -372,40 +402,40 @@ namespace OmegaStandaloneLab
             dropPanel.DragEnter += onDe; dropPanel.DragDrop += onDd;
             _lDrop.AllowDrop = true; _lDrop.DragEnter += onDe; _lDrop.DragDrop += onDd;
 
-            Button bAll = Btn("Launch Complete 15-Station Suite + BraidRE (:19794) + OmegaEngine 3D (:19795) [F5]", 18, 724, 632, C(124, 58, 237));
+            Button bAll = Btn("Launch Complete 17-Station Suite + OmegaGlyph (:19796) + Project: Turyn [F5]", 18, 788, 632, C(124, 58, 237));
             bAll.Click += delegate { LaunchFullSuite(); };
 
-            Button bWifi = Btn("Promote USB -> Wireless (:5555) + Tunnels", 18, 762, 310, C(88, 28, 135));
+            Button bWifi = Btn("Promote USB -> Wireless (:5555) + Tunnels", 18, 826, 310, C(88, 28, 135));
             bWifi.Click += delegate { PromoteUsbPixelsAsync(); };
 
-            Button bSplit = Btn("Split-OLED: P1 Synth MPE | P2 OmegaAV", 340, 762, 310, C(55, 48, 163));
+            Button bSplit = Btn("Split-OLED: P1 Synth MPE | P2 OmegaAV", 340, 826, 310, C(55, 48, 163));
             bSplit.Click += delegate { BeamSplitOledAsync(); };
 
-            Button bHarv = Btn("Corpus Harvester", 18, 800, 152, C(6, 95, 70));
+            Button bHarv = Btn("Corpus Harvester", 18, 864, 152, C(6, 95, 70));
             bHarv.Click += delegate
             {
                 if (File.Exists(_harvPs1)) { Process.Start("powershell.exe", "-NoExit -ExecutionPolicy Bypass -File \"" + _harvPs1 + "\""); SetAct("Started Corpus Harvester -> Invoke-OmegaHarvest.ps1"); }
                 else SetAct("Harvester missing: " + _harvPs1);
             };
 
-            Button bVlt = Btn("Vaults & Downloads", 178, 800, 152, C(30, 58, 138));
+            Button bVlt = Btn("Vaults & Downloads", 178, 864, 152, C(30, 58, 138));
             bVlt.Click += delegate { ShowVaultMenu(bVlt); };
 
-            Button bSync = Btn("Push -> Bridge (F9)", 338, 800, 152, C(5, 150, 105));
+            Button bSync = Btn("Push -> Bridge (F9)", 338, 864, 152, C(5, 150, 105));
             bSync.Click += delegate { SyncBridgeAsync(); };
 
-            Button bManualRow = Btn("Help & FAQ (F6)", 498, 800, 152, C(180, 83, 9));
+            Button bManualRow = Btn("Help & FAQ (F6)", 498, 864, 152, C(180, 83, 9));
             bManualRow.FlatAppearance.BorderColor = C(250, 204, 21);
             bManualRow.Click += delegate { OpenHumanManual(); };
 
-            Button bStop = Btn("Stop All 15 Standalone Lab Processes + Pixel 10 Worker (Free GPU VRAM & RAM) [F12]", 18, 838, 632, C(153, 27, 27));
-            bStop.Click += delegate { StopApps(new string[] { "OmegaEngine", "OmegaBraidRE", "OmegaConductor", "OmegaTensor", "OmegaSonar", "OmegaSteg", "OmegaSheaf", "OmegaPenrose", "OmegaSynth", "OmegaShell", "OmegaForge", "OmegaAV", "OmegaBrowser", "OmegaMirror", "omega_p10_worker_host" }); StopPixel10WorkerAsync(); };
+            Button bStop = Btn("Stop All 17 Standalone Lab Processes + Pixel 10 Worker (Free GPU VRAM & RAM) [F12]", 18, 902, 632, C(153, 27, 27));
+            bStop.Click += delegate { StopApps(new string[] { "ProjectTuryn", "OmegaGame", "omega_game", "OmegaGlyph", "omega_glyph", "OmegaEngine", "OmegaBraidRE", "OmegaConductor", "OmegaTensor", "OmegaSonar", "OmegaSteg", "OmegaSheaf", "OmegaPenrose", "OmegaSynth", "OmegaShell", "OmegaForge", "OmegaAV", "OmegaBrowser", "OmegaMirror", "omega_p10_worker_host" }); StopPixel10WorkerAsync(); };
 
             // =========================================================================
             // RIGHT COLUMN (x = 664..1106): GEMMA OMEGALABS COMMANDER & CODEGEN DECK
             // =========================================================================
             Panel gemmaDeck = new Panel();
-            gemmaDeck.SetBounds(664, 23, 442, 849);
+            gemmaDeck.SetBounds(664, 23, 442, 913);
             gemmaDeck.BackColor = C(13, 19, 34);
             gemmaDeck.BorderStyle = BorderStyle.FixedSingle;
 
@@ -501,7 +531,7 @@ namespace OmegaStandaloneLab
             };
 
             Panel logPad = new Panel();
-            logPad.SetBounds(10, 160, 422, 575);
+            logPad.SetBounds(10, 160, 422, 639);
             logPad.Padding = new Padding(7, 5, 2, 4);
             logPad.BackColor = C(6, 9, 17);
 
@@ -526,7 +556,7 @@ namespace OmegaStandaloneLab
                 C(125, 211, 252));
 
             _txtGemmaIn = new TextBox();
-            _txtGemmaIn.SetBounds(10, 743, 294, 28);
+            _txtGemmaIn.SetBounds(10, 807, 294, 28);
             _txtGemmaIn.BackColor = C(7, 11, 20);
             _txtGemmaIn.ForeColor = Color.White;
             _txtGemmaIn.Font = new Font("Consolas", 12.0f, FontStyle.Regular, GraphicsUnit.Pixel);
@@ -541,11 +571,11 @@ namespace OmegaStandaloneLab
                 }
             };
 
-            Button bRunGm = Btn("Run", 308, 741, 68, C(124, 58, 237));
+            Button bRunGm = Btn("Run", 308, 805, 68, C(124, 58, 237));
             bRunGm.Height = 30;
             bRunGm.Click += delegate { ExecuteLauncherGemmaAsync(); };
 
-            Button bStopGm = Btn("Stop", 380, 741, 52, C(153, 27, 27));
+            Button bStopGm = Btn("Stop", 380, 805, 52, C(153, 27, 27));
             bStopGm.Height = 30;
             bStopGm.Click += delegate { AbortLauncherGemmaStream(); };
 
@@ -568,13 +598,13 @@ namespace OmegaStandaloneLab
             _lAct.ForeColor = C(52, 211, 153);
             _lAct.TextAlign = ContentAlignment.MiddleLeft;
             _lAct.Padding = new Padding(14, 0, 0, 0);
-            _lAct.Text = "Launcher v3.7.1 Ready :: F1..F4 | F7=Shell | Shift+F7=BraidRE (:19794) | Shift+F3=Engine (:19795) | Shift+F10=Tensor (:19791) | Shift+F11=Conductor | F12=Stop";
+            _lAct.Text = "Launcher v6.8.0 Ready :: Shift+F4=Project: Turyn v2.8.0 | Shift+F2=Glyph (:19796) | Shift+F7=BraidRE | Shift+F3=Engine | F1..F4 | F12=Stop";
             bot.Controls.Add(_lAct);
 
             Controls.AddRange(new Control[]
             {
                 sub, hdr, bHubTop, bHelpTop, card,
-                bBr, bFrz, bBrX, bMr, bMrB, bMrX, bAv, bAvB, bAvX, bFg, bFgW, bFgX, bSh, bShC, bShX, bSy, bSyB, bSyX, bSn, bSnB, bSnX, bPn, bPnB, bPnX, bSf, bSfB, bSfX, bSg, bSgB, bSgX, bCd, bCdB, bCdX, bTn, bTnB, bTnX, bRe, bReB, bReX, bEn, bEnB, bEnX, bP10, bP10Bench, bP10Rtx, bP10X,
+                bBr, bFrz, bBrX, bMr, bMrB, bMrX, bAv, bAvB, bAvX, bFg, bFgW, bFgX, bSh, bShC, bShX, bSy, bSyB, bSyX, bSn, bSnB, bSnX, bPn, bPnB, bPnX, bSf, bSfB, bSfX, bSg, bSgB, bSgX, bCd, bCdB, bCdX, bTn, bTnB, bTnX, bRe, bReB, bReX, bEn, bEnB, bEnX, bGl, bGlB, bGlX, bTu, bTuM, bTuEd, bTuX, bP10, bP10Bench, bP10Rtx, bP10X,
                 dropPanel, bAll, bWifi, bSplit, bHarv, bVlt, bSync, bManualRow, bStop,
                 gemmaDeck, bot
             });
@@ -595,7 +625,7 @@ namespace OmegaStandaloneLab
                 try
                 {
                     _trayIcon = new NotifyIcon();
-                    _trayIcon.Text = "Omega Unified Lab v3.7.1 (15 Stations)";
+                    _trayIcon.Text = "Omega Unified Lab v6.8.0 (17 Stations + Turyn)";
                     Icon trayIc = null;
                     try { trayIc = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
                     _trayIcon.Icon = (trayIc != null) ? trayIc : SystemIcons.Application;
@@ -1055,8 +1085,8 @@ namespace OmegaStandaloneLab
                 _globalCtrlShiftF7Armed = RegisterHotKey(Handle, HK_CTRL_SHIFT_F7_BRAIDRE, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, (uint)Keys.F7);
                 if (_lAct != null)
                 {
-                    _lAct.Text = "Launcher v3.7.1 Ready :: Global " + (_globalShiftF7Armed ? "[Shift+F7 ARMED]" : "[Ctrl+Shift+F7 ARMED]") +
-                        " -> OmegaBraidRE v1.4.0 (:19794) | Shift+F3=Engine (:19795) | F1..F4 | F7=Shell | F12=Stop";
+                    _lAct.Text = "Launcher v6.8.0 Ready :: Global " + (_globalShiftF7Armed ? "[Shift+F7 ARMED]" : "[Ctrl+Shift+F7 ARMED]") +
+                        " -> BraidRE (:19794) | Shift+F4=Project: Turyn v2.8.0 | Shift+F2=Glyph (:19796) | Shift+F3=Engine | F12=Stop";
                 }
             }
             catch { }
@@ -1139,14 +1169,16 @@ namespace OmegaStandaloneLab
             if (ActiveControl == _txtGemmaIn && e.KeyCode != Keys.F1 && e.KeyCode != Keys.F2 && e.KeyCode != Keys.F3 && e.KeyCode != Keys.F4 && e.KeyCode != Keys.F5 && e.KeyCode != Keys.F6 && e.KeyCode != Keys.F7 && e.KeyCode != Keys.F8 && e.KeyCode != Keys.F9 && e.KeyCode != Keys.F10 && e.KeyCode != Keys.F11 && e.KeyCode != Keys.F12)
                 return;
 
-            if (e.KeyCode == Keys.F1) LaunchOrFocus("OmegaBrowser", _brExe, "OmegaBrowser v0.6.4");
+            if (e.KeyCode == Keys.F1) LaunchOrFocus("OmegaBrowser", _brExe, "OmegaBrowser v0.6.6");
+            else if (e.Shift && e.KeyCode == Keys.F2) { e.SuppressKeyPress = true; LaunchOrOpenOmegaGlyph(); }
             else if (e.KeyCode == Keys.F2) LaunchOrFocus("OmegaMirror", _mrExe, "OmegaMirror v0.9");
-            else if (e.Shift && e.KeyCode == Keys.F3) { e.SuppressKeyPress = true; LaunchOrFocus("OmegaEngine", _enExe, "OmegaEngine v1.7.7 GM"); }
+            else if (e.Shift && e.KeyCode == Keys.F3) { e.SuppressKeyPress = true; LaunchOrFocus("OmegaEngine", _enExe, "OmegaEngine v1.9.1 GM"); }
             else if (e.KeyCode == Keys.F3) LaunchOrFocus("OmegaAV", _avExe, "OmegaAV v0.7.5");
-            else if (e.KeyCode == Keys.F4) LaunchOrFocus("OmegaForge", _fgExe, "OmegaForge v0.2.1");
+            else if (e.Shift && e.KeyCode == Keys.F4) { e.SuppressKeyPress = true; LaunchOrFocusTuryn(""); }
+            else if (e.KeyCode == Keys.F4) LaunchOrFocus("OmegaForge", _fgExe, "OmegaForge v0.2.2");
             else if (e.Shift && e.KeyCode == Keys.F5) { e.SuppressKeyPress = true; LaunchOrFocus("OmegaSonar", _snExe, "OmegaSonar v1.1.0 GM"); }
             else if (e.KeyCode == Keys.F5) LaunchFullSuite();
-            else if (e.Shift && e.KeyCode == Keys.F6) { e.SuppressKeyPress = true; LaunchOrFocus("OmegaSheaf", _sfExe, "OmegaSheaf v0.2.1 GM"); }
+            else if (e.Shift && e.KeyCode == Keys.F6) { e.SuppressKeyPress = true; LaunchOrFocus("OmegaSheaf", _sfExe, "OmegaSheaf v0.2.2 GM"); }
             else if (e.KeyCode == Keys.F6 || (e.Shift && e.KeyCode == Keys.OemQuestion && ActiveControl != _txtGemmaIn)) OpenHumanManual();
             else if (e.Shift && e.KeyCode == Keys.F7) { e.SuppressKeyPress = true; ToggleOrLaunchBraidReHotkey(); }
             else if (e.KeyCode == Keys.F7) LaunchOrFocus("OmegaShell", _shExe, "OmegaShell v1.2.0 GM");
@@ -1158,7 +1190,7 @@ namespace OmegaStandaloneLab
             else if (e.KeyCode == Keys.F8) _txtGemmaIn.Focus();
             else if (e.Shift && e.KeyCode == Keys.F9) { e.SuppressKeyPress = true; OmegaLabPixel10CockpitDialog.ShowOrFocus(this, _root); }
             else if (e.KeyCode == Keys.F9) SyncBridgeAsync();
-            else if (e.KeyCode == Keys.F12) { StopApps(new string[] { "OmegaEngine", "OmegaBraidRE", "OmegaConductor", "OmegaTensor", "OmegaSonar", "OmegaSteg", "OmegaSheaf", "OmegaPenrose", "OmegaSynth", "OmegaShell", "OmegaForge", "OmegaAV", "OmegaBrowser", "OmegaMirror", "omega_p10_worker_host" }); StopPixel10WorkerAsync(); }
+            else if (e.KeyCode == Keys.F12) { StopApps(new string[] { "ProjectTuryn", "OmegaGame", "omega_game", "OmegaGlyph", "omega_glyph", "OmegaEngine", "OmegaBraidRE", "OmegaConductor", "OmegaTensor", "OmegaSonar", "OmegaSteg", "OmegaSheaf", "OmegaPenrose", "OmegaSynth", "OmegaShell", "OmegaForge", "OmegaAV", "OmegaBrowser", "OmegaMirror", "omega_p10_worker_host" }); StopPixel10WorkerAsync(); }
         }
 
                 public static string ResolvePinnedSerialStatic(bool wantPixel8)
@@ -2011,6 +2043,90 @@ namespace OmegaStandaloneLab
             });
         }
 
+        private void LaunchOrOpenOmegaGlyph()
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    if (!ProbePort(19796))
+                    {
+                        if (!File.Exists(_glExe)) { SetAct("Missing executable: " + _glExe); return; }
+                        ProcessStartInfo psi = new ProcessStartInfo(_glExe, "serve --port 19796");
+                        psi.WorkingDirectory = _glDir;
+                        psi.UseShellExecute = false;
+                        psi.CreateNoWindow = true;
+                        Process.Start(psi);
+                        for (int w = 0; w < 25; w++)
+                        {
+                            Thread.Sleep(80);
+                            if (ProbePort(19796)) break;
+                        }
+                    }
+                    Process.Start("http://127.0.0.1:19796");
+                    SetAct("Opened OmegaGlyph v2.9.0 Studio -> http://127.0.0.1:19796");
+                    RefreshAsync();
+                }
+                catch (Exception ex) { SetAct("OmegaGlyph launch error: " + ex.Message); }
+            });
+        }
+
+        private void LaunchOrFocusTuryn(string cliArgs)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(cliArgs))
+                {
+                    string[] pNames = new string[] { "ProjectTuryn", "OmegaGame", "omega_game" };
+                    for (int n = 0; n < pNames.Length; n++)
+                    {
+                        Process[] ps = Process.GetProcessesByName(pNames[n]);
+                        for (int i = 0; i < ps.Length; i++)
+                        {
+                            IntPtr h = ps[i].MainWindowHandle;
+                            if (h != IntPtr.Zero)
+                            {
+                                ForceWindowToForeground(h);
+                                SetAct("Focused Project: Turyn v2.8.0 (PID " + ps[i].Id + ")");
+                                return;
+                            }
+                        }
+                    }
+                }
+                string exe = File.Exists(_tuExe) ? _tuExe : _gmFallbackExe;
+                if (!File.Exists(exe)) { SetAct("Missing Project: Turyn executable: " + _tuExe); return; }
+                ProcessStartInfo psi = string.IsNullOrEmpty(cliArgs)
+                    ? new ProcessStartInfo(exe)
+                    : new ProcessStartInfo(exe, cliArgs);
+                psi.WorkingDirectory = _tuDir;
+                Process p = Process.Start(psi);
+                SetAct("Launched Project: Turyn v2.8.0" + (string.IsNullOrEmpty(cliArgs) ? "" : (" [" + cliArgs + "]")) + (p != null ? (" (PID " + p.Id + ")") : ""));
+                RefreshAsync();
+            }
+            catch (Exception ex) { SetAct("Project: Turyn launch error: " + ex.Message); }
+        }
+
+        private void ShowTurynModesMenu(Control btn)
+        {
+            ContextMenuStrip m = new ContextMenuStrip();
+            m.Items.Add("Play Project: Turyn v2.8.0 (Default Arena / G-SYNC 141)", null, delegate { LaunchOrFocusTuryn(""); });
+            m.Items.Add("Panopticon Sanctuary Hub + Upgrade Forge (--hub)", null, delegate { LaunchOrFocusTuryn("--hub"); });
+            m.Items.Add("Navier Falls 4-District Free-Roam City (--navier-falls)", null, delegate { LaunchOrFocusTuryn("--navier-falls"); });
+            m.Items.Add("3-Stage Vertical-Slice Campaign (--campaign)", null, delegate { LaunchOrFocusTuryn("--campaign"); });
+            m.Items.Add("Act I Boss: Polyhedral Ossuary Colossus (--boss)", null, delegate { LaunchOrFocusTuryn("--boss"); });
+            m.Items.Add("Act II: Folding Escher Stairwell (--act2)", null, delegate { LaunchOrFocusTuryn("--act2"); });
+            m.Items.Add("Act II Boss: Sentient Escher Monolith (--act2-boss)", null, delegate { LaunchOrFocusTuryn("--act2-boss"); });
+            m.Items.Add("Act III Finale: Event Infinity Core (--act3)", null, delegate { LaunchOrFocusTuryn("--act3"); });
+            m.Items.Add("Act III Final Boss: Iridescent Cognitive Singularity (--act3-boss)", null, delegate { LaunchOrFocusTuryn("--act3-boss"); });
+            m.Items.Add("Containment Breach Gauntlet (--gauntlet)", null, delegate { LaunchOrFocusTuryn("--gauntlet"); });
+            m.Items.Add("3D Forge World Editor (.omlvl) (--editor)", null, delegate { LaunchOrFocusTuryn("--editor"); });
+            m.Items.Add(new ToolStripSeparator());
+            m.Items.Add("Open Recordings & Hardware Telemetry (.AVI/.CSV/.LOG)", null, delegate { OpenDir(Path.Combine(_tuDir, "recordings")); });
+            m.Items.Add("Open Levels Folder (.omlvl)", null, delegate { OpenDir(Path.Combine(_tuDir, "levels")); });
+            m.Items.Add("Open Exports & Showcase Captures (.PNG/.WAV)", null, delegate { OpenDir(Path.Combine(_tuDir, "exports")); });
+            m.Show(btn, new Point(0, btn.Height));
+        }
+
         private ContextMenuStrip BuildUnifiedLauncherMenu()
         {
             ContextMenuStrip m = new ContextMenuStrip();
@@ -2030,14 +2146,18 @@ namespace OmegaStandaloneLab
             m.Items.Add("12. OmegaConductor 6-DoF Wand Bus (:19790) [Shift+F11]", null, delegate { LaunchOrFocus("OmegaConductor", _cdExe, "OmegaConductor v1.0.0 GM"); });
             m.Items.Add("13. OmegaTensor 7-Tier Dual-Pixel Split (:19791) [Shift+F10]", null, delegate { LaunchOrFocus("OmegaTensor", _tnExe, "OmegaTensor v1.2.0 GM"); });
             m.Items.Add("14. OmegaBraidRE v1.4.0 Lifter + DLL/AOB (:19794) [Shift+F7]", null, delegate { LaunchOrFocus("OmegaBraidRE", _reExe, "OmegaBraidRE v1.4.0 GM"); });
-            m.Items.Add("15. OmegaEngine v1.7.7 3D DirectCompute Arena + ReShade .fx (:19795) [Shift+F3]", null, delegate { LaunchOrFocus("OmegaEngine", _enExe, "OmegaEngine v1.7.7 GM"); });
+            m.Items.Add("15. OmegaEngine v1.9.1 3D DirectCompute + Skyrim AE (:19795) [Shift+F3]", null, delegate { LaunchOrFocus("OmegaEngine", _enExe, "OmegaEngine v1.9.1 GM"); });
+            m.Items.Add("16. OmegaGlyph v2.9.0 Zero-Crate Rust Glyph + 3D Studio (:19796) [Shift+F2]", null, delegate { LaunchOrOpenOmegaGlyph(); });
+            m.Items.Add("17. Project: Turyn v2.8.0 Flagship 3D Engine (Win32+D3D11 G-SYNC, 0 HTTP) [Shift+F4]", null, delegate { LaunchOrFocusTuryn(""); });
+            m.Items.Add("    -> Project: Turyn :: Navier Falls 4-District Free-Roam (--navier-falls)", null, delegate { LaunchOrFocusTuryn("--navier-falls"); });
+            m.Items.Add("    -> Project: Turyn :: 3D Forge World Editor (--editor)", null, delegate { LaunchOrFocusTuryn("--editor"); });
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add("R&D Sub-Mode :: Zero-Crate CAS Vault Drawer (Track 03)", null, delegate { LaunchStationWithArgs(_sgExe, "--vault", "OmegaVault CAS Drawer"); });
             m.Items.Add("R&D Sub-Mode :: Skyrim/FO4 Sheaf ModSurgeon (Track 05)", null, delegate { LaunchStationWithArgs(_sfExe, "--surgeon", "OmegaSheaf ModSurgeon"); });
             m.Items.Add("R&D Sub-Mode :: Unified Hardware Config & Chaos Harness", null, delegate { using (OmegaUnifiedChaosAndConfigDialog dlg = new OmegaUnifiedChaosAndConfigDialog()) dlg.ShowDialog(this); });
             m.Items.Add(new ToolStripSeparator());
-            m.Items.Add("Launch All 15 Stations Simultaneously [F5]", null, delegate { LaunchFullSuite(); });
-            m.Items.Add("Stop All Child Stations + Free GPU/RAM [F12]", null, delegate { StopApps(new string[] { "OmegaEngine", "OmegaBraidRE", "OmegaConductor", "OmegaTensor", "OmegaSonar", "OmegaSteg", "OmegaSheaf", "OmegaPenrose", "OmegaSynth", "OmegaShell", "OmegaForge", "OmegaAV", "OmegaBrowser", "OmegaMirror", "omega_p10_worker_host" }); StopPixel10WorkerAsync(); });
+            m.Items.Add("Launch All 17 Stations Simultaneously [F5]", null, delegate { LaunchFullSuite(); });
+            m.Items.Add("Stop All Child Stations + Free GPU/RAM [F12]", null, delegate { StopApps(new string[] { "ProjectTuryn", "OmegaGame", "omega_game", "OmegaGlyph", "omega_glyph", "OmegaEngine", "OmegaBraidRE", "OmegaConductor", "OmegaTensor", "OmegaSonar", "OmegaSteg", "OmegaSheaf", "OmegaPenrose", "OmegaSynth", "OmegaShell", "OmegaForge", "OmegaAV", "OmegaBrowser", "OmegaMirror", "omega_p10_worker_host" }); StopPixel10WorkerAsync(); });
             m.Items.Add("Clean Desktop Icons -> Single 'Omega Unified Lab' Icon", null, delegate { ConsolidateDesktopShortcutsAsync(); });
             return m;
         }
@@ -2110,8 +2230,10 @@ namespace OmegaStandaloneLab
                         LaunchOrFocus("OmegaConductor", _cdExe, "OmegaConductor v1.0.0 GM");
                         LaunchOrFocus("OmegaTensor", _tnExe, "OmegaTensor v1.2.0 GM");
                         LaunchOrFocus("OmegaBraidRE", _reExe, "OmegaBraidRE v1.4.0 GM");
-                        LaunchOrFocus("OmegaEngine", _enExe, "OmegaEngine v1.7.7 GM");
-                        SetAct("Full 15-Station Suite v3.7.1 LIVE | Conductor (:19790) + Tensor (:19791) + BraidRE (:19794) + Engine (:19795) across " + n + " Pixel(s)!");
+                        LaunchOrFocus("OmegaEngine", _enExe, "OmegaEngine v1.9.1 GM");
+                        LaunchOrOpenOmegaGlyph();
+                        LaunchOrFocusTuryn("");
+                        SetAct("Full 17-Station Suite v6.8.0 LIVE | Glyph (:19796) + Project: Turyn v2.8.0 + Engine (:19795) across " + n + " Pixel(s)!");
                     });
                 }
                 catch { }
@@ -2152,7 +2274,10 @@ namespace OmegaStandaloneLab
             m.Items.Add("OmegaSynth v1.1.1 Final GM Renders (48kHz Stereo .WAV)", null, delegate { OpenDir(Path.Combine(_syDir, "renders")); });
             m.Items.Add("OmegaTensor v1.2.0 GM Split-Inference Snapshots & Stress Logs", null, delegate { OpenDir(Path.Combine(_tnDir, "exports")); });
             m.Items.Add("OmegaBraidRE v1.4.0 Recovered #[repr(C)] / C++23 / AOB Exports (:19794)", null, delegate { OpenDir(Path.Combine(_dlDir, "omega_braid_re_exports")); });
-            m.Items.Add("OmegaEngine v1.7.7 ReShade .fx & .addon64 Exports (:19795)", null, delegate { OpenDir(Path.Combine(_dlDir, "omega_engine_exports")); });
+            m.Items.Add("OmegaEngine v1.9.1 ReShade .fx & .addon64 Exports (:19795)", null, delegate { OpenDir(Path.Combine(_dlDir, "omega_engine_exports")); });
+            m.Items.Add("OmegaGlyph v2.9.0 3D Glyph / .AVI / .APNG Exports (:19796)", null, delegate { OpenDir(Path.Combine(_glDir, "exports")); });
+            m.Items.Add("Project: Turyn v2.8.0 Recordings & Hardware Telemetry (.AVI/.CSV/.LOG)", null, delegate { OpenDir(Path.Combine(_tuDir, "recordings")); });
+            m.Items.Add("Project: Turyn v2.8.0 Levels (.omlvl) & 3D Assets (.OBJ)", null, delegate { OpenDir(Path.Combine(_tuDir, "levels")); });
             m.Items.Add("OmegaSonar v1.1.0 GM Radar Snapshots & Stress Logs", null, delegate { OpenDir(Path.Combine(_snDir, "exports")); });
             m.Items.Add("OmegaPenrose v1.0.2 Final GM Exports (.STL, .OBJ, Citadel, .AVI, .SVG)", null, delegate { OpenDir(Path.Combine(_pnDir, "exports")); });
             m.Items.Add("OmegaPenrose v1.0.2 Final GM Patch Bank (.openrose)", null, delegate { OpenDir(Path.Combine(_pnDir, "patches")); });
@@ -2282,6 +2407,8 @@ namespace OmegaStandaloneLab
                 CopyAll(tnD, Path.Combine(dst, "13_omega_tensor"), new string[] { "*.cs", "*.exe" });
                 CopyAll(Path.Combine(root, "14_omega_braid_re"), Path.Combine(dst, "14_omega_braid_re"), new string[] { "*.cs", "*.exe" });
                 CopyAll(Path.Combine(root, "15_omega_engine"), Path.Combine(dst, "15_omega_engine"), new string[] { "*.cs", "*.exe" });
+                CopyAll(Path.Combine(root, "16_omega_glyph"), Path.Combine(dst, "16_omega_glyph"), new string[] { "*.toml", "*.md", "*.exe" });
+                CopyAll(Path.Combine(root, "17_omega_game"), Path.Combine(dst, "17_omega_game"), new string[] { "*.toml", "*.md", "*.exe" });
                 string p10D = Path.Combine(root, "11_omega_edge_workers\\rust_p10_worker");
                 CopyAll(p10D, Path.Combine(dst, "11_omega_edge_workers\\rust_p10_worker"), new string[] { "*.toml", "*.ps1" });
                 CopyAll(Path.Combine(p10D, "src"), Path.Combine(dst, "11_omega_edge_workers\\rust_p10_worker", "src"), new string[] { "*.rs" });
@@ -2557,12 +2684,18 @@ namespace OmegaStandaloneLab
                 try
                 {
                     bool brOn, mrOn, avOn, syOn, sfOn, pnOn, sgOn, fgOn, shOn;
-                    bool snOn, cdOn, tnOn, reOn, enOn; long snMb = GetRamMb("OmegaSonar", out snOn), cdMb = GetRamMb("OmegaConductor", out cdOn), tnMb = GetRamMb("OmegaTensor", out tnOn), reMb = GetRamMb("OmegaBraidRE", out reOn), enMb = GetRamMb("OmegaEngine", out enOn); long brMb = GetRamMb("OmegaBrowser", out brOn), mrMb = GetRamMb("OmegaMirror", out mrOn), avMb = GetRamMb("OmegaAV", out avOn), syMb = GetRamMb("OmegaSynth", out syOn), sfMb = GetRamMb("OmegaSheaf", out sfOn), pnMb = GetRamMb("OmegaPenrose", out pnOn), sgMb = GetRamMb("OmegaSteg", out sgOn), fgMb = GetRamMb("OmegaForge", out fgOn), shMb = GetRamMb("OmegaShell", out shOn);
+                    bool snOn, cdOn, tnOn, reOn, enOn, glOn, glAltOn, tuOn, gmLegacyOn;
+                    long snMb = GetRamMb("OmegaSonar", out snOn), cdMb = GetRamMb("OmegaConductor", out cdOn), tnMb = GetRamMb("OmegaTensor", out tnOn), reMb = GetRamMb("OmegaBraidRE", out reOn), enMb = GetRamMb("OmegaEngine", out enOn);
+                    long glMb = GetRamMb("OmegaGlyph", out glOn) + GetRamMb("omega_glyph", out glAltOn);
+                    if (glAltOn || ProbePort(19796)) glOn = true;
+                    long tuMb = GetRamMb("ProjectTuryn", out tuOn) + GetRamMb("OmegaGame", out gmLegacyOn);
+                    if (gmLegacyOn) tuOn = true;
+                    long brMb = GetRamMb("OmegaBrowser", out brOn), mrMb = GetRamMb("OmegaMirror", out mrOn), avMb = GetRamMb("OmegaAV", out avOn), syMb = GetRamMb("OmegaSynth", out syOn), sfMb = GetRamMb("OmegaSheaf", out sfOn), pnMb = GetRamMb("OmegaPenrose", out pnOn), sgMb = GetRamMb("OmegaSteg", out sgOn), fgMb = GetRamMb("OmegaForge", out fgOn), shMb = GetRamMb("OmegaShell", out shOn);
                     bool gmOn = ProbePort(8097) || ProbePort(11434);
                     string brT = "Browser (:9778): " + (brOn ? ("ONLINE (" + brMb + " MB)") : "OFFLINE");
-                    string mrT = "Mirror (:19777): " + (mrOn ? ("ONLINE (" + mrMb + " MB)") : "OFFLINE");
+                    string mrT = "Turyn:" + (tuOn ? ("LIVE (" + tuMb + "MB)") : "IDLE") + " | Glyph:" + (glOn ? "ON" : "--") + " | Mir:" + (mrOn ? "ON" : "--");
                     string avT = "AV:" + (avOn ? "ON" : "--") + " Sy:" + (syOn ? "ON" : "--") + " Sn:" + (snOn ? "ON" : "--") + " Cd:" + (cdOn ? "ON" : "--") + " Tn:" + (tnOn ? "ON" : "--") + " Re:" + (reOn ? "ON" : "--") + " En:" + (enOn ? "ON" : "--") + " Sf:" + (sfOn ? "ON" : "--") + " Pn:" + (pnOn ? "ON" : "--") + " Sg:" + (sgOn ? "ON" : "--");
-                    string ramT = "Forge:" + (fgOn ? "ON" : "--") + " | Shell:" + (shOn ? "ON" : "--") + " | Gemma:" + (gmOn ? "ON" : "--") + " | " + (brMb + mrMb + avMb + syMb + snMb + cdMb + tnMb + reMb + enMb + sfMb + pnMb + sgMb + fgMb + shMb) + " MB";
+                    string ramT = "Forge:" + (fgOn ? "ON" : "--") + " | Shell:" + (shOn ? "ON" : "--") + " | Gemma:" + (gmOn ? "ON" : "--") + " | " + (brMb + mrMb + avMb + syMb + snMb + cdMb + tnMb + reMb + enMb + glMb + tuMb + sfMb + pnMb + sgMb + fgMb + shMb) + " MB";
 
                     List<string> raw = ListSerials(), dv = new List<string>();
                     for (int i = 0; i < raw.Count; i++) dv.Add(raw[i].Contains(":") ? ("WiFi:" + raw[i].Split(':')[0]) : ("USB:" + (raw[i].Length > 8 ? raw[i].Substring(0, 6) : raw[i])));
@@ -2619,7 +2752,7 @@ namespace OmegaStandaloneLab
                     if (!IsDisposed) BeginInvoke((Action)delegate
                     {
                         _lBr.Text = brT; _lBr.ForeColor = brOn ? C(52, 211, 153) : C(148, 163, 184);
-                        _lMr.Text = mrT; _lMr.ForeColor = mrOn ? C(52, 211, 153) : C(148, 163, 184);
+                        _lMr.Text = mrT; _lMr.ForeColor = (tuOn || glOn || mrOn) ? C(250, 204, 21) : C(148, 163, 184);
                         _lAv.Text = avT; _lAv.ForeColor = (avOn || syOn || snOn || tnOn || reOn || sfOn || pnOn || sgOn) ? C(244, 114, 182) : C(148, 163, 184);
                         _lRam.Text = ramT; _lRam.ForeColor = (shOn || fgOn) ? C(52, 211, 153) : C(56, 189, 248);
                         _lAdb.Text = adbT; _lAdb.ForeColor = (dv.Count > 0) ? C(56, 189, 248) : C(248, 113, 113);
@@ -2678,7 +2811,7 @@ namespace OmegaStandaloneLab
                 if (a == "--avf-autotype") { Console.WriteLine(ExecuteZeroMountAvfAutoTypeStatic(r)); return; }
                 if (a == "--avf-rust-bench" || a == "--avf-daemon-deploy") { Console.WriteLine(ExecuteAvfNativeRustBenchStatic(r)); return; }
                 if (a == "--avf-dispatch-udot") { EnsureHostPort19789BridgedStatic(r); Console.WriteLine(HttpGetFast("http://127.0.0.1:19789/api/dispatch/udot", 15000)); return; }
-                if (a == "--make-icons") { MakeIco(Path.Combine(r, "icons", "omega_lab.ico"), 56, 189, 248, "O1"); MakeIco(Path.Combine(r, "icons", "omega_browser.ico"), 2, 132, 199, "BR"); MakeIco(Path.Combine(r, "icons", "omega_mirror.ico"), 15, 118, 110, "MR"); MakeIco(Path.Combine(r, "icons", "omega_av.ico"), 168, 85, 247, "AV"); MakeIco(Path.Combine(r, "icons", "omega_forge.ico"), 16, 185, 129, "OF"); MakeIco(Path.Combine(r, "icons", "omega_shell.ico"), 14, 165, 233, "OS"); MakeIco(Path.Combine(r, "icons", "omega_synth.ico"), 236, 72, 153, "SY"); MakeIco(Path.Combine(r, "icons", "omega_sonar.ico"), 6, 148, 162, "SN"); MakeIco(Path.Combine(r, "icons", "omega_penrose.ico"), 20, 184, 166, "PN"); MakeIco(Path.Combine(r, "icons", "omega_sheaf.ico"), 16, 185, 129, "SF"); MakeIco(Path.Combine(r, "icons", "omega_steg.ico"), 245, 158, 11, "SG"); MakeIco(Path.Combine(r, "icons", "omega_conductor.ico"), 13, 148, 136, "CD"); MakeIco(Path.Combine(r, "icons", "omega_tensor.ico"), 124, 58, 237, "TN"); MakeIco(Path.Combine(r, "icons", "omega_braid_re.ico"), 14, 116, 144, "RE"); MakeIco(Path.Combine(r, "icons", "omega_engine.ico"), 2, 132, 199, "EN"); return; }
+                if (a == "--make-icons") { MakeIco(Path.Combine(r, "icons", "omega_lab.ico"), 56, 189, 248, "O1"); MakeIco(Path.Combine(r, "icons", "omega_browser.ico"), 2, 132, 199, "BR"); MakeIco(Path.Combine(r, "icons", "omega_mirror.ico"), 15, 118, 110, "MR"); MakeIco(Path.Combine(r, "icons", "omega_av.ico"), 168, 85, 247, "AV"); MakeIco(Path.Combine(r, "icons", "omega_forge.ico"), 16, 185, 129, "OF"); MakeIco(Path.Combine(r, "icons", "omega_shell.ico"), 14, 165, 233, "OS"); MakeIco(Path.Combine(r, "icons", "omega_synth.ico"), 236, 72, 153, "SY"); MakeIco(Path.Combine(r, "icons", "omega_sonar.ico"), 6, 148, 162, "SN"); MakeIco(Path.Combine(r, "icons", "omega_penrose.ico"), 20, 184, 166, "PN"); MakeIco(Path.Combine(r, "icons", "omega_sheaf.ico"), 16, 185, 129, "SF"); MakeIco(Path.Combine(r, "icons", "omega_steg.ico"), 245, 158, 11, "SG"); MakeIco(Path.Combine(r, "icons", "omega_conductor.ico"), 13, 148, 136, "CD"); MakeIco(Path.Combine(r, "icons", "omega_tensor.ico"), 124, 58, 237, "TN"); MakeIco(Path.Combine(r, "icons", "omega_braid_re.ico"), 14, 116, 144, "RE"); MakeIco(Path.Combine(r, "icons", "omega_engine.ico"), 2, 132, 199, "EN"); MakeIco(Path.Combine(r, "icons", "omega_glyph.ico"), 6, 182, 212, "GL"); MakeIco(Path.Combine(r, "icons", "omega_game.ico"), 245, 158, 11, "PT"); return; }
             }
             string diagLog = Path.Combine(r, "workspace", "launcher_startup.log");
             try

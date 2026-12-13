@@ -1,7 +1,7 @@
 #![no_std]
 #![allow(unknown_lints, linker_messages)]
 // =============================================================================
-// OmegaTriEngine.addon64 v1.9.1 - Zero-CRT #![no_std] Win64 ReShade Add-on DLL
+// OmegaTriEngine.addon64 v2.3.0 - Zero-CRT #![no_std] Win64 ReShade Add-on DLL
 // SPDX-License-Identifier: BSD-3-Clause OR MIT
 // Zero external crates. Zero MSVC CRT (imports ONLY KERNEL32.dll).
 // Verified against ReShade 6.8.0 (API v20) reshade_api.hpp & reshade_api_device.hpp:
@@ -116,7 +116,7 @@ pub static OMEGA_ADDON_EXPORT_NAME: ExportCStr = ExportCStr(b"OmegaTriEngine\0".
 
 #[no_mangle]
 pub static OMEGA_ADDON_EXPORT_DESC: ExportCStr = ExportCStr(
-    b"Zero-CRT Win64 ReShade Add-on v1.9.1 streaming 512B Local\\OmegaTriEngineUniforms (U0..U27) + native in-game hotkeys via vtable[12/13/19/22/25/27/33].\0"
+    b"Zero-CRT Win64 ReShade Add-on v2.3.0 streaming 512B Local\\OmegaTriEngineUniforms (U0..U27) + live MCM Helper INI sync + optional hotkeys via API v20 EV[10/76/78] & vtable[12/13/19/22/25/27/33].\0"
         .as_ptr(),
 );
 
@@ -150,22 +150,31 @@ const CONTRACT_V191: u32 = 0x0001_0901;
 const MASK_RESHADE_ADDON: u32 = 1 << 4;
 const DLL_PROCESS_DETACH: u32 = 0;
 const DLL_PROCESS_ATTACH: u32 = 1;
-const EV_DESTROY_EFFECT_RUNTIME: u32 = 11;
 
-// Win32 Virtual-Key Codes polled via reshade::api::effect_runtime vtable[12..13]
+// Win32 Virtual-Key Codes polled via Direct Win32 GetAsyncKeyState + ReShade vtable[12..13] fallback
+const VK_BACK: u32 = 0x08;    // Backspace -> Reset runtime multipliers & overrides to defaults
 const VK_MENU: u32 = 0x12;
 const VK_ESCAPE: u32 = 0x1B;
 const VK_PRIOR: u32 = 0x21;   // PageUp -> Cycle Symmetry 0..7
 const VK_NEXT: u32 = 0x22;    // PageDown -> Cycle Persona 0..3
 const VK_END: u32 = 0x23;     // End -> Toggle Master Shader Bypass
+const VK_HOME: u32 = 0x24;    // Home -> Toggle Master Shader Bypass
 const VK_INSERT: u32 = 0x2D;  // Insert -> Toggle 28px Top HUD Strip
+const VK_NUMPAD1: u32 = 0x61; // Num1 -> Cycle Persona 0..3
+const VK_NUMPAD2: u32 = 0x62; // Num2 -> Cycle Symmetry 0..7
+const VK_NUMPAD3: u32 = 0x63; // Num3 -> Toggle Master Shader Bypass
+const VK_NUMPAD4: u32 = 0x64; // Num4 -> Toggle 28px Top HUD Strip
+const VK_NUMPAD5: u32 = 0x65; // Num5 -> Fire Live Thu'um Cymatic Shockwave
+const VK_NUMPAD6: u32 = 0x66; // Num6 -> Cycle Spell-School Chroma 0..5
+const VK_NUMPAD7: u32 = 0x67; // Num7 -> Cycle HDR Bloom & Aurora Gain
+const VK_NUMPAD8: u32 = 0x68; // Num8 -> Toggle Live Rahu-Ketu Nodal Eclipse Preview
+const VK_NUMPAD0: u32 = 0x60; // Num0 -> Reset runtime multipliers & overrides to defaults
 const VK_F2: u32 = 0x71;
 const VK_F3: u32 = 0x72;
-const VK_F5: u32 = 0x74;
+const VK_F4: u32 = 0x73;
 const VK_F6: u32 = 0x75;
 const VK_F7: u32 = 0x76;
 const VK_F8: u32 = 0x77;
-const VK_F9: u32 = 0x78;
 const VK_F10: u32 = 0x79;     // F10 -> Toggle 28px Top HUD Strip
 const VK_F11: u32 = 0x7A;     // F11 -> Cycle Persona 0..3
 const VK_LMENU: u32 = 0xA4;
@@ -179,7 +188,7 @@ const VK_OEM_5: u32 = 0xDC;   // '\' -> Toggle Master Shader Bypass
 const VK_OEM_6: u32 = 0xDD;   // ']' -> Cycle Persona 0..3
 const VK_OEM_7: u32 = 0xDE;   // ''' -> Fire Live Thu'um Cymatic Shockwave
 
-#[link(name = "kernel32")]
+#[cfg_attr(target_os = "windows", link(name = "kernel32"))]
 extern "system" {
     fn DisableThreadLibraryCalls(module: *mut c_void) -> i32;
     fn CreateFileMappingW(
@@ -201,12 +210,37 @@ extern "system" {
     fn UnmapViewOfFile(base_addr: *const c_void) -> i32;
     fn CloseHandle(handle: *mut c_void) -> i32;
     fn GetModuleHandleW(module_name: *const u16) -> *mut c_void;
+    fn GetModuleFileNameW(module: *mut c_void, filename: *mut u16, size: u32) -> u32;
     fn GetProcAddress(module: *mut c_void, proc_name: *const u8) -> *mut c_void;
     fn GetEnvironmentVariableW(lp_name: *const u16, lp_buffer: *mut u16, n_size: u32) -> u32;
     fn GetTickCount64() -> u64;
     fn QueryPerformanceCounter(lp_performance_count: *mut i64) -> i32;
     fn QueryPerformanceFrequency(lp_frequency: *mut i64) -> i32;
     fn GetCurrentProcess() -> *mut c_void;
+    fn GetCurrentProcessId() -> u32;
+    fn LoadLibraryW(lp_lib_file_name: *const u16) -> *mut c_void;
+    fn CreateFileW(
+        file_name: *const u16,
+        desired_access: u32,
+        share_mode: u32,
+        security_attrs: *mut c_void,
+        creation_disp: u32,
+        flags_and_attrs: u32,
+        template_file: *mut c_void,
+    ) -> *mut c_void;
+    fn ReadFile(
+        file: *mut c_void,
+        buffer: *mut u8,
+        bytes_to_read: u32,
+        bytes_read: *mut u32,
+        overlapped: *mut c_void,
+    ) -> i32;
+    fn GetFileTime(
+        file: *mut c_void,
+        creation_time: *mut u64,
+        last_access_time: *mut u64,
+        last_write_time: *mut u64,
+    ) -> i32;
     fn GetProcessHeap() -> *mut c_void;
     fn HeapAlloc(heap: *mut c_void, flags: u32, bytes: usize) -> *mut c_void;
     fn HeapFree(heap: *mut c_void, flags: u32, mem: *mut c_void) -> i32;
@@ -268,8 +302,9 @@ pub struct ReShadeEffectRuntime {
 static G_REGISTERED: AtomicBool = AtomicBool::new(false);
 static G_RESHADE_MOD: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
 static G_NEGOTIATED_API: AtomicU32 = AtomicU32::new(20);
-static G_EV_BEGIN: AtomicU32 = AtomicU32::new(86);
-static G_EV_RELOAD: AtomicU32 = AtomicU32::new(88);
+static G_EV_DESTROY: AtomicU32 = AtomicU32::new(10);
+static G_EV_BEGIN: AtomicU32 = AtomicU32::new(76);
+static G_EV_RELOAD: AtomicU32 = AtomicU32::new(78);
 
 static G_MAP_HANDLE: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
 static G_MAP_VIEW: AtomicPtr<u8> = AtomicPtr::new(ptr::null_mut());
@@ -289,6 +324,30 @@ static G_CONSOLE_OPEN: AtomicBool = AtomicBool::new(false);
 static G_HOTKEY_EVENTS: AtomicU32 = AtomicU32::new(0);
 static G_ADDON_THUUM_ACTIVE: AtomicBool = AtomicBool::new(false);
 static G_ADDON_THUUM_AGE_BITS: AtomicU32 = AtomicU32::new(0);
+
+// Win32 user32.dll hardware key polling (resolved dynamically -> keeps PE imports 100% KERNEL32.dll only!)
+type FnGetAsyncKeyState = unsafe extern "system" fn(i32) -> i16;
+type FnGetForegroundWindow = unsafe extern "system" fn() -> *mut c_void;
+type FnGetWindowThreadProcessId = unsafe extern "system" fn(*mut c_void, *mut u32) -> u32;
+
+static G_USER32_INIT: AtomicBool = AtomicBool::new(false);
+static G_FN_ASYNC_KEY: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
+static G_FN_FG_WND: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
+static G_FN_WND_PID: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
+static G_PREV_KEY_MASK: AtomicU32 = AtomicU32::new(0);
+static G_LAST_HOTKEY_TICK64: AtomicU64 = AtomicU64::new(0);
+static G_HOTKEY_DEBOUNCE_MS: AtomicU64 = AtomicU64::new(95);
+static G_ENABLE_KB_HOTKEYS: AtomicBool = AtomicBool::new(true);
+static G_MCM_POLL_DIV: AtomicU32 = AtomicU32::new(0);
+static G_LAST_MCM_STAMP: AtomicU64 = AtomicU64::new(0);
+static G_LAST_MCM_SHOCK: AtomicU32 = AtomicU32::new(0xFFFF_FFFF);
+static mut G_MCM_PATH_UTF16: [u16; 320] = [0u16; 320];
+static mut G_MCM_BUF: [u8; 2048] = [0u8; 2048];
+
+static MOD_USER32: [u16; 11] = [
+    b'u' as u16, b's' as u16, b'e' as u16, b'r' as u16, b'3' as u16, b'2' as u16,
+    b'.' as u16, b'd' as u16, b'l' as u16, b'l' as u16, 0,
+];
 
 macro_rules! atomic_u32_112 {
     () => {
@@ -355,13 +414,10 @@ static ENV_MMF_KEY_UTF16: [u16; 19] = [
 #[inline]
 unsafe fn resolve_default_or_env_mmf_utf16(scratch: *mut u16, cap: usize) -> *const u16 {
     if !scratch.is_null() && cap >= 8 {
-        #[cfg(not(test))]
-        {
-            let n = GetEnvironmentVariableW(ENV_MMF_KEY_UTF16.as_ptr(), scratch, (cap - 1) as u32) as usize;
-            if n > 0 && n < (cap - 1) {
-                *scratch.add(n) = 0;
-                return scratch as *const u16;
-            }
+        let n = GetEnvironmentVariableW(ENV_MMF_KEY_UTF16.as_ptr(), scratch, (cap - 1) as u32) as usize;
+        if n > 0 && n < (cap - 1) {
+            *scratch.add(n) = 0;
+            return scratch as *const u16;
         }
     }
     DEFAULT_MMF_UTF16.as_ptr()
@@ -480,8 +536,24 @@ unsafe fn crc32_ieee_ptr(ptr_bytes: *const u8, len: usize) -> u32 {
 }
 
 #[inline]
+pub fn map_api_version_to_destroy_event(api_ver: u32) -> u32 {
+    // Hardware-verified against ReShade 6.8.0.2155 (API v20):
+    // init_effect_runtime = 9, destroy_effect_runtime = 10 (was 11 in API v13..v19).
+    if api_ver >= 20 {
+        10
+    } else {
+        11
+    }
+}
+
+#[inline]
 pub fn map_api_version_to_events(api_ver: u32) -> (u32, u32) {
-    if api_ver >= 13 {
+    // Hardware-verified against ReShade 6.8.0.2155 (API v20):
+    // reshade_present = 75, reshade_begin_effects = 76, reshade_finish_effects = 77,
+    // reshade_reloaded_effects = 78 (was 86 / 88 in API v13..v19).
+    if api_ver >= 20 {
+        (76, 78)
+    } else if api_ver >= 13 {
         (86, 88)
     } else if api_ver == 12 {
         (83, 85)
@@ -603,18 +675,21 @@ unsafe fn seed_ext_v2_defaults(view: *mut u8) {
     ptr::write_volatile(view.add(EXT_OFFSET + 64) as *mut f32, 1.0);
     ptr::write_volatile(view.add(EXT_OFFSET + 68) as *mut f32, 1.0);
     ptr::write_volatile(view.add(EXT_OFFSET + 72) as *mut f32, 1.0);
-    // U25 = (fps=60.0, ms=16.67, menuFadeAlpha=1.0, menuOpen=0)
+    // U25 = (fps=60.0, ms=16.67, menuFadeAlpha=1.0, skyRingsMult=1.0)
     ptr::write_volatile(view.add(EXT_OFFSET + 80) as *mut f32, 60.0);
     ptr::write_volatile(view.add(EXT_OFFSET + 84) as *mut f32, 16.67);
     ptr::write_volatile(view.add(EXT_OFFSET + 88) as *mut f32, 1.0);
+    ptr::write_volatile(view.add(EXT_OFFSET + 92) as *mut f32, 1.0);
     // U26 = (symOverride=-1, auroraMult=1.0, causticMult=1.0, thuumTrigger=0)
     ptr::write_volatile(view.add(EXT_OFFSET + 96) as *mut f32, -1.0);
     ptr::write_volatile(view.add(EXT_OFFSET + 100) as *mut f32, 1.0);
     ptr::write_volatile(view.add(EXT_OFFSET + 104) as *mut f32, 1.0);
-    // U27 = (sentinel=180.0, stationCount=1.0, rsLive=1.0, skLive=0.0)
+    // U27 = (sentinel=180.0, daytimeSkyRings=0.0, rsLive=1.0, skLive=0.0)
     ptr::write_volatile(view.add(EXT_OFFSET + 112) as *mut f32, 180.0);
-    ptr::write_volatile(view.add(EXT_OFFSET + 116) as *mut f32, 1.0);
+    ptr::write_volatile(view.add(EXT_OFFSET + 116) as *mut f32, 0.0);
     ptr::write_volatile(view.add(EXT_OFFSET + 120) as *mut f32, 1.0);
+    // Force sync_mcm_helper_ini_to_bus to immediately re-apply settings.ini + user MCM INI on this frame
+    G_LAST_MCM_STAMP.store(0, Ordering::Release);
 }
 
 unsafe fn ensure_standalone_otri_initialized(view: *mut u8) {
@@ -701,13 +776,311 @@ unsafe fn open_view_for_name(utf16_name: *const u16, create_if_missing: bool) ->
 }
 
 #[inline]
-unsafe fn runtime_key_down(runtime: *const ReShadeEffectRuntime, fn_down: FnIsKey, vk: u32) -> bool {
-    (fn_down(runtime, vk) & 1u8) != 0
+unsafe fn init_user32_key_apis() {
+    if G_USER32_INIT.load(Ordering::Acquire) {
+        return;
+    }
+    let mut u32_mod = GetModuleHandleW(MOD_USER32.as_ptr());
+    if u32_mod.is_null() {
+        u32_mod = LoadLibraryW(MOD_USER32.as_ptr());
+    }
+    if !u32_mod.is_null() {
+        let p_ak = GetProcAddress(u32_mod, b"GetAsyncKeyState\0".as_ptr());
+        let p_fg = GetProcAddress(u32_mod, b"GetForegroundWindow\0".as_ptr());
+        let p_wp = GetProcAddress(u32_mod, b"GetWindowThreadProcessId\0".as_ptr());
+        G_FN_ASYNC_KEY.store(p_ak, Ordering::Release);
+        G_FN_FG_WND.store(p_fg, Ordering::Release);
+        G_FN_WND_PID.store(p_wp, Ordering::Release);
+    }
+    G_USER32_INIT.store(true, Ordering::Release);
 }
 
 #[inline]
-unsafe fn runtime_key_pressed(runtime: *const ReShadeEffectRuntime, fn_press: FnIsKey, vk: u32) -> bool {
-    (fn_press(runtime, vk) & 1u8) != 0
+unsafe fn is_host_window_foreground() -> bool {
+    let p_fg = G_FN_FG_WND.load(Ordering::Acquire);
+    let p_wp = G_FN_WND_PID.load(Ordering::Acquire);
+    if p_fg.is_null() || p_wp.is_null() {
+        return true;
+    }
+    let fn_fg: FnGetForegroundWindow = core::mem::transmute(p_fg);
+    let fn_wp: FnGetWindowThreadProcessId = core::mem::transmute(p_wp);
+    let hwnd = fn_fg();
+    if hwnd.is_null() {
+        return false;
+    }
+    let mut fg_pid: u32 = 0;
+    let _ = fn_wp(hwnd, &mut fg_pid);
+    fg_pid != 0 && fg_pid == GetCurrentProcessId()
+}
+
+#[inline]
+unsafe fn hw_or_runtime_key_down(
+    runtime: *const ReShadeEffectRuntime,
+    fn_down: Option<FnIsKey>,
+    fn_async: Option<FnGetAsyncKeyState>,
+    fg_ok: bool,
+    vk: u32,
+) -> bool {
+    if fg_ok {
+        if let Some(f_ak) = fn_async {
+            if ((f_ak(vk as i32) as u16) & 0x8000u16) != 0 {
+                return true;
+            }
+        }
+    }
+    if let Some(f_dn) = fn_down {
+        if (f_dn(runtime, vk) & 1u8) != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+#[inline]
+unsafe fn fill_mcm_path_utf16(ascii: &[u8]) -> *const u16 {
+    let dst = ptr::addr_of_mut!(G_MCM_PATH_UTF16) as *mut u16;
+    let mod_len = GetModuleFileNameW(ptr::null_mut(), dst, 250) as usize;
+    let mut base_len = 0usize;
+    if mod_len > 0 && mod_len < 250 {
+        let mut scan = mod_len;
+        while scan > 0 {
+            scan -= 1;
+            let ch = *dst.add(scan);
+            if ch == (b'\\' as u16) || ch == (b'/' as u16) {
+                base_len = scan + 1;
+                break;
+            }
+        }
+    }
+    let mut i = 0usize;
+    while i < ascii.len() && (base_len + i + 1) < 320 {
+        *dst.add(base_len + i) = ascii[i] as u16;
+        i += 1;
+    }
+    *dst.add(base_len + i) = 0;
+    dst as *const u16
+}
+
+unsafe fn query_mcm_file_stamp(ascii_path: &[u8]) -> u64 {
+    let h = CreateFileW(
+        fill_mcm_path_utf16(ascii_path),
+        0x8000_0000, // GENERIC_READ
+        0x0000_0003, // FILE_SHARE_READ | FILE_SHARE_WRITE
+        ptr::null_mut(),
+        3,           // OPEN_EXISTING
+        0,
+        ptr::null_mut(),
+    );
+    if h.is_null() || (h as isize) == -1 {
+        return 0;
+    }
+    let mut ft_write: u64 = 0;
+    let _ = GetFileTime(h, ptr::null_mut(), ptr::null_mut(), &mut ft_write);
+    CloseHandle(h);
+    ft_write
+}
+
+#[inline]
+fn eq_ignore_ascii_case_slice(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0usize;
+    while i < a.len() {
+        let mut ca = a[i];
+        let mut cb = b[i];
+        if ca >= b'A' && ca <= b'Z' { ca += 32; }
+        if cb >= b'A' && cb <= b'Z' { cb += 32; }
+        if ca != cb {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn parse_mcm_f32(val: &[u8]) -> f32 {
+    let mut i = 0usize;
+    while i < val.len() && (val[i] == b' ' || val[i] == b'\t') {
+        i += 1;
+    }
+    let mut neg = false;
+    if i < val.len() && val[i] == b'-' {
+        neg = true;
+        i += 1;
+    } else if i < val.len() && val[i] == b'+' {
+        i += 1;
+    }
+    if i < val.len() && (val[i] == b't' || val[i] == b'T') {
+        return 1.0;
+    }
+    if i < val.len() && (val[i] == b'f' || val[i] == b'F') {
+        return 0.0;
+    }
+    let mut acc: f32 = 0.0;
+    while i < val.len() && val[i] >= b'0' && val[i] <= b'9' {
+        acc = acc * 10.0 + ((val[i] - b'0') as f32);
+        i += 1;
+    }
+    if i < val.len() && val[i] == b'.' {
+        i += 1;
+        let mut frac_scale: f32 = 0.1;
+        while i < val.len() && val[i] >= b'0' && val[i] <= b'9' {
+            acc += ((val[i] - b'0') as f32) * frac_scale;
+            frac_scale *= 0.1;
+            i += 1;
+        }
+    }
+    if neg { -acc } else { acc }
+}
+
+unsafe fn apply_single_mcm_ini_file(ascii_path: &[u8], view: *mut u8, is_user_override: bool) {
+    apply_single_mcm_ini_utf16(fill_mcm_path_utf16(ascii_path), view, is_user_override);
+}
+
+unsafe fn apply_single_mcm_ini_utf16(path_utf16: *const u16, view: *mut u8, is_user_override: bool) {
+    if path_utf16.is_null() || view.is_null() {
+        return;
+    }
+    let h = CreateFileW(
+        path_utf16,
+        0x8000_0000,
+        0x0000_0003,
+        ptr::null_mut(),
+        3,
+        0,
+        ptr::null_mut(),
+    );
+    if h.is_null() || (h as isize) == -1 {
+        return;
+    }
+    let buf_ptr = ptr::addr_of_mut!(G_MCM_BUF) as *mut u8;
+    let mut n_read: u32 = 0;
+    let ok = ReadFile(h, buf_ptr, 2047, &mut n_read, ptr::null_mut());
+    CloseHandle(h);
+    if ok == 0 || n_read == 0 {
+        return;
+    }
+    let len = (n_read as usize).min(2047);
+    let bytes = core::slice::from_raw_parts(buf_ptr, len);
+    let mut pos = 0usize;
+    while pos < len {
+        let line_start = pos;
+        while pos < len && bytes[pos] != b'\n' && bytes[pos] != b'\r' {
+            pos += 1;
+        }
+        let line = &bytes[line_start..pos];
+        while pos < len && (bytes[pos] == b'\n' || bytes[pos] == b'\r') {
+            pos += 1;
+        }
+        let mut s = 0usize;
+        while s < line.len() && (line[s] == b' ' || line[s] == b'\t') {
+            s += 1;
+        }
+        if s >= line.len() || line[s] == b';' || line[s] == b'#' || line[s] == b'[' {
+            continue;
+        }
+        let mut eq_idx = s;
+        while eq_idx < line.len() && line[eq_idx] != b'=' {
+            eq_idx += 1;
+        }
+        if eq_idx >= line.len() {
+            continue;
+        }
+        let mut k_end = eq_idx;
+        while k_end > s && (line[k_end - 1] == b' ' || line[k_end - 1] == b'\t') {
+            k_end -= 1;
+        }
+        let key = &line[s..k_end];
+        let val = &line[(eq_idx + 1)..];
+        let vf = parse_mcm_f32(val);
+
+        if eq_ignore_ascii_case_slice(key, b"bMasterShaderEnabled") {
+            ptr::write_volatile(view.add(EXT_OFFSET + 68) as *mut f32, if vf >= 0.5 { 1.0 } else { 0.0 });
+        } else if eq_ignore_ascii_case_slice(key, b"bShowTopDiagBar") {
+            ptr::write_volatile(view.add(EXT_OFFSET + 64) as *mut f32, if vf >= 0.5 { 1.0 } else { 0.0 });
+        } else if eq_ignore_ascii_case_slice(key, b"bAutoMenuFade") {
+            let on = if vf >= 0.5 { 1.0f32 } else { 0.0f32 };
+            ptr::write_volatile(view.add(EXT_OFFSET + 72) as *mut f32, on);
+            if on < 0.5 {
+                ptr::write_volatile(view.add(EXT_OFFSET + 88) as *mut f32, 1.0);
+            }
+        } else if eq_ignore_ascii_case_slice(key, b"iAestheticPersona") {
+            let p_idx = (vf + 0.5) as i32;
+            let clamped = if p_idx < 0 { 0 } else if p_idx > 3 { 3 } else { p_idx };
+            let contrast = if clamped == 1 { 1.18f32 } else if clamped == 2 { 0.94f32 } else if clamped == 3 { 1.24f32 } else { 1.00f32 };
+            ptr::write_volatile(view.add(EXT_OFFSET + 0) as *mut f32, clamped as f32);
+            ptr::write_volatile(view.add(EXT_OFFSET + 4) as *mut f32, contrast);
+        } else if eq_ignore_ascii_case_slice(key, b"iSymmetryMode") {
+            let s_idx = (vf + 0.5) as i32;
+            let clamped = if s_idx < 0 { 0 } else if s_idx > 7 { 7 } else { s_idx };
+            ptr::write_volatile(view.add(EXT_OFFSET + 96) as *mut f32, clamped as f32);
+        } else if eq_ignore_ascii_case_slice(key, b"iSpellChroma") {
+            let c_idx = (vf + 0.5) as i32;
+            let clamped = if c_idx < 0 { 0 } else if c_idx > 5 { 5 } else { c_idx };
+            let c_str = if clamped == 0 { 0.0f32 } else { 0.85f32 };
+            ptr::write_volatile(view.add(EXT_OFFSET + 24) as *mut f32, clamped as f32);
+            ptr::write_volatile(view.add(EXT_OFFSET + 28) as *mut f32, c_str);
+        } else if eq_ignore_ascii_case_slice(key, b"fAuroraAndRingsMult") {
+            let c = if vf < 0.0 { 0.0 } else if vf > 3.0 { 3.0 } else { vf };
+            ptr::write_volatile(view.add(EXT_OFFSET + 100) as *mut f32, c);
+            ptr::write_volatile(view.add(EXT_OFFSET + 92) as *mut f32, c);
+        } else if eq_ignore_ascii_case_slice(key, b"fAuroraMult") {
+            let c = if vf < 0.0 { 0.0 } else if vf > 3.0 { 3.0 } else { vf };
+            ptr::write_volatile(view.add(EXT_OFFSET + 100) as *mut f32, c);
+        } else if eq_ignore_ascii_case_slice(key, b"fSkyRingsMult") {
+            let c = if vf < 0.0 { 0.0 } else if vf > 3.0 { 3.0 } else { vf };
+            ptr::write_volatile(view.add(EXT_OFFSET + 92) as *mut f32, c);
+        } else if eq_ignore_ascii_case_slice(key, b"bDaytimeSkyRings") {
+            ptr::write_volatile(view.add(EXT_OFFSET + 116) as *mut f32, if vf >= 0.5 { 1.0 } else { 0.0 });
+        } else if eq_ignore_ascii_case_slice(key, b"fCausticMult") {
+            let c = if vf < 0.0 { 0.0 } else if vf > 3.0 { 3.0 } else { vf };
+            ptr::write_volatile(view.add(EXT_OFFSET + 104) as *mut f32, c);
+        } else if eq_ignore_ascii_case_slice(key, b"fHdrBloomMult") {
+            let c = if vf < 0.1 { 0.1 } else if vf > 3.0 { 3.0 } else { vf };
+            ptr::write_volatile(view.add(EXT_OFFSET + 12) as *mut f32, c);
+        } else if eq_ignore_ascii_case_slice(key, b"fVignetteStrength") {
+            let c = if vf < 0.0 { 0.0 } else if vf > 0.65 { 0.65 } else { vf };
+            ptr::write_volatile(view.add(EXT_OFFSET + 8) as *mut f32, c);
+        } else if eq_ignore_ascii_case_slice(key, b"bPreviewNodalEclipse") {
+            ptr::write_volatile(view.add(EXT_OFFSET + 76) as *mut f32, if vf >= 0.5 { 1.0 } else { 0.0 });
+        } else if eq_ignore_ascii_case_slice(key, b"bTriggerShockwave") {
+            let bit = if vf >= 0.5 { 1u32 } else { 0u32 };
+            let prev = G_LAST_MCM_SHOCK.swap(bit, Ordering::AcqRel);
+            if is_user_override && prev != 0xFFFF_FFFF && prev != bit {
+                let cur_trig = ptr::read_volatile(view.add(EXT_OFFSET + 108) as *const f32);
+                let next_trig = if cur_trig >= 1.0 && cur_trig < 10000.0 { cur_trig + 1.0 } else { 1.0 };
+                ptr::write_volatile(view.add(EXT_OFFSET + 108) as *mut f32, next_trig);
+                G_ADDON_THUUM_AGE_BITS.store(0.02f32.to_bits(), Ordering::Release);
+                G_ADDON_THUUM_ACTIVE.store(true, Ordering::Release);
+            }
+        } else if eq_ignore_ascii_case_slice(key, b"bEnableKeyboardHotkeys") {
+            G_ENABLE_KB_HOTKEYS.store(vf >= 0.5, Ordering::Release);
+        }
+    }
+}
+
+unsafe fn sync_mcm_helper_ini_to_bus(view: *mut u8) {
+    let div = G_MCM_POLL_DIV.fetch_add(1, Ordering::Relaxed);
+    if (div % 10) != 0 && G_LAST_MCM_STAMP.load(Ordering::Relaxed) != 0 {
+        return;
+    }
+    let def_path = b"Data\\MCM\\Config\\OmegaTriEngine_WorldBridge\\settings.ini";
+    let usr_path = b"Data\\MCM\\Settings\\OmegaTriEngine_WorldBridge.ini";
+    let s_def = query_mcm_file_stamp(def_path);
+    let s_usr = query_mcm_file_stamp(usr_path);
+    if s_def == 0 && s_usr == 0 {
+        return;
+    }
+    let combined = (s_usr ^ s_def.rotate_left(17)) | 1u64;
+    if G_LAST_MCM_STAMP.swap(combined, Ordering::AcqRel) != combined {
+        if s_def != 0 {
+            apply_single_mcm_ini_file(def_path, view, false);
+        }
+        if s_usr != 0 {
+            apply_single_mcm_ini_file(usr_path, view, true);
+        }
+    }
 }
 
 unsafe fn poll_runtime_hotkeys_on_bus(
@@ -716,19 +1089,11 @@ unsafe fn poll_runtime_hotkeys_on_bus(
     writable: bool,
     dt_sec: f32,
 ) {
-    if !writable || view.is_null() || runtime.is_null() || (*runtime).vtable.is_null() {
+    if !writable || view.is_null() {
         return;
     }
-    let vtbl = (*runtime).vtable;
-    let p_down = *vtbl.add(12);
-    let p_press = *vtbl.add(13);
-    if p_down.is_null() || p_press.is_null() {
-        return;
-    }
-    let fn_down: FnIsKey = core::mem::transmute(p_down);
-    let fn_press: FnIsKey = core::mem::transmute(p_press);
 
-    // Ensure 512B V2 extended contract is active before applying hotkey state
+    // Ensure 512B V2 extended contract is active before applying MCM / hotkey state
     let ver_now = ptr::read_volatile(view.add(TRAILER_OFFSET + 4) as *const u32);
     let sent_now = ptr::read_volatile(view.add(EXT_OFFSET + 112) as *const f32);
     if ver_now < CONTRACT_V180 || !(sent_now > 179.5 && sent_now < 180.5) {
@@ -736,39 +1101,234 @@ unsafe fn poll_runtime_hotkeys_on_bus(
         ptr::write_volatile(view.add(TRAILER_OFFSET + 4) as *mut u32, CONTRACT_V191);
     }
 
-    // Track Skyrim '~' console latch so typing console commands never triggers punctuation keys
-    if runtime_key_pressed(runtime, fn_press, VK_OEM_3) {
+    // Poll MCM Helper settings INI live (~166ms interval, zero cost when unchanged!)
+    sync_mcm_helper_ini_to_bus(view);
+
+    // Unless optional keyboard hotkeys are explicitly enabled in MCM, stay 100% pure MCM-driven!
+    if !G_ENABLE_KB_HOTKEYS.load(Ordering::Relaxed) {
+        let cur_sp_f = ptr::read_volatile(view.add(EXT_OFFSET + 24) as *const f32);
+        let cur_str = ptr::read_volatile(view.add(EXT_OFFSET + 28) as *const f32);
+        if cur_sp_f >= 0.5 && cur_str > 0.86 {
+            let step_dt = if dt_sec >= 0.0 && dt_sec <= 0.10 { dt_sec } else { 0.016 };
+            let decayed = 0.85 + (cur_str - 0.85) * omega_exp_neg_f32(step_dt * 1.40);
+            ptr::write_volatile(view.add(EXT_OFFSET + 28) as *mut f32, decayed);
+        }
+        return;
+    }
+
+    init_user32_key_apis();
+    let p_ak = G_FN_ASYNC_KEY.load(Ordering::Acquire);
+    let fn_async: Option<FnGetAsyncKeyState> = if !p_ak.is_null() {
+        Some(core::mem::transmute(p_ak))
+    } else {
+        None
+    };
+    let (fn_down, fn_pressed): (Option<FnIsKey>, Option<FnIsKey>) =
+        if !runtime.is_null() && !(*runtime).vtable.is_null() {
+            let p_down = *((*runtime).vtable).add(12);
+            let p_pres = *((*runtime).vtable).add(13);
+            (
+                if !p_down.is_null() { Some(core::mem::transmute(p_down)) } else { None },
+                if !p_pres.is_null() { Some(core::mem::transmute(p_pres)) } else { None },
+            )
+        } else {
+            (None, None)
+        };
+    let fg_ok = is_host_window_foreground();
+    let debounce_ms = G_HOTKEY_DEBOUNCE_MS.load(Ordering::Relaxed);
+
+    let alt_down = hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_MENU)
+        || hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_LMENU)
+        || hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_RMENU);
+
+    // Build 12-action logical key-down mask via Win32 GetAsyncKeyState (100% Xbox-controller immune!)
+    let mut cur_mask: u32 = 0;
+    let mut vtbl_edge_mask: u32 = 0;
+    let check_edge = |vk: u32| -> bool {
+        if debounce_ms == 0 {
+            if let Some(f_pr) = fn_pressed {
+                return (f_pr(runtime, vk) & 1u8) != 0;
+            }
+        }
+        false
+    };
+
+    if hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_OEM_3) {
+        cur_mask |= 1 << 0; // '~' Console toggle
+        if check_edge(VK_OEM_3) { vtbl_edge_mask |= 1 << 0; }
+    }
+    if hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_ESCAPE) {
+        cur_mask |= 1 << 1; // Esc closes console
+        if check_edge(VK_ESCAPE) { vtbl_edge_mask |= 1 << 1; }
+    }
+
+    let allow_punct = !G_CONSOLE_OPEN.load(Ordering::Relaxed) && !alt_down;
+
+    // Bit 2: Toggle 28px HUD Bar (F10 | Insert | Num4 | Alt+F2)
+    if hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_F10)
+        || hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_INSERT)
+        || (allow_punct && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_NUMPAD4))
+        || (alt_down && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_F2))
+    {
+        cur_mask |= 1 << 2;
+        if check_edge(VK_F10) || check_edge(VK_INSERT)
+            || (allow_punct && check_edge(VK_NUMPAD4))
+            || (alt_down && check_edge(VK_F2))
+        {
+            vtbl_edge_mask |= 1 << 2;
+        }
+    }
+
+    // Bit 3: Cycle Aesthetic Persona 0..3 (']' | F11 | PageDown | Num1 | Alt+F8)
+    if (allow_punct && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_OEM_6))
+        || (!alt_down && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_F11))
+        || hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_NEXT)
+        || (allow_punct && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_NUMPAD1))
+        || (alt_down && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_F8))
+    {
+        cur_mask |= 1 << 3;
+        if (allow_punct && check_edge(VK_OEM_6))
+            || (!alt_down && check_edge(VK_F11))
+            || check_edge(VK_NEXT)
+            || (allow_punct && check_edge(VK_NUMPAD1))
+            || (alt_down && check_edge(VK_F8))
+        {
+            vtbl_edge_mask |= 1 << 3;
+        }
+    }
+
+    // Bit 4: Cycle 8-Mode Symmetry 0..7 ('[' | PageUp | Num2 | Alt+F3)
+    if (allow_punct && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_OEM_4))
+        || hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_PRIOR)
+        || (allow_punct && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_NUMPAD2))
+        || (alt_down && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_F3))
+    {
+        cur_mask |= 1 << 4;
+        if (allow_punct && check_edge(VK_OEM_4))
+            || check_edge(VK_PRIOR)
+            || (allow_punct && check_edge(VK_NUMPAD2))
+            || (alt_down && check_edge(VK_F3))
+        {
+            vtbl_edge_mask |= 1 << 4;
+        }
+    }
+
+    // Bit 5: Toggle Master Omega Shader Bypass ('\' | End | Home | Num3 | Alt+F4)
+    if (allow_punct && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_OEM_5))
+        || hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_END)
+        || hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_HOME)
+        || (allow_punct && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_NUMPAD3))
+        || (alt_down && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_F4))
+    {
+        cur_mask |= 1 << 5;
+        if (allow_punct && check_edge(VK_OEM_5))
+            || check_edge(VK_END)
+            || check_edge(VK_HOME)
+            || (allow_punct && check_edge(VK_NUMPAD3))
+            || (alt_down && check_edge(VK_F4))
+        {
+            vtbl_edge_mask |= 1 << 5;
+        }
+    }
+
+    // Bit 6: Toggle 250ms Skyrim Menu Auto-Fade (';' | Alt+F6)
+    if (allow_punct && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_OEM_1))
+        || (alt_down && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_F6))
+    {
+        cur_mask |= 1 << 6;
+        if (allow_punct && check_edge(VK_OEM_1)) || (alt_down && check_edge(VK_F6)) {
+            vtbl_edge_mask |= 1 << 6;
+        }
+    }
+
+    // Bit 7: Fire Live Thu'um Cymatic Shockwave (''' | Num5 | Alt+F7)
+    if (allow_punct && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_OEM_7))
+        || (allow_punct && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_NUMPAD5))
+        || (alt_down && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_F7))
+    {
+        cur_mask |= 1 << 7;
+        if (allow_punct && check_edge(VK_OEM_7))
+            || (allow_punct && check_edge(VK_NUMPAD5))
+            || (alt_down && check_edge(VK_F7))
+        {
+            vtbl_edge_mask |= 1 << 7;
+        }
+    }
+
+    // Bit 8: Cycle Spell-School Chromatic Tint 0..5 ('=' | Num6)
+    if (allow_punct && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_OEM_PLUS))
+        || (allow_punct && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_NUMPAD6))
+    {
+        cur_mask |= 1 << 8;
+        if (allow_punct && check_edge(VK_OEM_PLUS)) || (allow_punct && check_edge(VK_NUMPAD6)) {
+            vtbl_edge_mask |= 1 << 8;
+        }
+    }
+
+    // Bit 9: Cycle HDR Bloom & Aurora Gain ('-' | Num7)
+    if (allow_punct && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_OEM_MINUS))
+        || (allow_punct && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_NUMPAD7))
+    {
+        cur_mask |= 1 << 9;
+        if (allow_punct && check_edge(VK_OEM_MINUS)) || (allow_punct && check_edge(VK_NUMPAD7)) {
+            vtbl_edge_mask |= 1 << 9;
+        }
+    }
+
+    // Bit 10: Toggle Live Rahu-Ketu Nodal Eclipse Preview (Num8 | Alt+F11) -> U24.w
+    if (allow_punct && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_NUMPAD8))
+        || (alt_down && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_F11))
+    {
+        cur_mask |= 1 << 10;
+        if (allow_punct && check_edge(VK_NUMPAD8)) || (alt_down && check_edge(VK_F11)) {
+            vtbl_edge_mask |= 1 << 10;
+        }
+    }
+
+    // Bit 11: Reset All Runtime Multipliers & Modes to Defaults (Num0 | Alt+Backspace)
+    if (allow_punct && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_NUMPAD0))
+        || (alt_down && hw_or_runtime_key_down(runtime, fn_down, fn_async, fg_ok, VK_BACK))
+    {
+        cur_mask |= 1 << 11;
+        if (allow_punct && check_edge(VK_NUMPAD0)) || (alt_down && check_edge(VK_BACK)) {
+            vtbl_edge_mask |= 1 << 11;
+        }
+    }
+
+    let prev_mask = G_PREV_KEY_MASK.swap(cur_mask, Ordering::AcqRel);
+    let rising_raw = (cur_mask & !prev_mask) | vtbl_edge_mask;
+
+    if (rising_raw & (1 << 0)) != 0 {
         let prev_c = G_CONSOLE_OPEN.load(Ordering::Relaxed);
         G_CONSOLE_OPEN.store(!prev_c, Ordering::Relaxed);
     }
-    if runtime_key_pressed(runtime, fn_press, VK_ESCAPE) {
+    if (rising_raw & (1 << 1)) != 0 {
         G_CONSOLE_OPEN.store(false, Ordering::Relaxed);
     }
 
-    let alt_down = runtime_key_down(runtime, fn_down, VK_MENU)
-        || runtime_key_down(runtime, fn_down, VK_LMENU)
-        || runtime_key_down(runtime, fn_down, VK_RMENU);
-    let allow_punct = !G_CONSOLE_OPEN.load(Ordering::Relaxed) && !alt_down;
+    let action_rising = rising_raw & 0x0FFC;
+    let now_ms = GetTickCount64();
+    let prev_ms = G_LAST_HOTKEY_TICK64.load(Ordering::Relaxed);
+    let debounce_ok = debounce_ms == 0 || prev_ms == 0 || now_ms >= prev_ms.wrapping_add(debounce_ms);
+    let fired = if action_rising != 0 && debounce_ok {
+        G_LAST_HOTKEY_TICK64.store(now_ms, Ordering::Release);
+        action_rising
+    } else {
+        0
+    };
 
     let mut mutated = false;
 
-    // 1. Toggle 28px Top Diagnostics HUD Strip (F10 | Insert | Alt+F2) -> U24.x
-    if runtime_key_pressed(runtime, fn_press, VK_F10)
-        || runtime_key_pressed(runtime, fn_press, VK_INSERT)
-        || (alt_down && runtime_key_pressed(runtime, fn_press, VK_F2))
-    {
+    // 1. Toggle 28px Top Diagnostics HUD Strip -> U24.x
+    if (fired & (1 << 2)) != 0 {
         let cur = ptr::read_volatile(view.add(EXT_OFFSET + 64) as *const f32);
         let next = if cur >= 0.5 { 0.0f32 } else { 1.0f32 };
         ptr::write_volatile(view.add(EXT_OFFSET + 64) as *mut f32, next);
         mutated = true;
     }
 
-    // 2. Cycle Aesthetic Persona 0..3 (']' | F11 | PageDown | Alt+F8) -> U20.xyz
-    if (allow_punct && runtime_key_pressed(runtime, fn_press, VK_OEM_6))
-        || runtime_key_pressed(runtime, fn_press, VK_F11)
-        || runtime_key_pressed(runtime, fn_press, VK_NEXT)
-        || (alt_down && runtime_key_pressed(runtime, fn_press, VK_F8))
-    {
+    // 2. Cycle Aesthetic Persona 0..3 -> U20.xyz
+    if (fired & (1 << 3)) != 0 {
         let cur_f = ptr::read_volatile(view.add(EXT_OFFSET + 0) as *const f32);
         let cur_i = if cur_f < 0.0 { 0i32 } else { (cur_f + 0.5) as i32 };
         let next_i = (cur_i + 1) & 3;
@@ -787,11 +1347,8 @@ unsafe fn poll_runtime_hotkeys_on_bus(
         mutated = true;
     }
 
-    // 3. Cycle 8-Mode Symmetry 0..7 ('[' | PageUp | Alt+F3) -> U26.x
-    if (allow_punct && runtime_key_pressed(runtime, fn_press, VK_OEM_4))
-        || runtime_key_pressed(runtime, fn_press, VK_PRIOR)
-        || (alt_down && runtime_key_pressed(runtime, fn_press, VK_F3))
-    {
+    // 3. Cycle 8-Mode Symmetry 0..7 -> U26.x
+    if (fired & (1 << 4)) != 0 {
         let ov_f = ptr::read_volatile(view.add(EXT_OFFSET + 96) as *const f32);
         let base_f = if ov_f >= -0.25 {
             ov_f
@@ -804,21 +1361,16 @@ unsafe fn poll_runtime_hotkeys_on_bus(
         mutated = true;
     }
 
-    // 4. Toggle Master Omega Shader Bypass ('\' | End | Alt+F5) -> U24.y
-    if (allow_punct && runtime_key_pressed(runtime, fn_press, VK_OEM_5))
-        || runtime_key_pressed(runtime, fn_press, VK_END)
-        || (alt_down && runtime_key_pressed(runtime, fn_press, VK_F5))
-    {
+    // 4. Toggle Master Omega Shader Bypass -> U24.y
+    if (fired & (1 << 5)) != 0 {
         let cur = ptr::read_volatile(view.add(EXT_OFFSET + 68) as *const f32);
         let next = if cur >= 0.5 { 0.0f32 } else { 1.0f32 };
         ptr::write_volatile(view.add(EXT_OFFSET + 68) as *mut f32, next);
         mutated = true;
     }
 
-    // 5. Toggle 250ms Skyrim Menu Auto-Fade (';' | Alt+F6) -> U24.z
-    if (allow_punct && runtime_key_pressed(runtime, fn_press, VK_OEM_1))
-        || (alt_down && runtime_key_pressed(runtime, fn_press, VK_F6))
-    {
+    // 5. Toggle 250ms Skyrim Menu Auto-Fade -> U24.z
+    if (fired & (1 << 6)) != 0 {
         let cur = ptr::read_volatile(view.add(EXT_OFFSET + 72) as *const f32);
         let next = if cur >= 0.5 { 0.0f32 } else { 1.0f32 };
         ptr::write_volatile(view.add(EXT_OFFSET + 72) as *mut f32, next);
@@ -828,10 +1380,8 @@ unsafe fn poll_runtime_hotkeys_on_bus(
         mutated = true;
     }
 
-    // 6. Fire Live Thu'um Cymatic Shockwave (''' | Alt+F7) -> U26.w + standalone wavefront
-    if (allow_punct && runtime_key_pressed(runtime, fn_press, VK_OEM_7))
-        || (alt_down && runtime_key_pressed(runtime, fn_press, VK_F7))
-    {
+    // 6. Fire Live Thu'um Cymatic Shockwave -> U26.w + standalone wavefront
+    if (fired & (1 << 7)) != 0 {
         let cur_trig = ptr::read_volatile(view.add(EXT_OFFSET + 108) as *const f32);
         let next_trig = if cur_trig >= 1.0 && cur_trig < 10000.0 { cur_trig + 1.0 } else { 1.0 };
         ptr::write_volatile(view.add(EXT_OFFSET + 108) as *mut f32, next_trig);
@@ -840,10 +1390,8 @@ unsafe fn poll_runtime_hotkeys_on_bus(
         mutated = true;
     }
 
-    // 7. Cycle & Pulse Spell-School Chromatic Tint 0..5 ('=' | Alt+F9) -> U21.zw
-    if (allow_punct && runtime_key_pressed(runtime, fn_press, VK_OEM_PLUS))
-        || (alt_down && runtime_key_pressed(runtime, fn_press, VK_F9))
-    {
+    // 7. Cycle & Pulse Spell-School Chromatic Tint 0..5 -> U21.zw
+    if (fired & (1 << 8)) != 0 {
         let cur_sp_f = ptr::read_volatile(view.add(EXT_OFFSET + 24) as *const f32);
         let cur_sp = if cur_sp_f < 0.0 { 0u32 } else { (cur_sp_f + 0.5) as u32 };
         let next_sp = (cur_sp + 1) % 6;
@@ -862,8 +1410,8 @@ unsafe fn poll_runtime_hotkeys_on_bus(
         }
     }
 
-    // 8. Cycle HDR Dual-Kawase Bloom & Aurora Gain ('-') -> U20.w & U26.y
-    if allow_punct && runtime_key_pressed(runtime, fn_press, VK_OEM_MINUS) {
+    // 8. Cycle HDR Dual-Kawase Bloom & Aurora Gain -> U20.w & U26.y
+    if (fired & (1 << 9)) != 0 {
         let cur_hdr = ptr::read_volatile(view.add(EXT_OFFSET + 12) as *const f32);
         let next_hdr = if cur_hdr < 0.80 {
             1.00f32
@@ -874,6 +1422,20 @@ unsafe fn poll_runtime_hotkeys_on_bus(
         };
         ptr::write_volatile(view.add(EXT_OFFSET + 12) as *mut f32, next_hdr);
         ptr::write_volatile(view.add(EXT_OFFSET + 100) as *mut f32, next_hdr);
+        mutated = true;
+    }
+
+    // 9. Toggle Live Rahu-Ketu Nodal Eclipse Preview (Num8 | Alt+F11) -> U24.w
+    if (fired & (1 << 10)) != 0 {
+        let cur_ec = ptr::read_volatile(view.add(EXT_OFFSET + 76) as *const f32);
+        let next_ec = if cur_ec >= 0.5 { 0.0f32 } else { 1.0f32 };
+        ptr::write_volatile(view.add(EXT_OFFSET + 76) as *mut f32, next_ec);
+        mutated = true;
+    }
+
+    // 10. Reset All Runtime Multipliers & Modes to Defaults (Num0 | Alt+Backspace)
+    if (fired & (1 << 11)) != 0 {
+        seed_ext_v2_defaults(view);
         mutated = true;
     }
 
@@ -1204,14 +1766,16 @@ pub unsafe extern "system" fn AddonInit(addon_module: *mut c_void, reshade_modul
         return false;
     }
 
+    let ev_destroy = map_api_version_to_destroy_event(chosen_api);
     let (ev_begin, ev_reload) = map_api_version_to_events(chosen_api);
     G_RESHADE_MOD.store(host, Ordering::Release);
     G_NEGOTIATED_API.store(chosen_api, Ordering::Release);
+    G_EV_DESTROY.store(ev_destroy, Ordering::Release);
     G_EV_BEGIN.store(ev_begin, Ordering::Release);
     G_EV_RELOAD.store(ev_reload, Ordering::Release);
     purge_cached_uniform_handles();
 
-    reg_event(EV_DESTROY_EFFECT_RUNTIME, on_destroy_effect_runtime as *const c_void);
+    reg_event(ev_destroy, on_destroy_effect_runtime as *const c_void);
     reg_event(ev_begin, on_reshade_begin_effects as *const c_void);
     reg_event(ev_reload, on_reshade_reloaded_effects as *const c_void);
     G_REGISTERED.store(true, Ordering::Release);
@@ -1231,7 +1795,7 @@ pub unsafe extern "system" fn AddonUninit(addon_module: *mut c_void, reshade_mod
             let p_un_ev = GetProcAddress(host, b"ReShadeUnregisterEvent\0".as_ptr());
             if !p_un_ev.is_null() {
                 let un_ev: FnReShadeUnregisterEvent = core::mem::transmute(p_un_ev);
-                un_ev(EV_DESTROY_EFFECT_RUNTIME, on_destroy_effect_runtime as *const c_void);
+                un_ev(G_EV_DESTROY.load(Ordering::Relaxed), on_destroy_effect_runtime as *const c_void);
                 un_ev(G_EV_BEGIN.load(Ordering::Relaxed), on_reshade_begin_effects as *const c_void);
                 un_ev(G_EV_RELOAD.load(Ordering::Relaxed), on_reshade_reloaded_effects as *const c_void);
             }
@@ -1333,11 +1897,54 @@ pub unsafe extern "C" fn OmegaAddonReadLastSnapshot112(out_floats112: *mut f32) 
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn OmegaAddonConfigureHotkeys(enable: u32, debounce_ms: u32) {
+    G_ENABLE_KB_HOTKEYS.store(enable != 0, Ordering::Release);
+    G_HOTKEY_DEBOUNCE_MS.store(debounce_ms as u64, Ordering::Release);
+    G_PREV_KEY_MASK.store(0, Ordering::Release);
+    G_LAST_HOTKEY_TICK64.store(0, Ordering::Release);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn OmegaAddonApplyMcmIniUtf16(
+    ini_path_utf16: *const u16,
+    custom_map_utf16: *const u16,
+    is_user_override: u32,
+) -> u32 {
+    if ini_path_utf16.is_null() {
+        return 0;
+    }
+    let mut env_mmf_buf = [0u16; 96];
+    let name_ptr = if custom_map_utf16.is_null() {
+        resolve_default_or_env_mmf_utf16(env_mmf_buf.as_mut_ptr(), 96)
+    } else {
+        custom_map_utf16
+    };
+    let (h, v, w) = open_view_for_name(name_ptr, true);
+    if v.is_null() {
+        return 0;
+    }
+    if w {
+        apply_single_mcm_ini_utf16(ini_path_utf16, v, is_user_override != 0);
+    }
+    UnmapViewOfFile(v as *const c_void);
+    CloseHandle(h);
+    if w { 1 } else { 0 }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn OmegaAddonResetCache() {
+    release_mmf_handles();
     purge_cached_uniform_handles();
     G_LAST_QPC.store(0, Ordering::Release);
     G_LAST_DT_BITS.store(0.0166667f32.to_bits(), Ordering::Release);
     G_CONSOLE_OPEN.store(false, Ordering::Release);
     G_ADDON_THUUM_ACTIVE.store(false, Ordering::Release);
+    G_PREV_KEY_MASK.store(0, Ordering::Release);
+    G_LAST_HOTKEY_TICK64.store(0, Ordering::Release);
+    G_HOTKEY_DEBOUNCE_MS.store(95, Ordering::Release);
+    G_ENABLE_KB_HOTKEYS.store(true, Ordering::Release);
+    G_LAST_MCM_STAMP.store(0, Ordering::Release);
+    G_MCM_POLL_DIV.store(0, Ordering::Release);
+    G_LAST_MCM_SHOCK.store(0xFFFF_FFFF, Ordering::Release);
     G_NEGOTIATED_API.store(20, Ordering::Release);
 }

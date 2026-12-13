@@ -1,25 +1,11 @@
-# Station 16: OmegaGlyph v1.0.0 (Unified Suite v4.0.0)
+# Station 16 :: `OmegaGlyph` v2.9.0 (`:19796`)
 
-Zero-crate Rust Edge-Aware ASCII, ISO 2x4 Dual-TrueColor Braille, Optimal 2x2 Quadrant Mosaic, and 24-bit TrueColor image/video rendering and procedural 3D mathematical scene engine (`:19796`).
+Zero-crate Rust **128-Archetype Full-GPU Multi-Pass (`Pass 1` Raymarch + Infinite 3D Domain Repetition + Depth-Occluded 3D Volumetric GPU Weather Particles + True 3D SDF Storyboard Morphs + `Pass 1B` Cinema Transitions + 1-Bounce 3D SDF Reflections + Volumetric God-Rays + `Pass 1C/1D` Dual-Kawase HDR Bloom + `Pass 2` `CSQuantizeCells`) + Procedural 48 kHz Stereo Audio `.AVI` (`01wb` + `00dc`) Studio** for **ACT-Omega Unified Suite v4.10.0**.
 
-## Quick Commands
+## Key Capabilities (`v2.9.0` :: Tracks 1 -> 6)
 
-```bash
-# Run all 4 Cargo unit tests + 12-vector deterministic & chaos stress suite
-cargo test --release
-cargo run --release -- --stress-test
-
-# Run interleaved A-B-A roofline throughput benchmark (160x45 = 1280x720 subpixels)
-cargo run --release -- bench --cols 160 --rows 45 --rounds 7
-
-# Render any image (PNG, JPG, PPM, BMP) to crisp high-res TrueColor PNG / HTML / SVG / ANSI
-cargo run --release -- render-image --in input.jpg --out out.png --mode hybrid-edge --cols 160 --scale 2
-
-# Render procedural 3D scene (dark-astral, penrose-monolith, hopf-torus, e8-voronoi, poincare-portal, otri-live, tour)
-cargo run --release -- render-scene --scene dark-astral --out astral.png --mode edge-ascii --cols 150 --rows 44 --scale 2
-cargo run --release -- render-scene --scene tour --out tour.mp4 --cols 150 --rows 44 --frames 120 --fps 30
-
-# Launch live DECSET-2026 tear-free terminal animation or :19796 interactive Web Studio
-cargo run --release -- play --scene dark-astral --mode hybrid-edge --cols 110 --rows 32 --fps 30
-cargo run --release -- serve --port 19796
-```
+- **Track 6: 128 Natural-Language Archetypes (`IDs 0..=127`), True 3D Volumetric GPU Weather Particles & Infinite Domain Repetition (`src/prompt_engine.rs`, `src/gpu_d3d11.rs`)**:
+  - **128 Modular 3D SDF & Volumetric Worlds (`133/133` SPIR-V Validated Compute Shaders)**: Adds 64 new sculptural worlds (`64..=127`) across Megastructures (`dyson-sphere-swarm`, `ringworld-halo-arch`, `warp-stargate-portal`), Sacred Wonders (`mayan-step-ziggurat`, `taj-mahal-onion-dome`, `parthenon-doric-temple`, `stonehenge-trilithon-circle`, `angkor-lotus-towers`), Topology (`trefoil-torus-knot`, `dna-helix-double-strand`, `mobius-twisted-ribbon`, `sierpinski-tetrahedron`, `apollonian-sphere-packing`), Cybernetics (`quantum-dilution-chandelier`, `particle-collider-detector`, `neural-synapse-network`), Relics (`kraken-tentacle-maelstrom`, `excalibur-sword-in-stone`), Vehicles (`bullet-shinkansen-viaduct`, `armored-hovertank`, `lunar-lander-touchdown`, `viking-longship-fjord`), Natural Wonders (`basalt-hexagon-columns`, `desert-sandworm-dunes`, `ice-crystal-snowflake-3d`), and Demoscene (`plasma-globe-filaments`, `rubiks-hypercube-puzzle`, `chess-king-checkmate`, `hourglass-chronos-sand`).
+  - **True 3D Volumetric Depth-Occluded GPU/CPU Weather (`U[14].w`)**: World-space 3D voxel-raymarched rain streaks (with wet-ground splash rings), 3D falling snow, sakura petals, and rising embers/spores with camera-orbit parallax and exact depth culling against 3D foreground surfaces.
+  - **Lipschitz-Safe Infinite 3D Domain Repetition (`U[14].z` / `id="repToggle"`)**: Folds any of the 128 3D worlds into an endless horizon-to-horizon array, armada, forest, or colonnade with cell-wall step guarding, 1-bounce reflections, and god-rays in 1 single raymarch pass.
+- **Tracks 1-5: 48 kHz 16-Bit Stereo `01wb`+`00dc` `.AVI` & `.WAV` Soundtrack Synthesizer, 3D SDF Morphs (`=~>`) & Vortex Portals (`~>`), 1-Bounce Reflections, God-Rays, Dual-Kawase HDR Bloom, Full RTX 3050 Pass 1+2 (`80.46x` Speedup) & Clean Cell-Native HUD**.

@@ -101,7 +101,7 @@ mod zero_crt {
     }
 }
 
-#[link(name = "kernel32")]
+#[cfg_attr(target_os = "windows", link(name = "kernel32"))]
 extern "system" {
     fn DisableThreadLibraryCalls(module: *mut c_void) -> i32;
     fn GetProcAddress(module: *mut c_void, proc_name: *const u8) -> *mut c_void;
@@ -379,8 +379,19 @@ unsafe fn rebuild_vtable(_api_ver: u32) {
 }
 
 #[inline]
+fn expected_destroy_for_api(api_ver: u32) -> u32 {
+    if api_ver >= 20 {
+        10
+    } else {
+        11
+    }
+}
+
+#[inline]
 fn expected_events_for_api(api_ver: u32) -> (u32, u32) {
-    if api_ver >= 13 {
+    if api_ver >= 20 {
+        (76, 78)
+    } else if api_ver >= 13 {
         (86, 88)
     } else if api_ver == 12 {
         (83, 85)
@@ -427,8 +438,9 @@ pub unsafe extern "C" fn ReShadeUnregisterAddon(_addon_module: *mut c_void) {
 #[no_mangle]
 pub unsafe extern "C" fn ReShadeRegisterEvent(ev: u32, callback: *const c_void) {
     let ver = G_NEGOTIATED_VER.load(Ordering::Acquire);
+    let ev_destroy = expected_destroy_for_api(ver);
     let (ev_begin, ev_reload) = expected_events_for_api(ver);
-    if ev == 11 {
+    if ev == ev_destroy {
         G_CB_DESTROY_RT.store(callback as *mut c_void, Ordering::Release);
     } else if ev == ev_begin {
         G_CB_BEGIN.store(callback as *mut c_void, Ordering::Release);
@@ -440,8 +452,9 @@ pub unsafe extern "C" fn ReShadeRegisterEvent(ev: u32, callback: *const c_void) 
 #[no_mangle]
 pub unsafe extern "C" fn ReShadeUnregisterEvent(ev: u32, _callback: *const c_void) {
     let ver = G_NEGOTIATED_VER.load(Ordering::Acquire);
+    let ev_destroy = expected_destroy_for_api(ver);
     let (ev_begin, ev_reload) = expected_events_for_api(ver);
-    if ev == 11 {
+    if ev == ev_destroy {
         G_CB_DESTROY_RT.store(ptr::null_mut(), Ordering::Release);
     } else if ev == ev_begin {
         G_CB_BEGIN.store(ptr::null_mut(), Ordering::Release);

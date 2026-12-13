@@ -5,6 +5,15 @@
 *.addon32
 *.pdb
 *.obj
+!17_omega_game/assets/
+!17_omega_game/assets/**
+!17_omega_game/assets/*.obj
+!17_omega_game/assets/**/*.obj
+!17_omega_game/assets/**/*.mtl
+!17_omega_game/assets/**/*.tga
+!17_omega_game/assets/**/*.bmp
+!17_omega_game/levels/
+!17_omega_game/levels/**
 *.o
 *.a
 *.lib
@@ -45,6 +54,10 @@ icons/*.ico
 *.avi
 *.mp4
 *.wav
+17_omega_game/recordings/
+17_omega_game/saves/
+17_omega_game/shader_cache/
+16_omega_glyph/shader_cache/
 
 # OS / IDE metadata
 .vs/

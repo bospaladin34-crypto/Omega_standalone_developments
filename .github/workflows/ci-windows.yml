@@ -2,9 +2,9 @@ name: Omega Unified Labs Windows CI
 
 on:
   push:
-    branches: [ vesper_production, main ]
+    branches: [ vesper_production, project_turyn, main ]
   pull_request:
-    branches: [ vesper_production, main ]
+    branches: [ vesper_production, project_turyn, main ]
 
 permissions:
   contents: read

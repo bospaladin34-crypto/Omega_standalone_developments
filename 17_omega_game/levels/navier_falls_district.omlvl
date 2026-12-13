@@ -1,0 +1,51 @@
+OMLVL 1
+# Station 17 Project: Turyn v1.8.0 Hybrid .OBJ + 3D SDF/256-CSG Level File
+title Navier Falls: Hydro-Metropolis Free-Roam District
+biome NavierFallsCity
+spawn -9.5000 2.3000 -24.0000 0.2200
+grid_snap 0.50
+obj ARCH-GATE.OBJ 2 0.0000 0.0000 -13.0000 1.5708 1.1800 0.5200
+obj ARCH-GATE.OBJ 2 0.0000 5.2000 1.0000 0.0000 1.1200 0.1600
+obj HEX-CRATE.OBJ 1 -11.4000 0.0000 -16.5000 0.3000 1.0200 0.1400
+obj HEX-CRATE.OBJ 1 11.4000 0.0000 6.5000 -0.3500 1.0200 0.5600
+enemy StrikerMech -9.6000 0.6000 -8.5000 3.1416
+enemy SkitterSpider 0.4000 0.5000 -12.6000 -1.5708
+enemy CyberDrone 2.2000 7.6000 -6.0000 3.4416
+enemy ArtilleryTurret 0.0000 5.8000 1.2000 3.1416
+enemy VoidWraith 9.8000 2.2000 5.5000 3.5416
+enemy SkitterSpider -19.6000 12.1000 -12.0000 0.0000
+enemy StrikerMech -24.2000 12.5000 0.0000 1.5708
+enemy ArtilleryTurret 2.5000 20.1000 0.0000 3.1416
+enemy VoidWraith 21.4000 21.0000 18.0000 -1.5708
+enemy CyberDrone -6.0000 25.5000 16.0000 3.1416
+enemy StrikerMech -54.0000 8.9000 -12.0000 0.0000
+enemy ArtilleryTurret 54.0000 8.9000 12.0000 3.1416
+enemy OmegaOverlord 0.0000 2.2000 -59.0000 0.0000
+enemy SkitterSpider -14.2000 -7.2000 -12.0000 0.0000
+enemy VoidWraith 4.8000 -6.2000 0.0000 -1.5708
+enemy OmegaOverlord -54.0000 10.6000 8.5000 3.1416
+enemy SkitterSpider -54.0000 8.9000 -3.5000 0.0000
+enemy CyberDrone 54.0000 11.4000 -4.0000 0.0000
+enemy StrikerMech 54.0000 8.9000 5.0000 3.1416
+pickup 0.0000 1.2000 -13.0000 45.00
+pickup 0.0000 6.4000 1.0000 50.00
+pickup 19.5000 12.6000 18.0000 65.00
+pickup 0.0000 20.6000 0.0000 65.00
+pickup -24.2000 27.8000 -18.0000 75.00
+pickup -54.0000 9.8000 0.0000 65.00
+pickup 0.0000 1.4000 -64.5000 75.00
+trigger upgrade_bench 1 6.8000 0.0000 -19.5000 -0.3500 3.0000
+trigger dossier 4 -6.8000 0.0000 -19.5000 0.3500 2.6000
+trigger dossier 5 -4.2000 19.6000 40.5000 3.1416 2.8000
+trigger dossier 7 4.4000 0.0000 -66.2000 -0.4500 2.8000
+trigger dossier 8 3.2000 -7.1300 0.0000 -1.5708 2.8000
+trigger dossier 9 6.8000 19.6000 40.5000 3.1416 2.8000
+trigger relic_cache 1 0.0000 -7.1300 0.0000 0.0000 2.8000
+bulkhead -19.8000 0.0000 -1.5000 0.0000 1.0000 120.00
+bulkhead -22.2000 12.0500 0.0000 1.5708 0.9500 110.00
+grav_vol pos_x -17.6000 10.2000 0.0000 2.2000 9.4000 3.2000
+portal pair 1 pos_y -16.2000 0.0000 -9.5000 1.5708
+portal pair 1 pos_y 19.2000 11.6000 18.0000 -1.9208
+portal pair 2 pos_y 8.2000 5.2000 1.0000 -1.5708
+portal pair 2 pos_y -24.2000 26.8000 -18.0000 0.4500
+portal sector 0 pos_y -15.5000 0.0000 -31.5000 0.0000

@@ -102,7 +102,7 @@ mod zero_crt {
     }
 }
 
-#[link(name = "kernel32")]
+#[cfg_attr(target_os = "windows", link(name = "kernel32"))]
 extern "system" {
     fn DisableThreadLibraryCalls(module: *mut c_void) -> i32;
     fn GetProcAddress(module: *mut c_void, proc_name: *const u8) -> *mut c_void;
@@ -195,7 +195,7 @@ static G_MESSAGING_IFACE: MockSkseMessagingInterface = MockSkseMessagingInterfac
 };
 
 unsafe extern "C" fn mock_query_interface(id: u32) -> *mut c_void {
-    if id == 3 {
+    if id == 5 || id == 3 {
         return (&G_MESSAGING_IFACE as *const MockSkseMessagingInterface) as *mut c_void;
     }
     ptr::null_mut()

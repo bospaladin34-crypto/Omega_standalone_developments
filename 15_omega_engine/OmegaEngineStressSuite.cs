@@ -109,6 +109,7 @@ namespace OmegaTriEngine
                 AddVec(sum, RunV43_Phase2PersonasAndMultiPassHdrFx());
                 AddVec(sum, RunV44_WaterElevationAndSpellChromaBus(tempDir));
                 AddVec(sum, RunV45_InGameNativeReshadeHotkeys());
+                AddVec(sum, RunV46_SovereignPerfAndJyotishaSiderealBus(tempDir));
                 AddVec(sum, RunV12_Sub70MbWorkingSetGate(out sum.TrimmedWorkingSetMb));
             }
             finally
@@ -3569,6 +3570,21 @@ namespace OmegaTriEngine
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate uint FnOmegaAddonGetHotkeyEventCount();
 
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void FnOmegaAddonConfigureHotkeys(uint enable, uint debounceMs);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate uint FnOmegaAddonApplyMcmIniUtf16(
+            [MarshalAs(UnmanagedType.LPWStr)] string iniPathUtf16,
+            [MarshalAs(UnmanagedType.LPWStr)] string customMapUtf16,
+            uint isUserOverride);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void FnOmegaSkseComputeSiderealEphemeris(float gameDaysPassed, float gameHour, float[] outSidereal8);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void FnOmegaSkseGetGovernorDiagnostics(uint[] outGov8);
+
         private static void InvokeReadUniforms112(FnMockReShadeReadUniforms112 fnRead, float[] dst112)
         {
             IntPtr pBuf = Marshal.AllocHGlobal(112 * 4);
@@ -3658,7 +3674,12 @@ namespace OmegaTriEngine
                     bus.WriteTopBarControls(true, true, true, false, -1, 1.0f, 1.0f, false);
                     bus.WritePhase2PersonaAndWorldCoupling(0, 1.0f, 0.14f, 1.0f, -0.14f, 1.0f, 0, 0.0f);
 
+                    IntPtr pHkCfg = GetProcAddress(hAddon, "OmegaAddonConfigureHotkeys");
+                    FnOmegaAddonConfigureHotkeys fnHkCfg = (pHkCfg != IntPtr.Zero)
+                        ? (FnOmegaAddonConfigureHotkeys)Marshal.GetDelegateForFunctionPointer(pHkCfg, typeof(FnOmegaAddonConfigureHotkeys))
+                        : null;
                     fnReset();
+                    if (fnHkCfg != null) fnHkCfg(1u, 0u);
                     fnCfg(20u, 1u);
                     fnSlots(28u);
                     uint api = fnAttach(hAddon, hHost);
@@ -3737,6 +3758,7 @@ namespace OmegaTriEngine
                     }
                     finally
                     {
+                        if (fnHkCfg != null) fnHkCfg(1u, 95u);
                         fnDetach(hAddon, hHost);
                         fnCfg(20u, 1u);
                     }
@@ -3746,6 +3768,169 @@ namespace OmegaTriEngine
             {
                 FreeLibrary(hAddon);
                 FreeLibrary(hHost);
+            }
+        }
+
+        private static EngineStressVector RunV46_SovereignPerfAndJyotishaSiderealBus(string tempDir)
+        {
+            EngineStressVector v = new EngineStressVector();
+            v.Code = "V46_SOVEREIGN_PERF_AND_JYOTISHA_U22_U23";
+            v.Trials = 384;
+
+            string skseDll  = OmegaEngineHlslAndReshade.FindCompiledSkseBridgeDllPath();
+            string addonDll = OmegaEngineHlslAndReshade.FindCompiledAddon64Path();
+            string hostDll  = OmegaEngineHlslAndReshade.FindCompiledMockHost64Path();
+            if (string.IsNullOrEmpty(skseDll) || !File.Exists(skseDll) ||
+                string.IsNullOrEmpty(addonDll) || !File.Exists(addonDll) ||
+                string.IsNullOrEmpty(hostDll) || !File.Exists(hostDll))
+            {
+                v.Detail = "Missing compiled SKSE64 / Addon64 / MockHost64 binaries in V46";
+                return v;
+            }
+
+            IntPtr hSkse  = LoadLibraryW(skseDll);
+            IntPtr hAddon = LoadLibraryW(addonDll);
+            IntPtr hHost  = LoadLibraryW(hostDll);
+            if (hSkse == IntPtr.Zero || hAddon == IntPtr.Zero || hHost == IntPtr.Zero)
+            {
+                if (hHost != IntPtr.Zero) FreeLibrary(hHost);
+                if (hAddon != IntPtr.Zero) FreeLibrary(hAddon);
+                if (hSkse != IntPtr.Zero) FreeLibrary(hSkse);
+                v.Detail = "LoadLibraryW failed in V46";
+                return v;
+            }
+
+            try
+            {
+                IntPtr pSid   = GetProcAddress(hSkse, "OmegaSkseComputeSiderealEphemeris");
+                IntPtr pGov   = GetProcAddress(hSkse, "OmegaSkseGetGovernorDiagnostics");
+                IntPtr pParse = GetProcAddress(hSkse, "OmegaSkseParsePapyrusTraceLine");
+                IntPtr pMcm   = GetProcAddress(hAddon, "OmegaAddonApplyMcmIniUtf16");
+                IntPtr pHkCfg = GetProcAddress(hAddon, "OmegaAddonConfigureHotkeys");
+                IntPtr pReset = GetProcAddress(hAddon, "OmegaAddonResetCache");
+                IntPtr pCfg   = GetProcAddress(hHost, "MockReShadeConfigure");
+                IntPtr pSlots = GetProcAddress(hHost, "MockReShadeSetSlotCount");
+                IntPtr pQueue = GetProcAddress(hHost, "MockReShadeQueueKeyPress");
+                IntPtr pAtt   = GetProcAddress(hHost, "MockReShadeAttachAddon");
+                IntPtr pBeg   = GetProcAddress(hHost, "MockReShadeFireBeginEffects");
+                IntPtr pRd112 = GetProcAddress(hHost, "MockReShadeReadUniforms112");
+                IntPtr pDet   = GetProcAddress(hHost, "MockReShadeDetachAddon");
+
+                if (pSid == IntPtr.Zero || pGov == IntPtr.Zero || pParse == IntPtr.Zero ||
+                    pMcm == IntPtr.Zero || pHkCfg == IntPtr.Zero || pReset == IntPtr.Zero)
+                {
+                    v.Detail = "Missing v2.3.0 / v1.9.2 exports (Sidereal / Governor / MCM)";
+                    return v;
+                }
+
+                FnOmegaSkseComputeSiderealEphemeris fnSid = (FnOmegaSkseComputeSiderealEphemeris)Marshal.GetDelegateForFunctionPointer(pSid, typeof(FnOmegaSkseComputeSiderealEphemeris));
+                FnOmegaSkseGetGovernorDiagnostics fnGov = (FnOmegaSkseGetGovernorDiagnostics)Marshal.GetDelegateForFunctionPointer(pGov, typeof(FnOmegaSkseGetGovernorDiagnostics));
+                FnOmegaSkseParsePapyrusTraceLine fnParse = (FnOmegaSkseParsePapyrusTraceLine)Marshal.GetDelegateForFunctionPointer(pParse, typeof(FnOmegaSkseParsePapyrusTraceLine));
+                FnOmegaAddonApplyMcmIniUtf16 fnMcm = (FnOmegaAddonApplyMcmIniUtf16)Marshal.GetDelegateForFunctionPointer(pMcm, typeof(FnOmegaAddonApplyMcmIniUtf16));
+                FnOmegaAddonConfigureHotkeys fnHkCfg = (FnOmegaAddonConfigureHotkeys)Marshal.GetDelegateForFunctionPointer(pHkCfg, typeof(FnOmegaAddonConfigureHotkeys));
+                FnOmegaAddonResetCache fnReset = (FnOmegaAddonResetCache)Marshal.GetDelegateForFunctionPointer(pReset, typeof(FnOmegaAddonResetCache));
+                FnMockReShadeConfigure fnCfg = (FnMockReShadeConfigure)Marshal.GetDelegateForFunctionPointer(pCfg, typeof(FnMockReShadeConfigure));
+                FnMockReShadeSetSlotCount fnSlots = (FnMockReShadeSetSlotCount)Marshal.GetDelegateForFunctionPointer(pSlots, typeof(FnMockReShadeSetSlotCount));
+                FnMockReShadeQueueKeyPress fnQueue = (FnMockReShadeQueueKeyPress)Marshal.GetDelegateForFunctionPointer(pQueue, typeof(FnMockReShadeQueueKeyPress));
+                FnMockReShadeAttachAddon fnAtt = (FnMockReShadeAttachAddon)Marshal.GetDelegateForFunctionPointer(pAtt, typeof(FnMockReShadeAttachAddon));
+                FnMockReShadeFireBeginEffects fnBeg = (FnMockReShadeFireBeginEffects)Marshal.GetDelegateForFunctionPointer(pBeg, typeof(FnMockReShadeFireBeginEffects));
+                FnMockReShadeReadUniforms112 fnRd112 = (FnMockReShadeReadUniforms112)Marshal.GetDelegateForFunctionPointer(pRd112, typeof(FnMockReShadeReadUniforms112));
+                FnMockReShadeDetachAddon fnDet = (FnMockReShadeDetachAddon)Marshal.GetDelegateForFunctionPointer(pDet, typeof(FnMockReShadeDetachAddon));
+
+                // 1) Verify Lahiri (-24.20 deg) Nirayana ephemeris at Chitra/Spica (day=1.815) & Rahu-Masser eclipse (day=1.2964285)
+                float[] sidChitra = new float[8];
+                fnSid(1.815f, 0.0f, sidChitra);
+                float[] sidEclipse = new float[8];
+                fnSid(1.2964285f, 0.0f, sidEclipse);
+
+                bool chitraOk = Math.Abs(sidChitra[0] - 180.0f) < 0.08f &&
+                                (int)Math.Round(sidChitra[4]) == 6 &&
+                                (int)Math.Round(sidChitra[5]) == 13 &&
+                                (int)Math.Round(sidChitra[6]) == 3 &&
+                                (int)Math.Round(sidChitra[7]) == 4;
+                bool eclipseMathOk = sidEclipse[3] > 0.98f;
+
+                uint[] gov8 = new uint[8];
+                fnGov(gov8);
+
+                // 2) Verify 13-token OTW| Papyrus trace -> U22..U23 + MCM INI hot-sync + Num8/Num0 Numpad bindings across 512B OTRI v1.91!
+                string mapV46 = GetAuditBusMapName();
+                using (OmegaTriEngineUniformBus bus = new OmegaTriEngineUniformBus(mapV46))
+                {
+                    float[] u0 = BuildCanonicalTestUniforms(2560, 1440, 12.0f, 1);
+                    ulong seq; uint crc;
+                    bus.PublishSnapshot(u0, OmegaTriEngineUniformBus.MaskOmegaEngine, out seq, out crc);
+
+                    string otw13 = "[12/05/2026 - 12:30:00PM] OTW|140.0|-560.0|175.0|0.0|0.0|1089987|0|22.5|81415|39|1|1.2964285|7";
+                    byte[] otwBytes = Encoding.ASCII.GetBytes(otw13);
+                    uint otwRc = fnParse(otwBytes, (UIntPtr)otwBytes.Length, mapV46);
+
+                    string iniPath = Path.Combine(tempDir, "OmegaTriEngine_WorldBridge_V46.ini");
+                    File.WriteAllLines(iniPath, new string[] {
+                        "[Shader]",
+                        "iAestheticPersona=3",
+                        "fSkyRingsMult=2.25",
+                        "bDaytimeSkyRings=1",
+                        "fHdrBloomMult=1.65",
+                        "bEnableKeyboardHotkeys=1"
+                    }, Encoding.ASCII);
+                    uint mcmRc = fnMcm(iniPath, mapV46, 1u);
+
+                    fnReset();
+                    fnHkCfg(1u, 0u);
+                    fnCfg(20u, 1u);
+                    fnSlots(28u);
+                    uint api = fnAtt(hAddon, hHost);
+                    float[] snapA = new float[112];
+                    float[] snapB = new float[112];
+                    try
+                    {
+                        // Frame 1: Num8 (0x68) toggles Nodal Eclipse preview U24.w -> 1.0 while keeping MCM Persona=3 & Jyotisha U22/U23!
+                        fnQueue(0x68u, 0u);
+                        uint pushedA = fnBeg();
+                        InvokeReadUniforms112(fnRd112, snapA);
+
+                        // Frame 2: Num0 (0x60) resets runtime multipliers & modes back to defaults (Persona=0, U24.w=0, U25.w=1.0)!
+                        fnQueue(0x60u, 0u);
+                        uint pushedB = fnBeg();
+                        InvokeReadUniforms112(fnRd112, snapB);
+
+                        bool busJyotishaOk = ((otwRc & OmegaTriEngineUniformBus.MaskSkse64Bridge) != 0u) && (snapA[91] > 0.98f) && ((int)Math.Round(snapA[92]) >= 0) && ((int)Math.Round(snapA[94]) >= 1);
+                        bool mcmAndNum8Ok  = (api == 20u) && (mcmRc == 1u) && (pushedA == 28u) &&
+                                             Math.Abs(snapA[80] - 3.0f) < 0.02f &&
+                                             Math.Abs(snapA[83] - 1.65f) < 0.02f &&
+                                             Math.Abs(snapA[99] - 1.0f) < 0.02f &&
+                                             Math.Abs(snapA[103] - 2.25f) < 0.02f &&
+                                             Math.Abs(snapA[109] - 1.0f) < 0.02f;
+                        bool num0ResetOk   = (pushedB == 28u) &&
+                                             Math.Abs(snapB[80] - 0.0f) < 0.02f &&
+                                             Math.Abs(snapB[99] - 0.0f) < 0.02f &&
+                                             Math.Abs(snapB[103] - 1.0f) < 0.02f;
+
+                        v.Passed = chitraOk && eclipseMathOk && busJyotishaOk && mcmAndNum8Ok && num0ResetOk;
+                        v.Detail = v.Passed
+                            ? string.Format(CultureInfo.InvariantCulture,
+                                "Addon v2.3.0 EV[10/76/78] + SKSE v1.9.2 ok | Chitra={0:0.0}d R{1}/N{2}/P{3} | Eclipse={4:0.00} | MCM+Num8/Num0 ok",
+                                sidChitra[0], (int)Math.Round(sidChitra[4]), (int)Math.Round(sidChitra[5]), (int)Math.Round(sidChitra[6]), snapA[91])
+                            : string.Format(CultureInfo.InvariantCulture,
+                                "V46 fail: chi={0} ecl={1}({2:0.00}) jyo={3}({4:0.00}) mcm={5}(per={6:0.0},u24w={7:0.0},sr={8:0.00}) rst={9}({10:0.0})",
+                                chitraOk, eclipseMathOk, sidEclipse[3], busJyotishaOk, snapA[91], mcmAndNum8Ok,
+                                snapA[80], snapA[99], snapA[103], num0ResetOk, snapB[80]);
+                        return v;
+                    }
+                    finally
+                    {
+                        fnHkCfg(1u, 95u);
+                        fnDet(hAddon, hHost);
+                        fnCfg(20u, 1u);
+                    }
+                }
+            }
+            finally
+            {
+                FreeLibrary(hHost);
+                FreeLibrary(hAddon);
+                FreeLibrary(hSkse);
             }
         }
 

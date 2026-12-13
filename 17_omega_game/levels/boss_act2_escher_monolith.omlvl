@@ -1,0 +1,18 @@
+OMLVL 1
+# Station 17 Project: Turyn v1.8.0 Hybrid .OBJ + 3D SDF/256-CSG Level File
+title Act II Boss: The Sentient Escher Monolith
+biome CyberColosseum
+spawn 0.0000 2.2000 -21.5000 0.0000
+grid_snap 0.50
+csg_sub 0.0000 3.5000 0.0000 4.8000
+csg_sub 0.0000 7.5000 0.0000 4.8000
+csg_box -9.5000 2.2000 -13.5000 1.4500
+csg_box 9.5000 2.2000 -13.5000 1.4500
+obj ARCH-GATE.OBJ 2 0.0000 0.0000 17.5000 3.1416 1.3800 0.4800
+enemy VoidWraith -10.0000 3.2000 1.5000 3.1416
+enemy CyberDrone 10.0000 4.0000 1.5000 3.1416
+pickup -9.5000 3.9000 -13.5000 50.00
+pickup 9.5000 3.9000 -13.5000 50.00
+grav_vol pos_x -29.5000 5.5000 -2.0000 4.8000 5.8000 14.0000
+portal pair 1 pos_y -15.5000 0.0000 -15.5000 0.4200
+portal pair 1 pos_y 15.5000 4.4500 11.0000 3.5616

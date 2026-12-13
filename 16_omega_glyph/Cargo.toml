@@ -1,9 +1,9 @@
 [package]
 name = "omega_glyph"
-version = "1.0.0"
+version = "2.9.0"
 edition = "2021"
-license = "MIT OR BSD-3-Clause"
-description = "Station 16 OmegaGlyph: Zero-crate high-speed Rust Edge-Aware ASCII, 2x4 Braille, 2x2 Quadrant, and 24-bit TrueColor image/video rendering & procedural 3D scene engine"
+description = "Station 16: Zero-Crate Hybrid DirectCompute GPU + Multi-Core CPU 64-Archetype Text-to-3D, Multi-Subject CSG & Video Studio (:19796)"
+license = "MIT"
 
 [lib]
 name = "omega_glyph"
@@ -14,17 +14,16 @@ name = "omega_glyph"
 path = "src/main.rs"
 
 [dependencies]
+# Strictly ZERO external crates (100% Rust std + dynamic Win32 D3D11/DXGI/D3DCompile COM vtables on Windows).
 
 [profile.dev]
-incremental = false
-opt-level = 1
+opt-level = 2
 
 [profile.test]
-incremental = false
 opt-level = 2
 
 [profile.release]
 opt-level = 3
-lto = true
+lto = "thin"
 codegen-units = 1
 panic = "abort"
