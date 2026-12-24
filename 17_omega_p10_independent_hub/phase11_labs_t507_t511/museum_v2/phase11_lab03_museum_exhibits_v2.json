@@ -1,0 +1,59 @@
+{
+  "bundle": "Phase11Lab03_Ctx8192AutoStitchFrameV4_Museum_v2",
+  "track": "Phase XI Track 56 (P10-AU / Super-Hub v11.2.0 -> 2,320 / 2,320 Gates)",
+  "tool_allocation": "T509 / CHAIN 523",
+  "lean_module": "Phase11Lab03_Ctx8192AutoStitchFrameV4.lean",
+  "rust_twin": "phase11_lab03_ctx8192_auto_stitch_frame_v4.rs",
+  "permitted_axioms": [],
+  "cumulative_mainline_qed": 1795,
+  "exhibits": [
+    {
+      "id": "PXI-17",
+      "theorem": "pxi17_dynamic_ctx8192_ram_bounded",
+      "domain": "Dynamic -c 8192 Quantized KV Context Selector & <=384 MiB Co-Resident Ceiling",
+      "honest_scope": "Proves dynamic quantized KV allocation (-ctk q8_0 -ctv q4_0) bounds total co-resident anonymous footprint to <= 384 MiB and activates -c 8192 iff MemAvailable >= 4,200 MB with long-form enabled."
+    },
+    {
+      "id": "PXI-18",
+      "theorem": "pxi18_ctx8192_tier_monotonic_in_ram",
+      "domain": "Monotonic RAM-Band Context Scaling Under Virtio-Balloon Pressure",
+      "honest_scope": "Proves context tier selection (2048 <= 4096 <= 8192) is strictly monotonic across available AVF RAM bands, eliminating oscillatory context thrashing during balloon trim transitions."
+    },
+    {
+      "id": "PXI-19",
+      "theorem": "pxi19_stitch_until_eos_terminates_bounded",
+      "domain": "Lossless Slot-0 Stitch-Until-EOS Bounded Termination",
+      "honest_scope": "Proves by structural induction that Slot-0 auto-continuation executes strictly <= maxSegs turns, continues exclusively on finish_reason == length, and halts in 1 turn on stopEos or errorAbort."
+    },
+    {
+      "id": "PXI-20",
+      "theorem": "pxi20_overlap_dedup_stitch_token_conservation",
+      "domain": "Suffix-Prefix Boundary Overlap Deduplication & Token Conservation",
+      "honest_scope": "Proves exact suffix-prefix boundary overlap stripping removes 100% of duplicate overlap tokens while conserving all accumulated prefix and fresh continuation tokens without loss."
+    },
+    {
+      "id": "PXI-21",
+      "theorem": "pxi21_markdown_code_fence_parity_healing",
+      "domain": "Multi-Segment Markdown Code-Fence Parity Closure",
+      "honest_scope": "Proves by 2-step induction that post-stitch fence closure appends at most 1 closing fence and guarantees balanced even triple-backtick code-fence parity across every stitched output."
+    },
+    {
+      "id": "PXI-22",
+      "theorem": "pxi22_frame_v40_pack_router_100pct_tool_recall",
+      "domain": "Tiered FRAME.md v4.0 Domain Tool-Pack Router 100% Schema Recall",
+      "honest_scope": "Proves across all 16 request/mode combinations that the 4-pack router covers 100% of requested tool domains without dropping required schemas and never selects zero-tool pack0Direct0 in ReAct mode."
+    },
+    {
+      "id": "PXI-23",
+      "theorem": "pxi23_frame_v40_prefill_savings_and_shared_root",
+      "domain": "FRAME.md v4.0 Shared 224B Slot-0 LCP Root & >=60% Prefill Savings",
+      "honest_scope": "Proves all 4 packs share the 224-byte Slot-0 LCP root, stay <= 2,048 B, and every specialized pack (Pack0Direct0, Pack1Core16, Pack2Edge16) saves >= 60% of Pack3Full64's prefix bytes."
+    },
+    {
+      "id": "PXI-24",
+      "theorem": "pxi24_sticky_edge_probe_and_cold_ledger_honesty",
+      "domain": "Sticky Verified Edge RTT Latch & Cold FrameResetLedger Honesty",
+      "honest_scope": "Formalizes Track 55 Fold-Ins #1 and #2: passive local refreshes preserve sticky last-verified live edge RTT without erasure, and 0-call cold boot reports unmeasuredZeroCalls instead of 100%."
+    }
+  ]
+}

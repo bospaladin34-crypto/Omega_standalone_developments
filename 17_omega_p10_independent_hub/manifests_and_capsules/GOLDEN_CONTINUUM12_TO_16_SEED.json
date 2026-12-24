@@ -1,5 +1,5 @@
 {
-  "phase": "Phase X-XI Continuum Manifest v1.2.0 (PHASE X 2,200/2,200 + PHASE XI TRACK 54 2,240/2,240 LIVE ON FRANKEL + TRACK 55 STAGED: V18 Remote MCP Streamable-HTTP 2025-03-26 + R2 .ark550 Sync -> 2,280 / 2,280 Gates, 1,787 QED)",
+  "phase": "Phase X-XI Continuum Manifest v1.3.0 (PHASE X 2,200/2,200 + PHASE XI TRACKS 54-55 2,280/2,280 LIVE ON FRANKEL + TRACK 56 STAGED: V19 Dynamic -c 8192 Quantized KV + Slot-0 Stitch-Until-EOS + FRAME.md v4.0 4-Pack Router -> 2,320 / 2,320 Gates, 1,795 QED)",
   "phase9_continuum12_fnv64": "0x333559F15ED7C0CF",
   "phase10_continuum16_fnv64": "0x633069C3A65479FB",
   "phase10_continuum16_u64_str": "7147328897667070459",
@@ -15,6 +15,7 @@
   "track53_installer_sha256": "e6009b3c976b04ca71dc0102e8f6bf605f9b209cc48216920b3803b1aceec3e9",
   "track54_installer_sha256": "1686e5ee6654ae2dd33367e801133d91c4461c4bede5b0d5063ee00d6616629c",
   "track55_installer_sha256": "04c00a61acdfb00024f1e4c5e8c11f54eaa111ce8cc7f3e0286175ff99689ad7",
+  "track56_installer_sha256": "f55175bcb8c3915dce8f2655f6b94a49a6ac6bf2538eaffb418355cae5538dd2",
   "live_certified_vectors_v1_to_v12": [
     {
       "id": "V1_TURYN_ROPE_M4_Q15",
@@ -227,7 +228,7 @@
     },
     {
       "id": "V18_PHASE11_T55_REMOTE_MCP_STREAMABLE_HTTP_R2_SYNC",
-      "status": "LIVE_CLOUDFLARE_EDGE_DEPLOYED_AND_DUAL_ISA_STAGED_FOR_FRANKEL_2280_OF_2280",
+      "status": "LIVE_FRANKEL_TENSOR_G5_CERTIFIED_2280_OF_2280",
       "lean_module": "Phase11Lab02_RemoteMcpStreamableHttpR2Sync.lean (T508 / CHAIN 522, PXI-09..PXI-16, 8/8 0-Axiom QED -> 1,787)",
       "remote_mcp_endpoint": "https://p10.act-omega-net.dev/mcp",
       "remote_mcp_discovery_url": "https://p10.act-omega-net.dev/mcp-info",
@@ -244,7 +245,45 @@
       "frame_v36_tools": 62,
       "frame_v36_fnv64": "0x572D98F9DB469AFC",
       "frame_v36_tools_62_fnv64": "0xE96C28997EE33125",
-      "sandbox_r29_speedup": "86.00x (86 -> 1 us, 0-ULP)"
+      "live_frankel_public_mcp_probe": "LIVE_EDGE_MCP_INFO_200_VERIFIED_6TOOLS",
+      "live_frankel_bare_metal_audit_us": 9,
+      "live_frankel_edge_probe_ms": 282,
+      "live_frankel_r2_stage_ms": 237,
+      "live_frankel_gemma4_pid": 10310,
+      "live_frankel_gemma4_rss_anon_kb": 312276,
+      "live_frankel_gemma4_rss_file_kb": 1319436,
+      "live_frankel_avf_avail_ram_mb": 4956,
+      "live_frankel_balloon_churn_mib": 22682,
+      "live_frankel_react_cot_2step_ms": 65297,
+      "live_frankel_frame_v36_cache_n_tokens": 1753,
+      "live_frankel_react_receipts": [
+        "RECEIPT_0xF01AB9C7BCD63EDD",
+        "RECEIPT_0x6B6DA62D4C258ECB"
+      ],
+      "sandbox_r29_speedup": "86.00x (86 -> 1 us, 0-ULP)",
+      "track56_fold_in_note": "Folded all 5 live frankel Track 55 screenshot items into Super-Hub v11.2.0 (sticky last-verified edge RTT latch, UNMEASURED_0_CALLS cold FrameResetLedger honesty, live ReAct & Direct-Chat FRAME v4.0 pack routing -61%..-86%, live :18095 -c 8192 spawn + adaptive CoT 320 budget + Slot-0 Stitch-Until-EOS, TUI [e:MCP][n:8K/F4] + rows=4 mobile UI + 120 Station-17 QED cards)"
+    },
+    {
+      "id": "V19_PHASE11_T56_CTX8192_STITCH_FRAME_V40",
+      "status": "LIVE_CLOUDFLARE_EDGE_DEPLOYED_AND_DUAL_ISA_STAGED_FOR_FRANKEL_2320_OF_2320",
+      "lean_module": "Phase11Lab03_Ctx8192AutoStitchFrameV4.lean (T509 / CHAIN 523, PXI-17..PXI-24, 8/8 0-Axiom QED -> 1,795)",
+      "ctx8192_stitch_fnv64": "0xBEC2F9EBED7F67D4",
+      "ctx8192_stitch_u64_str": "13745823804385355732",
+      "frame_v40_router_fnv64": "0xDB66D41853888A82",
+      "frame_v40_router_u64_str": "15809556742876465794",
+      "combined_v19_hex": "0x65A42DF3BEF7ED56",
+      "combined_v19_u64_str": "7324029418915491158",
+      "llama_ctx_target_tokens": 8192,
+      "stitch_until_eos_max_segments": 4,
+      "frame_v40_shared_root_bytes": 224,
+      "frame_v40_pack0_direct0_bytes": 288,
+      "frame_v40_pack1_core16_bytes": 760,
+      "frame_v40_pack2_edge16_bytes": 784,
+      "frame_v40_pack3_full64_bytes": 2040,
+      "frame_v40_tools": 64,
+      "frame_v40_pack3_fnv64": "0x9311227E5CD7FBB3",
+      "frame_v40_tools_64_fnv64": "0x628499F93F6F47CC",
+      "sandbox_r30_speedup": "10.15x (203 -> 20 us, 0-ULP)"
     }
   ]
 }

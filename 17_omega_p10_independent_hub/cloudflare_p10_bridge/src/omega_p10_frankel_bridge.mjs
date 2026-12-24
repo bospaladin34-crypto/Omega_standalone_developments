@@ -1,5 +1,5 @@
-// Station 17 Phase XI Track 55 (P10-AT / Super-Hub v11.1.0 -> 2,280 / 2,280 Gates)
-// Isolated Cloudflare Worker + SQLite Durable Object + Remote MCP Streamable-HTTP (2025-03-26) + R2 Capsule Sync
+// Station 17 Phase XI Track 56 (P10-AU / Super-Hub v11.2.0 -> 2,320 / 2,320 Gates)
+// Isolated Cloudflare Worker + SQLite DO + Remote MCP (2025-03-26) + R2 Capsule Sync + -c 8192/Stitch/FRAME v4.0 Shadow
 // Worker: omega-p10-frankel-bridge | Route: p10.act-omega-net.dev/* (0 mainline edits)
 // Zero hardcoded Cloudflare Account/Zone IDs; Zero hardcoded secrets; Web Crypto RS256 Access JWT Guard.
 
@@ -784,10 +784,10 @@ async function handleMcpJsonRpcSingle(msg, env, stub, principal) {
           },
           serverInfo: {
             name: "omega-p10-frankel-remote-mcp",
-            version: "11.1.0",
+            version: "11.2.0",
           },
           instructions:
-            "Isolated Station-17 Phase XI Track 55 Remote MCP bridge for Google Pixel 10 (frankel Tensor G5) via SQLite Durable Object P10FrankelMailboxDO and R2 p10_phase11_isolated/.",
+            "Isolated Station-17 Phase XI Track 56 Remote MCP bridge for Google Pixel 10 (frankel Tensor G5) via SQLite DO P10FrankelMailboxDO, R2 p10_phase11_isolated/, and -c 8192/Stitch-Until-EOS/FRAME v4.0 telemetry.",
         },
       },
     };
@@ -903,9 +903,11 @@ export default {
         return Response.json({
           ok: true,
           worker: "omega-p10-frankel-bridge",
-          phase: "Phase XI Track 55 (P10-AT)",
-          super_hub_target: "11.1.0",
-          cumulative_gates_target: 2280,
+          phase: "Phase XI Track 56 (P10-AU)",
+          super_hub_target: "11.2.0",
+          cumulative_gates_target: 2320,
+          cumulative_qed_target: 1795,
+          gemma4_profile_target: "DYNAMIC_CTX_8192_STITCH_EOS_FRAME_V40",
           isolated_hostname: "p10.act-omega-net.dev",
           isolated_r2_prefix: R2_ISOLATED_PREFIX,
           remote_mcp_endpoint: "https://p10.act-omega-net.dev/mcp",
@@ -926,9 +928,11 @@ export default {
         return Response.json({
           ok: true,
           worker: "omega-p10-frankel-bridge",
-          phase: "Phase XI Track 55 (P10-AT)",
-          super_hub_target: "11.1.0",
-          cumulative_gates_target: 2280,
+          phase: "Phase XI Track 56 (P10-AU)",
+          super_hub_target: "11.2.0",
+          cumulative_gates_target: 2320,
+          cumulative_qed_target: 1795,
+          gemma4_profile_target: "DYNAMIC_CTX_8192_STITCH_EOS_FRAME_V40",
           transport: "MCP_STREAMABLE_HTTP",
           protocolVersion: MCP_PROTOCOL_VERSION,
           protected_mcp_endpoint: "https://p10.act-omega-net.dev/mcp",

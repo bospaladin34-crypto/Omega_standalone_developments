@@ -32,14 +32,14 @@ cooling fan replacement (Dec 18, 2026 -- ~Jan 6, 2027).
 - `phase10_labs_t501_t506/` -- Live-certified Phase X Pure-Core Lean 4.15.0 modules (`Phase10Lab07..12.lean`,
   `T501..T506 / CHAIN 515..520`, `48/48` `0`-axiom QED -> `1,771` cumulative QED), `#![no_std]` Rust twins,
   and `48` Museum v2.0 exhibits (`PXL-01..PXL-48`).
-- `phase11_labs_t507_t511/` -- Phase XI Pure-Core Lean 4.15.0 modules (`Phase11Lab01..02.lean`,
-  `T507..T508 / CHAIN 521..522`, `16/16` `0`-axiom QED -> `112/112` Station-17 QED -> `1,787` cumulative mainline QED),
-  `#![no_std]` Rust differential twins, and Museum v2.0 exhibits (`PXI-01..PXI-16`).
-- `phase_history_trail/` -- Complete Phases I-XI (`Tracks 00..55`) provenance trail mirrored from
+- `phase11_labs_t507_t511/` -- Phase XI Pure-Core Lean 4.15.0 modules (`Phase11Lab01..03.lean`,
+  `T507..T509 / CHAIN 521..523`, `24/24` `0`-axiom QED -> `120/120` Station-17 QED -> `1,795` cumulative mainline QED),
+  `#![no_std]` Rust differential twins, and Museum v2.0 exhibits (`PXI-01..PXI-24`).
+- `phase_history_trail/` -- Complete Phases I-XI (`Tracks 00..56`) provenance trail mirrored from
   `ACT_OMEGA_PIXEL10_AVF_BRIDGE`.
-- `super_hub_unikernel/src/` -- Diff-tracked Rust source for the 15-port Unikernel (`v10.1.0`..`v11.1.0`).
+- `super_hub_unikernel/src/` -- Diff-tracked Rust source for the 15-port Unikernel (`v10.1.0`..`v11.2.0`).
 - `super_hub_unikernel/installers/` -- Self-contained 7-bit-ASCII POSIX installers (`deploy_p10a*.sh`).
-- `manifests_and_capsules/` -- Cross-ISA `0-ULP` continuum digests (`V1..V16` + `V17..V18`), certification ledger,
+- `manifests_and_capsules/` -- Cross-ISA `0-ULP` continuum digests (`V1..V16` + `V17..V19`), certification ledger,
   Day-1 `~Jan 6, 2027` `garlock00` graduation manifest, and self-healing Golay-24 capsules (`.ark500` & `.ark550`).
 
 ## 3. Zero-Python Verification & Pixel 10 (`frankel`) `ttyd` Pull Loop
@@ -48,16 +48,17 @@ cooling fan replacement (Dec 18, 2026 -- ~Jan 6, 2027).
 # 1. Compile the Zero-Python Rust Bridge Auditor & Packer
 rustc --edition 2021 -O 17_omega_p10_independent_hub/tools_rust/omega_p10_bridge_auditor.rs -o /tmp/omega_p10_bridge_auditor
 
-# 2. Run Full 7-Bit-ASCII + 0-Python + 0-Float + 0-Crate + Real Lean 4.15.0 0-Axiom Audit (112/112 QED -> 1,787)
+# 2. Run Full 7-Bit-ASCII + 0-Python + 0-Float + 0-Crate + Real Lean 4.15.0 0-Axiom Audit (120/120 QED -> 1,795)
 /tmp/omega_p10_bridge_auditor --audit-tree 17_omega_p10_independent_hub --lean-bin "$HOME/.elan/bin/lean"
 
-# 3. Verify Single-File POSIX Installers (Tracks 50..55 -> 2,080..2,280 Gates)
+# 3. Verify Single-File POSIX Installers (Tracks 50..56 -> 2,080..2,320 Gates)
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10ao_dmr_blockgtq_memsec_v100.sh --expected-sig track50_p10ao_dmr_blockgtq_memsec_v100_seal2080
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10ap_specwide_cow_tritile_v100.sh --expected-sig track51_p10ap_specwide_cow_tritile_v100_seal2120
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10aq_easyprover_coc_multiblock_wx_v100.sh --expected-sig track52_p10aq_easyprover_coc_multiblock_wx_v100_seal2160
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10ar_phase10_finale_ark2200_v100.sh --expected-sig track53_p10ar_phase10_finale_ark2200_v100_seal2200
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10as_cloudflare_do_bridge_v100.sh --expected-sig track54_p10as_cloudflare_do_bridge_v100_seal2240
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10at_remote_mcp_r2_fastlane_v100.sh --expected-sig track55_p10at_remote_mcp_r2_fastlane_v100_seal2280
+/tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10au_ctx8192_stitch_frame_v40_v100.sh --expected-sig track56_p10au_ctx8192_stitch_frame_v40_v100_seal2320
 ```
 
 Inside `droid@debian` (`ttyd`) on Google Pixel 10 (`frankel`), either download from
