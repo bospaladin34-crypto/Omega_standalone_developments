@@ -103,10 +103,19 @@
       "phase": "Phase X Track 51",
       "scope": "P10-AP Speculate-Wide 4-Branch Static CoW (0-Remanence) + HALO/EL0-WFET TriTile Co-Op (96C/16T/16P 0-ULP) + 0xfc SSE Mask / Super-Hub v10.2.0",
       "cumulative_gates": 2120,
-      "status": "SANDBOX_X86_64_AND_AARCH64_CROSS_CERTIFIED_2120_STAGED_FOR_FRANKEL",
+      "status": "LIVE_FRANKEL_TENSOR_G5_CERTIFIED_2120_OF_2120",
       "file": "super_hub_unikernel/installers/deploy_p10ap_specwide_cow_tritile_v100.sh",
       "bytes": 1360445,
       "sha256": "0aacbaaad811e5db0c0ecfad7aef7b4da24032bcdae919f6028f6383deea22b1"
+    },
+    {
+      "phase": "Phase X Track 52",
+      "scope": "P10-AQ EasyProver-Pocket & Super-Analysis :8086 CoC + Verified Multi-Block ARMv9.2 A64 W^X Superoptimizer (44B RX, 0B Unproved) + 5 Track 51 Live Screenshot Fold-Ins / Super-Hub v10.3.0",
+      "cumulative_gates": 2160,
+      "status": "SANDBOX_X86_64_AND_AARCH64_CROSS_CERTIFIED_2160_STAGED_FOR_FRANKEL",
+      "file": "super_hub_unikernel/installers/deploy_p10aq_easyprover_coc_multiblock_wx_v100.sh",
+      "bytes": 1406762,
+      "sha256": "df37dd143966099737fb6a7716ca304d6a2406c1ea97e1b0feff0f91af351557"
     }
   ],
   "mirrored_specifications_handoffs_and_manuals": [

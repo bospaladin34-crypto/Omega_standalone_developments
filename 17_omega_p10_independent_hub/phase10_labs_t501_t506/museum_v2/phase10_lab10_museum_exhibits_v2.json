@@ -1,0 +1,51 @@
+{
+  "bundle": "Phase10Lab10_EasyProverSuperAnalysis",
+  "mainline_track": "T504",
+  "chain": 518,
+  "permitted_axioms": [],
+  "prior_cumulative_qed": 1747,
+  "module_qed": 8,
+  "new_cumulative_qed": 1755,
+  "exhibits": [
+    {
+      "id": "PXL-25",
+      "theorem": "pxl25_easyprover_and_tree_decomposition_soundness",
+      "scope": "EasyProver-Pocket deterministic AND-tree sub-goal decomposition equals complete flattened leaf verification"
+    },
+    {
+      "id": "PXL-26",
+      "theorem": "pxl26_easyprover_unproved_hole_fail_closed",
+      "scope": "Any proof obligation tree containing an unproved hole evaluates fail-closed to false (0 unsound promotions)"
+    },
+    {
+      "id": "PXL-27",
+      "theorem": "pxl27_easyprover_congruence_closure_context_subst",
+      "scope": "Congruence closure rewriting equal sub-terms inside arbitrary multi-depth AST contexts preserves evaluation"
+    },
+    {
+      "id": "PXL-28",
+      "theorem": "pxl28_easyprover_horner_quadratic_ring_closure",
+      "scope": "Canonical Horner ring normalizer equals expanded quadratic polynomial evaluation across all integer inputs"
+    },
+    {
+      "id": "PXL-29",
+      "theorem": "pxl29_superanalysis_inductive_loop_invariant",
+      "scope": "Synthesized inductive loop invariants hold across arbitrary bounded execution horizons"
+    },
+    {
+      "id": "PXL-30",
+      "theorem": "pxl30_superanalysis_ranking_fuel_exact_termination",
+      "scope": "Strict ranking variant (limit - pos) guarantees exact loop termination with synthesized guard false"
+    },
+    {
+      "id": "PXL-31",
+      "theorem": "pxl31_superanalysis_affine_bounds_guard_safety",
+      "scope": "Synthesized affine array guard guarantees every strided memory access stays within arenaCap"
+    },
+    {
+      "id": "PXL-32",
+      "theorem": "pxl32_superanalysis_rogue_guard_rejected_fail_closed",
+      "scope": "Candidate loop guards failing inductiveness, ranking decrease, bounds safety, or overflow checks reject to none"
+    }
+  ]
+}

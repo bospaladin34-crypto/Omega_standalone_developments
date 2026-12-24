@@ -1,0 +1,51 @@
+{
+  "bundle": "Phase10Lab11_MultiBlockArmv92WxSuperopt",
+  "mainline_track": "T505",
+  "chain": 519,
+  "permitted_axioms": [],
+  "prior_cumulative_qed": 1755,
+  "module_qed": 8,
+  "new_cumulative_qed": 1763,
+  "exhibits": [
+    {
+      "id": "PXL-33",
+      "theorem": "pxl33_wx_permission_automaton_never_rwx",
+      "scope": "Strict W^X page lifecycle never enters a simultaneously Writable and Executable (RWX) permission state"
+    },
+    {
+      "id": "PXL-34",
+      "theorem": "pxl34_wx_unproved_or_unbarriered_emits_zero_rx_bytes",
+      "scope": "Any unproved or unbarriered superoptimizer candidate emits strictly 0 bytes of executable RX code"
+    },
+    {
+      "id": "PXL-35",
+      "theorem": "pxl35_multiblock_mba_xor_and_shl1_add_equivalence",
+      "scope": "Multi-instruction MBA identity ((X ^ Y) + ((X & Y) << 1) == X + Y) holds 0-ULP across arbitrary register widths"
+    },
+    {
+      "id": "PXL-36",
+      "theorem": "pxl36_multiblock_bic_bic_eor_fusion_identity",
+      "scope": "ARMv9.2 A64 3-instruction logical sequence (BIC + BIC + EOR) fuses losslessly into a single EOR across all widths"
+    },
+    {
+      "id": "PXL-37",
+      "theorem": "pxl37_multiblock_madd_lsl3_strength_reduction",
+      "scope": "ARMv9.2 A64 multiply-accumulate by 9 (x * 9 + z) lowers losslessly to shifted-ADD pair ((x * 8 + x) + z)"
+    },
+    {
+      "id": "PXL-38",
+      "theorem": "pxl38_multiblock_cfg_diamond_csel_fusion",
+      "scope": "Diamond 2-branch CFG lowers to branchless A64 CSEL with exact 0-ULP semantics and strictly fewer instructions"
+    },
+    {
+      "id": "PXL-39",
+      "theorem": "pxl39_armv92_split_cache_coherency_5step_barrier",
+      "scope": "Canonical 5-step ARMv9.2 (DC CVAU -> DSB ISH -> IC IVAU -> DSB ISH -> ISB) passes while missing IC IVAU or ISB traps"
+    },
+    {
+      "id": "PXL-40",
+      "theorem": "pxl40_multiblock_strict_cost_and_proof_promotion_gate",
+      "scope": "Non-zero RX emission implies formal proof verified, I-cache coherency barrier verified, and strict cost drop"
+    }
+  ]
+}

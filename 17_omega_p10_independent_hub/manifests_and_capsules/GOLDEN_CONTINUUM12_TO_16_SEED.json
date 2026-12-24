@@ -1,11 +1,12 @@
 {
-  "phase": "Phase X Continuum Manifest v1.0.4 (V1..V14 Live Tensor G5 Certified on frankel -> 2,080 / 2,080; V15 Track 51 Dual-ISA Cross-Certified -> 2,120 / 2,120)",
+  "phase": "Phase X Continuum Manifest v1.0.5 (V1..V15 Live Tensor G5 Certified on frankel -> 2,120 / 2,120; V16 Track 52 Dual-ISA Cross-Certified -> 2,160 / 2,160)",
   "phase9_continuum12_fnv64": "0x333559F15ED7C0CF",
   "rosetta_logic_lab_v755_bundle_sha256": "b0f4afc628c1a323d28b61e15cbfb484daeb8e64aa1a00eecad80309a183fec3",
   "phase9_ark2000_capsule_ark500_sha256": "e2c61e56600b52b0d65d1479e89f6028c22960297ae7ca25e45b37ea972ed697",
   "track49_installer_sha256": "dd64b1c449dd070eb393ca25d19ddb529be4095bb9d6003c0612485ecc87c3e5",
   "track50_installer_sha256": "6eb43e14c1cff0f2aad7af4c9624e3d1839c167b15e981913e57cee2d193d62a",
   "track51_installer_sha256": "0aacbaaad811e5db0c0ecfad7aef7b4da24032bcdae919f6028f6383deea22b1",
+  "track52_installer_sha256": "df37dd143966099737fb6a7716ca304d6a2406c1ea97e1b0feff0f91af351557",
   "live_certified_vectors_v1_to_v12": [
     {
       "id": "V1_TURYN_ROPE_M4_Q15",
@@ -94,7 +95,7 @@
     },
     {
       "id": "V15_PHASE10_T51_SPECWIDE_COW_TRITILE",
-      "status": "SANDBOX_X86_64_AND_AARCH64_CROSS_CERTIFIED_2120_STAGED_FOR_FRANKEL",
+      "status": "LIVE_FRANKEL_TENSOR_G5_CERTIFIED_2120_OF_2120",
       "specwide_cow_fnv64": "0xBB0B7B1B89DC639A",
       "specwide_cow_u64_str": "13478001668043596698",
       "tritile_coop_fnv64": "0x15E6A68AF6BEDF9B",
@@ -106,11 +107,33 @@
       "frame_v32_bytes": 2019,
       "frame_v32_fnv64": "0x7AB9392EFA12C2F8",
       "frame_v32_tools_54_fnv64": "0x754800BA2386A349",
-      "sandbox_r25_speedup": "2.90x (29 -> 10 us, 0-ULP)"
+      "live_frankel_r25_chrome_speedup": "2.91x (35 -> 12 us, 0-ULP)",
+      "live_frankel_react_2step_s": 45.12,
+      "live_frankel_session2_uptime_s": 158675,
+      "live_frankel_balloon_churn_mib": 152224,
+      "live_frankel_boot_rss_kb": 7648,
+      "track52_fold_in_note": "Folded all 5 live frankel Track 51 screenshot UI/telemetry enhancements into Track 52 (Super-Hub v10.3.0)"
     },
     {
       "id": "V16_PHASE10_T52_EASYPROVER_COC_A64_WX",
-      "status": "QUEUED_TRACK_52"
+      "status": "SANDBOX_X86_64_AND_AARCH64_CROSS_CERTIFIED_2160_STAGED_FOR_FRANKEL",
+      "easyprover_coc_fnv64": "0x59742DF09CC20D86",
+      "easyprover_coc_u64_str": "6445827478119386502",
+      "multiblock_wx_fnv64": "0xB765F288877DDE79",
+      "multiblock_wx_u64_str": "13215235349791235705",
+      "combined_v16_hex": "0xEE11DF781BBFD3FF",
+      "combined_v16_u64_str": "17154738162585555967",
+      "phase10_lab10_twin_fnv64": "0x4F974AD15BECE771",
+      "phase10_lab10_twin_u64_str": "5735134913530488689",
+      "phase10_lab11_twin_fnv64": "0xC5A3BD37DDD00B91",
+      "phase10_lab11_twin_u64_str": "14241434494317890449",
+      "multiblock_a64_code_bytes": 44,
+      "multiblock_sysv64_code_bytes": 43,
+      "unproved_rx_bytes_emitted": 0,
+      "frame_v33_bytes": 2045,
+      "frame_v33_fnv64": "0xC76A6CECF2AF2F9E",
+      "frame_v33_tools_56_fnv64": "0x622ABC404A1ABE3F",
+      "sandbox_r26_speedup": "23.00x (23 -> 1 us, 0-ULP)"
     }
   ]
 }
