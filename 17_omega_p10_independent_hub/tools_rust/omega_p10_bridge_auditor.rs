@@ -231,7 +231,10 @@ fn is_allowed_crate(name: &str) -> bool {
     if name == "alloc" || name == "core" || name == "std" {
         return true;
     }
-    if name.starts_with("rosetta_lab0") || name.starts_with("phase10_lab") {
+    if name.starts_with("rosetta_lab0")
+        || name.starts_with("phase10_lab")
+        || name.starts_with("phase11_lab")
+    {
         return true;
     }
     false
@@ -415,7 +418,10 @@ fn audit_tree(root: &Path, lean_bin: Option<&str>) -> Result<(), String> {
                 p.display()
             ));
         }
-        let is_text = matches!(ext.as_str(), "rs" | "lean" | "md" | "json" | "sh" | "ps1");
+        let is_text = matches!(
+            ext.as_str(),
+            "rs" | "lean" | "md" | "json" | "jsonc" | "mjs" | "js" | "sh" | "ps1"
+        );
         if !is_text {
             continue;
         }

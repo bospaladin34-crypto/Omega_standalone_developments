@@ -1,0 +1,47 @@
+{
+  // Station 17 Phase XI Track 54 (P10-AS): Isolated Cloudflare Bridge Configuration
+  // Account & Zone IDs remain strictly externalized (zero_hardcoded_cf_ids = true).
+  "name": "omega-p10-frankel-bridge",
+  "main": "src/omega_p10_frankel_bridge.mjs",
+  "compatibility_date": "2026-12-24",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true,
+      "head_sampling_rate": 1,
+      "persist": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1,
+      "persist": true
+    }
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "P10_MAILBOX_DO",
+        "class_name": "P10FrankelMailboxDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["P10FrankelMailboxDO"]
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "P10_R2_VAULT",
+      "bucket_name": "act-omega-r2-vault"
+    }
+  ],
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "act-omega-net.cloudflareaccess.com",
+    "ACCESS_AUD": "deb50a5beb54619165dde367ccbb2ba46b66639997d4355d154f884bbf1a437c"
+  }
+}

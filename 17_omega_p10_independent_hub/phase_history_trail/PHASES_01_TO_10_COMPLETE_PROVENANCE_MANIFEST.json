@@ -127,6 +127,17 @@
       "sha256": "e6009b3c976b04ca71dc0102e8f6bf605f9b209cc48216920b3803b1aceec3e9"
     }
   ],
+  "active_phase_11_installers_in_super_hub_unikernel": [
+    {
+      "phase": "Phase XI Track 54",
+      "scope": "P10-AS Isolated Cloudflare Worker + SQLite Durable Object Mailbox (p10.act-omega-net.dev / P10FrankelMailboxDO) + Zero Trust Access RS256 Gate + Live CoT SSE Demux (4au80n Fold-In) + TUI Tab 2 Ark-2200 (qap20y Fold-In) / Super-Hub v11.0.0",
+      "cumulative_gates": 2240,
+      "status": "LIVE_CLOUDFLARE_EDGE_DEPLOYED_AND_DUAL_ISA_2240_STAGED_FOR_FRANKEL",
+      "file": "super_hub_unikernel/installers/deploy_p10as_cloudflare_do_bridge_v100.sh",
+      "bytes": 1650476,
+      "sha256": "1686e5ee6654ae2dd33367e801133d91c4461c4bede5b0d5063ee00d6616629c"
+    }
+  ],
   "mirrored_specifications_handoffs_and_manuals": [
     {
       "file": "phase_history_trail/docs/PIXEL10_AVF_TTYD_PROTOTYPE_TRACKS_MASTER_LOG.md",

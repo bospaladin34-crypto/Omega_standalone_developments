@@ -1,0 +1,59 @@
+{
+  "bundle": "Phase11Lab01_CloudflareDoMailboxAccess_Museum_v2",
+  "track": "Phase XI Track 54 (P10-AS / Super-Hub v11.0.0 -> 2,240 / 2,240 Gates)",
+  "tool_allocation": "T507 / CHAIN 521",
+  "lean_module": "Phase11Lab01_CloudflareDoMailboxAccess.lean",
+  "rust_twin": "phase11_lab01_cloudflare_do_mailbox_access.rs",
+  "permitted_axioms": [],
+  "cumulative_mainline_qed": 1779,
+  "exhibits": [
+    {
+      "id": "PXI-01",
+      "theorem": "pxi01_specific_route_precedence_isolates_mainline",
+      "domain": "Cloudflare Zone Route Precedence & Mainline Isolation",
+      "honest_scope": "Proves specific hostname route p10.act-omega-net.dev/* dispatches to omega-p10-frankel-bridge while leaving every non-p10 subdomain routed to mainline wildcard *.act-omega-net.dev/* unchanged."
+    },
+    {
+      "id": "PXI-02",
+      "theorem": "pxi02_zero_trust_access_jwt_fail_closed_gate",
+      "domain": "Zero Trust Access RS256 5-Conjunct Fail-Closed Gate",
+      "honest_scope": "Proves verifyAccessJwtGate admits iff header presence, RS256 algorithm, signature validity, AUD match, and exp/nbf window all hold, failing closed under any single violation."
+    },
+    {
+      "id": "PXI-03",
+      "theorem": "pxi03_anti_replay_nonce_ledger_idempotent_quarantine",
+      "domain": "SQLite Durable Object Anti-Replay Nonce Quarantine",
+      "honest_scope": "Proves fresh nonces admit exactly one job at nextSeq while any duplicate replay leaves jobs and nextSeq unchanged and increments replayDrops."
+    },
+    {
+      "id": "PXI-04",
+      "theorem": "pxi04_fifo_seq_monotonic_strict_ordering",
+      "domain": "Monotonic FIFO Job Sequence Assignment",
+      "honest_scope": "Proves by structural induction over batch lists that sequential fresh enqueues advance nextSeq by batch.length and emit strictly increasing sequence IDs."
+    },
+    {
+      "id": "PXI-05",
+      "theorem": "pxi05_job_lifecycle_terminal_immutability",
+      "domain": "Durable Job Lifecycle Terminal Absorbing States",
+      "honest_scope": "Proves COMPLETED and FAILED are immutable absorbing states under all lifecycle actions and PENDING jobs cannot bypass CLAIMED."
+    },
+    {
+      "id": "PXI-06",
+      "theorem": "pxi06_queue_partition_conservation_across_transitions",
+      "domain": "4-Bucket SQLite Queue Cardinality Conservation",
+      "honest_scope": "Proves claiming and completing/failing jobs in P10FrankelMailboxDO strictly conserves total job count across PENDING, CLAIMED, COMPLETED, and FAILED buckets."
+    },
+    {
+      "id": "PXI-07",
+      "theorem": "pxi07_sse_cot_stream_demux_disjoint_completeness",
+      "domain": "Live CoT SSE Stream Demultiplexer (delta.reasoning_content vs delta.content)",
+      "honest_scope": "Proves demultiplexing CoT SSE chunks conserves 100% of streamed tokens while guaranteeing zero reasoning scratchpad token leakage into the [Answer] buffer."
+    },
+    {
+      "id": "PXI-08",
+      "theorem": "pxi08_r2_isolated_prefix_non_interference",
+      "domain": "Isolated R2 Prefix Namespace Non-Interference",
+      "honest_scope": "Proves every R2 object key constructed under p10_phase11_isolated/ satisfies prefix containment and has zero overlap with any mainline prefix rooted at a distinct head segment."
+    }
+  ]
+}
