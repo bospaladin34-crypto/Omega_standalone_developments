@@ -1,0 +1,51 @@
+{
+  "bundle": "Phase10Lab12_Continuum16Ark2200Finale",
+  "mainline_track": "T506",
+  "chain": 520,
+  "permitted_axioms": [],
+  "prior_cumulative_qed": 1763,
+  "module_qed": 8,
+  "new_cumulative_qed": 1771,
+  "exhibits": [
+    {
+      "id": "PXL-41",
+      "theorem": "pxl41_continuum16_xor_or_zero_iff_all_lanes_equal",
+      "scope": "SWAR bitwise XOR-OR continuum accumulator evaluates to false (0 drift) iff every equal-width lane pair is 0-ULP identical"
+    },
+    {
+      "id": "PXL-42",
+      "theorem": "pxl42_continuum16_single_bit_1ulp_flip_always_traps",
+      "scope": "Flipping any single bit (1-ULP) at any valid (laneIdx, bitIdx) across the golden continuum forces continuumHasDrift = true"
+    },
+    {
+      "id": "PXL-43",
+      "theorem": "pxl43_ark2200_golay_tail16_exact_partition_conservation",
+      "scope": "Universal rate-1/2 and 1-healed-bit-per-byte conservation for hybrid Golay24/Tail16 capsules plus exact 2,200-bit 550B Ark-2200 (.ark550) seal"
+    },
+    {
+      "id": "PXL-44",
+      "theorem": "pxl44_hamming_weight_xor_triangle_and_zero_iff",
+      "scope": "Constructive arbitrary-width Hamming weight triangle inequality wt(e1 ^ e2) <= wt(e1) + wt(e2) and zero-weight equality equivalence"
+    },
+    {
+      "id": "PXL-45",
+      "theorem": "pxl45_linear_code_dmin5_and_dmin8_unique_burst_decoding",
+      "scope": "Distinct 2-bit errors satisfy 1 <= wt(e1 ^ e2) < 5 ([16,8,5] tail) and distinct 3-bit errors satisfy 1 <= wt(e1 ^ e2) < 8 (Golay [24,12,8])"
+    },
+    {
+      "id": "PXL-46",
+      "theorem": "pxl46_deterministic_ustar_512_record_alignment",
+      "scope": "Deterministic POSIX ustar 512-byte record layout never truncates header+payload and bounds zero-padding strictly below 512 bytes"
+    },
+    {
+      "id": "PXL-47",
+      "theorem": "pxl47_frame_v34_58tool_prefix_cap_and_order_gate",
+      "scope": "FRAME.md v3.4 prefix gate admits iff 58 canonical MCP tools are lexicographically sorted, SL2-pinned, and <= 2,048 bytes"
+    },
+    {
+      "id": "PXL-48",
+      "theorem": "pxl48_day1_garlock00_v760_graduation_soundness",
+      "scope": "Day-1 (~Jan 6, 2027) garlock00 v76.0.0 graduation promotes iff all 5 thermal, 0-ULP, Golay-550, 0-axiom, and mainline-isolation gates hold"
+    }
+  ]
+}

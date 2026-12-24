@@ -1,12 +1,18 @@
 {
-  "phase": "Phase X Continuum Manifest v1.0.5 (V1..V15 Live Tensor G5 Certified on frankel -> 2,120 / 2,120; V16 Track 52 Dual-ISA Cross-Certified -> 2,160 / 2,160)",
+  "phase": "Phase X Continuum Manifest v1.0.6 (V1..V16 ALL 16/16 Live Tensor G5 Certified on frankel -> 2,160 / 2,160; Track 53 Grand Finale Continuum16 + Ark-2200 .ark550 Dual-ISA Cross-Certified -> 2,200 / 2,200)",
   "phase9_continuum12_fnv64": "0x333559F15ED7C0CF",
+  "phase10_continuum16_fnv64": "0x633069C3A65479FB",
+  "phase10_continuum16_u64_str": "7147328897667070459",
   "rosetta_logic_lab_v755_bundle_sha256": "b0f4afc628c1a323d28b61e15cbfb484daeb8e64aa1a00eecad80309a183fec3",
   "phase9_ark2000_capsule_ark500_sha256": "e2c61e56600b52b0d65d1479e89f6028c22960297ae7ca25e45b37ea972ed697",
+  "phase10_lean_v760_bundle_sha256": "bb7daed8d1aaae68358726ce85dac8065c0c4d2befbe96ac3cbb15442e384805",
+  "phase10_ark2200_capsule_ark550_sha256": "7e257346c96c2a7cfffc5d822103134212d568dfd786f5381b70d20da8bb22e2",
+  "day1_garlock00_jan6_manifest_2200_sha256": "bca24ed2b70f169928454ed7e9bae044e8005df118a4af845acce47059e4a78d",
   "track49_installer_sha256": "dd64b1c449dd070eb393ca25d19ddb529be4095bb9d6003c0612485ecc87c3e5",
   "track50_installer_sha256": "6eb43e14c1cff0f2aad7af4c9624e3d1839c167b15e981913e57cee2d193d62a",
   "track51_installer_sha256": "0aacbaaad811e5db0c0ecfad7aef7b4da24032bcdae919f6028f6383deea22b1",
   "track52_installer_sha256": "df37dd143966099737fb6a7716ca304d6a2406c1ea97e1b0feff0f91af351557",
+  "track53_installer_sha256": "e6009b3c976b04ca71dc0102e8f6bf605f9b209cc48216920b3803b1aceec3e9",
   "live_certified_vectors_v1_to_v12": [
     {
       "id": "V1_TURYN_ROPE_M4_Q15",
@@ -116,7 +122,7 @@
     },
     {
       "id": "V16_PHASE10_T52_EASYPROVER_COC_A64_WX",
-      "status": "SANDBOX_X86_64_AND_AARCH64_CROSS_CERTIFIED_2160_STAGED_FOR_FRANKEL",
+      "status": "LIVE_FRANKEL_TENSOR_G5_CERTIFIED_2160_OF_2160",
       "easyprover_coc_fnv64": "0x59742DF09CC20D86",
       "easyprover_coc_u64_str": "6445827478119386502",
       "multiblock_wx_fnv64": "0xB765F288877DDE79",
@@ -133,7 +139,36 @@
       "frame_v33_bytes": 2045,
       "frame_v33_fnv64": "0xC76A6CECF2AF2F9E",
       "frame_v33_tools_56_fnv64": "0x622ABC404A1ABE3F",
-      "sandbox_r26_speedup": "23.00x (23 -> 1 us, 0-ULP)"
+      "live_frankel_r26_chrome_speedup": "30.00x (30 -> 1 us, 0-ULP)",
+      "live_frankel_react_2step_s": 46.27,
+      "live_frankel_sse_108chunks_s": 27.24,
+      "live_frankel_session2_uptime_s": 163304,
+      "live_frankel_balloon_churn_mib": 157072,
+      "track53_fold_in_note": "Folded all 4 live frankel Track 52 screenshot enhancements (compact 1,894B FRAME v3.4 across 58 tools, /proc-based :18095 READY_200 promotion without waking sleep timer, integer s/ms SSE & TTFT latency companions, and top-row P10-AR + 96-card/1,771-QED accounting) into Track 53 Finale (v10.4.0)"
     }
-  ]
+  ],
+  "phase10_grand_finale_t53_ark2200": {
+    "track": "Track 53 Grand Finale (P10-AR / Super-Hub v10.4.0 -> 2,200 / 2,200 Gates)",
+    "status": "SANDBOX_X86_64_AND_AARCH64_CROSS_CERTIFIED_2200_STAGED_FOR_FRANKEL",
+    "lean_module": "Phase10Lab12_Continuum16Ark2200Finale.lean (T506 / CHAIN 520, PXL-41..PXL-48, 8/8 0-Axiom QED -> 1,771)",
+    "phase10_lab12_twin_fnv64": "0xA5A6848486A137BB",
+    "phase10_lab12_twin_u64_str": "11936373567121340347",
+    "continuum16_vectors_matched": 16,
+    "continuum16_single_bit_1ulp_traps_caught": 1024,
+    "continuum16_fnv64": "0x633069C3A65479FB",
+    "continuum16_u64_str": "7147328897667070459",
+    "ark2200_capsule_bytes": 550,
+    "ark2200_protected_gate_bits": 2200,
+    "ark2200_golay24_codewords": 182,
+    "ark2200_tail16_bch_codewords": 2,
+    "ark2200_burst_bits_healed_0ulp": 550,
+    "ark2200_sha256": "7e257346c96c2a7cfffc5d822103134212d568dfd786f5381b70d20da8bb22e2",
+    "phase10_v760_bundle_tar_bytes": 142848,
+    "phase10_v760_bundle_sha256": "bb7daed8d1aaae68358726ce85dac8065c0c4d2befbe96ac3cbb15442e384805",
+    "frame_v34_bytes": 1894,
+    "frame_v34_tools": 58,
+    "frame_v34_fnv64": "0x31C8ED841D9F4FA0",
+    "frame_v34_tools_58_fnv64": "0x500051B05C9A2889",
+    "sandbox_r27_speedup": "52.90x (529 -> 10 us, 550/550b 0-ULP)"
+  }
 }

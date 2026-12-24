@@ -4,9 +4,9 @@
   "host_maintenance_guard": "garlock00 100% powered off (Dec 18, 2026 - ~Jan 6, 2027); ports 8090/8091 HTTP 403 sleep-guarded; :19789 passive; api.act-omega-net.dev write HTTP 403 vetoed",
   "lean4_kernel": "Lean (version 4.15.0, x86_64-unknown-linux-gnu, commit 11651562caae, Release)",
   "permitted_axioms": [],
-  "cumulative_pure_core_0axiom_qed": 1763,
-  "cumulative_hardware_gates_certified_on_frankel": 2120,
-  "cumulative_hardware_gates_staged_for_frankel": 2160,
+  "cumulative_pure_core_0axiom_qed": 1771,
+  "cumulative_hardware_gates_certified_on_frankel": 2160,
+  "cumulative_hardware_gates_staged_for_frankel": 2200,
   "certified_milestones": {
     "rosetta_logic_labs_t495_t500": {
       "status": "LIVE_FRANKEL_CERTIFIED_60_OF_60_GATES_48_OF_48_0AXIOM_QED",
@@ -77,7 +77,7 @@
       "queued_polish_fold_in": "RESOLVED in Track 52 (v10.3.0): all 5 live frankel screenshot UI/telemetry fold-ins applied"
     },
     "track_52_p10aq_v1030": {
-      "status": "SANDBOX_X86_64_AND_AARCH64_CROSS_CERTIFIED_40_OF_40_STAGED_2160_OF_2160",
+      "status": "LIVE_FRANKEL_CERTIFIED_2160_OF_2160",
       "lean_modules": [
         "Phase10Lab10_EasyProverSuperAnalysis.lean (T504 / CHAIN 518, 8/8 0-Axiom QED -> 1,755)",
         "Phase10Lab11_MultiBlockArmv92WxSuperopt.lean (T505 / CHAIN 519, 8/8 0-Axiom QED -> 1,763)"
@@ -107,12 +107,50 @@
       "frame_v33_tools": 56,
       "frame_v33_fnv64": "0xC76A6CECF2AF2F9E",
       "frame_v33_tools_fnv64": "0x622ABC404A1ABE3F",
-      "sandbox_receipt_sha256": "341fea46f6d2ca28e70e20de7009953e018b939e3d51bdea6e55b755fcc60b93",
-      "sandbox_unikernel_rss_kb": 12232,
-      "sandbox_r26_speedup": "23.00x (23 -> 1 us, 0-ULP)"
+      "live_frankel_session2_uptime_s": 163304,
+      "live_frankel_session2_balloon_churn_mib": 157072,
+      "live_frankel_gemma4_rss_anon_kb": 1606904,
+      "live_frankel_gemma4_rss_file_kb": 1347560,
+      "live_frankel_react_2step_s": 46.27,
+      "live_frankel_sse_108chunks_303words_s": 27.24,
+      "live_frankel_shootout26_wins": "26 / 26",
+      "live_frankel_r26_chrome": "30.00x (30 -> 1 us, 0-ULP)",
+      "queued_polish_fold_in": "RESOLVED in Track 53 Finale (v10.4.0): all 4 live frankel Track 52 screenshot fold-ins applied"
+    },
+    "track_53_p10ar_v1040_finale": {
+      "status": "SANDBOX_X86_64_AND_AARCH64_CROSS_CERTIFIED_40_OF_40_STAGED_2200_OF_2200",
+      "lean_module": "Phase10Lab12_Continuum16Ark2200Finale.lean (T506 / CHAIN 520, PXL-41..PXL-48, 8/8 0-Axiom QED -> 1,771)",
+      "rust_twin_lab12_fnv64": "0xA5A6848486A137BB",
+      "unikernel_source": "super_hub_unikernel/src/super_hub_v1040_p10ar.rs",
+      "unikernel_source_bytes": 1575831,
+      "unikernel_source_sha256": "c573ec27a82cb5608056831e99440f7ce51d2f810b6fe06338343f14d793d084",
+      "installer_filename": "deploy_p10ar_phase10_finale_ark2200_v100.sh",
+      "installer_bytes": 1593058,
+      "installer_sha256": "e6009b3c976b04ca71dc0102e8f6bf605f9b209cc48216920b3803b1aceec3e9",
+      "installer_signature": "track53_p10ar_phase10_finale_ark2200_v100_seal2200",
+      "continuum16_vectors_matched": 16,
+      "continuum16_single_bit_1ulp_traps_caught": 1024,
+      "continuum16_fnv64": "0x633069C3A65479FB",
+      "ark2200_capsule_filename": "manifests_and_capsules/capsules/phase10_ark2200_capsule.ark550",
+      "ark2200_capsule_bytes": 550,
+      "ark2200_protected_gate_bits": 2200,
+      "ark2200_golay24_codewords": 182,
+      "ark2200_tail16_bch_codewords": 2,
+      "ark2200_burst_bits_healed_0ulp": 550,
+      "ark2200_sha256": "7e257346c96c2a7cfffc5d822103134212d568dfd786f5381b70d20da8bb22e2",
+      "phase10_v760_bundle_filename": "manifests_and_capsules/capsules/phase10_lean_v760_bundle.tar",
+      "phase10_v760_bundle_bytes": 142848,
+      "phase10_v760_bundle_sha256": "bb7daed8d1aaae68358726ce85dac8065c0c4d2befbe96ac3cbb15442e384805",
+      "day1_garlock00_jan6_manifest": "manifests_and_capsules/DAY1_GARLOCK00_JAN6_INGEST_MANIFEST_2200_V760.json",
+      "day1_garlock00_jan6_manifest_sha256": "bca24ed2b70f169928454ed7e9bae044e8005df118a4af845acce47059e4a78d",
+      "frame_v34_bytes": 1894,
+      "frame_v34_tools": 58,
+      "frame_v34_fnv64": "0x31C8ED841D9F4FA0",
+      "frame_v34_tools_fnv64": "0x500051B05C9A2889",
+      "sandbox_receipt_sha256": "a4a91651ba824dd9a85e6d6d3bae1496d16a42b860c8b8723e5d0abaf2410336",
+      "sandbox_unikernel_rss_kb": 12816,
+      "sandbox_r27_speedup": "52.90x (529 -> 10 us, 550/550b 0-ULP)"
     }
   },
-  "remaining_phase_x_tracks": [
-    "Track 53 Finale (P10-AR / Super-Hub v10.4.0 -> 2,200 / 2,200 | Phase10Lab12 / T506 / CHAIN 520 -> 1,771 QED + Ark-2200 .ark550)"
-  ]
+  "remaining_phase_x_tracks": []
 }

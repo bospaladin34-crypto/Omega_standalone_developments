@@ -57,6 +57,30 @@ foreach ($rt in $RustTwins) {
     Write-Host ("  [PASS] {0} -> {1}" -f $rt.Name, (Split-Path -Leaf $outRlib)) -ForegroundColor Green
 }
 
+Write-Host "[3.5/4] Verifying Phase X Grand Finale Ark-2200 (.ark550 = 550 B), v76.0.0 Lean Promotion Bundle, and Track 53 Installer..." -ForegroundColor Cyan
+$Ark550Path = Join-Path $HubRoot "manifests_and_capsules\capsules\phase10_ark2200_capsule.ark550"
+$BundlePath = Join-Path $HubRoot "manifests_and_capsules\capsules\phase10_lean_v760_bundle.tar"
+$Inst53Path = Join-Path $HubRoot "super_hub_unikernel\installers\deploy_p10ar_phase10_finale_ark2200_v100.sh"
+
+$Ark550Item = Get-Item -LiteralPath $Ark550Path
+if ($Ark550Item.Length -ne 550) {
+    throw ("Expected phase10_ark2200_capsule.ark550 = 550 bytes, found " + $Ark550Item.Length)
+}
+$Ark550Sha = (Get-FileHash -LiteralPath $Ark550Path -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($Ark550Sha -ne "7e257346c96c2a7cfffc5d822103134212d568dfd786f5381b70d20da8bb22e2") {
+    throw ("Ark-2200 (.ark550) SHA-256 mismatch: " + $Ark550Sha)
+}
+$BundleItem = Get-Item -LiteralPath $BundlePath
+$BundleSha  = (Get-FileHash -LiteralPath $BundlePath -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($BundleItem.Length -ne 142848 -or $BundleSha -ne "bb7daed8d1aaae68358726ce85dac8065c0c4d2befbe96ac3cbb15442e384805") {
+    throw ("phase10_lean_v760_bundle.tar size/SHA-256 mismatch: " + $BundleItem.Length + " / " + $BundleSha)
+}
+& $AuditorExe --verify-installer $Inst53Path --expected-sig "track53_p10ar_phase10_finale_ark2200_v100_seal2200"
+if ($LASTEXITCODE -ne 0) {
+    throw "Track 53 Grand Finale installer verification failed"
+}
+Write-Host ("  [PASS] Ark-2200 (550 B, SHA-256 {0}) + phase10_lean_v760_bundle.tar (142,848 B, 96 New QED -> 1,771 QED) + Track 53 Seal 2,200 OK!" -f $Ark550Sha) -ForegroundColor Green
+
 if ($DryRunOnly) {
     Write-Host "[4/4] DryRunOnly complete -- zero bytes modified in MainlineRoot or VaultRoot." -ForegroundColor Yellow
     exit 0
