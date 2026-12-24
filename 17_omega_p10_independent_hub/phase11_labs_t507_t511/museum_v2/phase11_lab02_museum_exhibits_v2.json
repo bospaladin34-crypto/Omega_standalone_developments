@@ -1,0 +1,59 @@
+{
+  "bundle": "Phase11Lab02_RemoteMcpStreamableHttpR2Sync_Museum_v2",
+  "track": "Phase XI Track 55 (P10-AT / Super-Hub v11.1.0 -> 2,280 / 2,280 Gates)",
+  "tool_allocation": "T508 / CHAIN 522",
+  "lean_module": "Phase11Lab02_RemoteMcpStreamableHttpR2Sync.lean",
+  "rust_twin": "phase11_lab02_remote_mcp_streamable_http_r2_sync.rs",
+  "permitted_axioms": [],
+  "cumulative_mainline_qed": 1787,
+  "exhibits": [
+    {
+      "id": "PXI-09",
+      "theorem": "pxi09_mcp_streamable_http_auth_split_gate",
+      "domain": "Remote MCP Streamable-HTTP Public Discovery vs RS256 Auth Split",
+      "honest_scope": "Proves GET /mcp-info admits read-only capability discovery regardless of deferred client auth while POST /mcp admits iff RS256 Zero Trust Access JWT holds (-32001 fail-closed otherwise)."
+    },
+    {
+      "id": "PXI-10",
+      "theorem": "pxi10_jsonrpc20_method_router_total_determinism",
+      "domain": "Streamable-HTTP JSON-RPC 2.0 Method & Notification Determinism",
+      "honest_scope": "Proves deterministic JSON-RPC 2.0 routing across initialize (2025-03-26), HTTP 202 notifications, tools/list (6 tools), and fail-closed -32601 / -32602 quarantine on unknown methods or tool IDs."
+    },
+    {
+      "id": "PXI-11",
+      "theorem": "pxi11_dual_path_fastlane_to_do_mailbox_zero_drop_failover",
+      "domain": "Dual-Path Fast-Lane to SQLite Durable Object Zero-Drop Failover",
+      "honest_scope": "Proves by structural induction over request streams that switching between on-demand ARM64 cloudflared Fast-Lane and SQLite P10FrankelMailboxDO standby queue conserves 100% of requests with 0 drops."
+    },
+    {
+      "id": "PXI-12",
+      "theorem": "pxi12_r2_capsule_sha256_and_golay_commit_gate",
+      "domain": "R2 .ark550 / .arkmem SHA-256 & Golay-24 Fail-Closed Commit Gate",
+      "honest_scope": "Proves any R2 capsule upload with mismatched SHA-256, unverified Golay-24 syndrome, or non-isolated prefix is quarantined fail-closed with zero R2 object mutations."
+    },
+    {
+      "id": "PXI-13",
+      "theorem": "pxi13_r2_capsule_index_monotonic_upsert_conservation",
+      "domain": "SQLite p10_r2_capsules Primary-Key Upsert Index Conservation",
+      "honest_scope": "Proves upserting a fresh capsule name increments p10_r2_capsules count by 1 while re-syncing an existing capsule name is idempotent on key membership and cardinality."
+    },
+    {
+      "id": "PXI-14",
+      "theorem": "pxi14_cloudflared_origin_port_guard_blocks_8090_8091_19789",
+      "domain": "ARM64 cloudflared Fast-Lane Origin Port Guard (:8080 Only)",
+      "honest_scope": "Proves the on-demand ARM64 cloudflared origin validator admits Super-Hub :8080 while hard-vetoing sleep-guarded host ports :8090/:8091, TPU daemon :19789, and all non-8080 ports."
+    },
+    {
+      "id": "PXI-15",
+      "theorem": "pxi15_bare_metal_vs_network_rtt_telemetry_orthogonality",
+      "domain": "Bare-Metal Silicon Audit Microseconds vs Edge TLS RTT Orthogonality",
+      "honest_scope": "Proves separating bareMetalAuditUs from optional networkProbeUs preserves exact Tensor G5 silicon audit latency invariance under arbitrary mobile TLS/HTTP2 RTT jitter while conserving wall time."
+    },
+    {
+      "id": "PXI-16",
+      "theorem": "pxi16_remote_mcp_6tool_bijection_and_schema_completeness",
+      "domain": "6-Tool Remote MCP Streamable-HTTP Registry Bijection",
+      "honest_scope": "Proves the 6 Remote MCP tools form a collision-free bijection onto {0..5} and decode to Option.none for every out-of-range index n + 6."
+    }
+  ]
+}

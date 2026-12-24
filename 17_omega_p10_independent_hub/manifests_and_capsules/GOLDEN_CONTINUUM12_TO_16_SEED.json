@@ -1,5 +1,5 @@
 {
-  "phase": "Phase X-XI Continuum Manifest v1.1.0 (PHASE X 2,200/2,200 LIVE ON FRANKEL + PHASE XI TRACK 54 STAGED: V17 Cloudflare SQLite DO Mailbox + Zero Trust Access + CoT SSE Demux -> 2,240 / 2,240 Gates, 1,779 QED)",
+  "phase": "Phase X-XI Continuum Manifest v1.2.0 (PHASE X 2,200/2,200 + PHASE XI TRACK 54 2,240/2,240 LIVE ON FRANKEL + TRACK 55 STAGED: V18 Remote MCP Streamable-HTTP 2025-03-26 + R2 .ark550 Sync -> 2,280 / 2,280 Gates, 1,787 QED)",
   "phase9_continuum12_fnv64": "0x333559F15ED7C0CF",
   "phase10_continuum16_fnv64": "0x633069C3A65479FB",
   "phase10_continuum16_u64_str": "7147328897667070459",
@@ -14,6 +14,7 @@
   "track52_installer_sha256": "df37dd143966099737fb6a7716ca304d6a2406c1ea97e1b0feff0f91af351557",
   "track53_installer_sha256": "e6009b3c976b04ca71dc0102e8f6bf605f9b209cc48216920b3803b1aceec3e9",
   "track54_installer_sha256": "1686e5ee6654ae2dd33367e801133d91c4461c4bede5b0d5063ee00d6616629c",
+  "track55_installer_sha256": "04c00a61acdfb00024f1e4c5e8c11f54eaa111ce8cc7f3e0286175ff99689ad7",
   "live_certified_vectors_v1_to_v12": [
     {
       "id": "V1_TURYN_ROPE_M4_Q15",
@@ -187,7 +188,7 @@
   "phase11_expansion_slots_v17_to_v20": [
     {
       "id": "V17_PHASE11_T54_CF_DO_MAILBOX_ACCESS_COT_SSE",
-      "status": "DUAL_ISA_CERTIFIED_STAGED_FOR_FRANKEL_2240_OF_2240",
+      "status": "LIVE_FRANKEL_TENSOR_G5_CERTIFIED_2240_OF_2240",
       "lean_module": "Phase11Lab01_CloudflareDoMailboxAccess.lean (T507 / CHAIN 521, PXI-01..PXI-08, 8/8 0-Axiom QED -> 1,779)",
       "cf_bridge_host": "p10.act-omega-net.dev",
       "cf_worker_name": "omega-p10-frankel-bridge",
@@ -196,7 +197,7 @@
       "cf_access_public_aud": "deb50a5beb54619165dde367ccbb2ba46b66639997d4355d154f884bbf1a437c",
       "cf_r2_isolated_prefix": "p10_phase11_isolated/",
       "cf_do_queue_fnv64": "0x285F3A50D8AF5A59",
-      "cf_do_queue_u64_str": "2909107965886519897",
+      "cf_do_queue_u64_str": "2909108003211795033",
       "cot_sse_demux_fnv64": "0x30334885B8350525",
       "cot_sse_demux_u64_str": "3473199562027828517",
       "combined_v17_hex": "0x186C72D5609A5F7C",
@@ -205,8 +206,45 @@
       "frame_v35_tools": 60,
       "frame_v35_fnv64": "0xC216DD118DCCF602",
       "frame_v35_tools_60_fnv64": "0x460BE9E6E9D17A3A",
+      "live_frankel_public_edge_probe": "LIVE_EDGE_P10_BRIDGE_HTTP_200_VERIFIED",
+      "live_frankel_bare_metal_audit_us": 65,
+      "live_frankel_edge_tls_probe_us": 245671,
+      "live_frankel_spool_bytes": 319,
+      "live_frankel_spool_sha256": "a5c59f88776c83124b48ea4d16e77bb870c7327641467b0b4084e96e1af15caf",
+      "live_frankel_unikernel_rss_kb": 8328,
+      "live_frankel_avf_avail_ram_mb": 4956,
+      "live_frankel_uptime_s": 9156,
+      "live_frankel_balloon_churn_mib": 17834,
+      "live_frankel_pvr_19789_ping_us": 531,
+      "live_frankel_react_cot_2step_ms": 40764,
+      "live_frankel_frame_v35_cache_n_tokens": 1717,
+      "live_frankel_react_receipts": [
+        "RECEIPT_0x5E76A5D8487B1163",
+        "RECEIPT_0x34C877B2344721FB"
+      ],
       "sandbox_r28_speedup": "514.00x (514 -> 1 us, 0-ULP)",
-      "track53_fold_in_note": "Folded both Track 53 live frankel screenshot items (4au80n.png live CoT SSE delta.reasoning_content vs delta.content 0-bleed demultiplexer + qap20y.png Portrait TUI Tab 2 ARK-2200 (.ARK550) subtitle) into Super-Hub v11.0.0"
+      "track55_fold_in_note": "Folded all 5 live frankel Track 54 screenshot items into Super-Hub v11.1.0 (decoupled bare-metal audit us vs edge TLS ms, BOOT_FRAME_V36_120S_READY, PUBLIC_EDGE_200_OK / PUBLIC_MCP_200_OK deferred-auth status badge, dynamic 112 Station-17 cards + instant Agent.xpu hot-switch phase sync, exact u64_str decimal ledger parity)"
+    },
+    {
+      "id": "V18_PHASE11_T55_REMOTE_MCP_STREAMABLE_HTTP_R2_SYNC",
+      "status": "LIVE_CLOUDFLARE_EDGE_DEPLOYED_AND_DUAL_ISA_STAGED_FOR_FRANKEL_2280_OF_2280",
+      "lean_module": "Phase11Lab02_RemoteMcpStreamableHttpR2Sync.lean (T508 / CHAIN 522, PXI-09..PXI-16, 8/8 0-Axiom QED -> 1,787)",
+      "remote_mcp_endpoint": "https://p10.act-omega-net.dev/mcp",
+      "remote_mcp_discovery_url": "https://p10.act-omega-net.dev/mcp-info",
+      "remote_mcp_protocol": "2025-03-26",
+      "remote_mcp_tools": 6,
+      "cf_r2_capsules_prefix": "p10_phase11_isolated/capsules/",
+      "cf_remote_mcp_fnv64": "0x4DEDF4A58AADF694",
+      "cf_remote_mcp_u64_str": "5615413302234314388",
+      "r2_capsule_gate_fnv64": "0x9BD98C9070028734",
+      "r2_capsule_gate_u64_str": "11230161697807435572",
+      "combined_v18_hex": "0xD6347835FAAF71A0",
+      "combined_v18_u64_str": "15435093996139934112",
+      "frame_v36_bytes": 2003,
+      "frame_v36_tools": 62,
+      "frame_v36_fnv64": "0x572D98F9DB469AFC",
+      "frame_v36_tools_62_fnv64": "0xE96C28997EE33125",
+      "sandbox_r29_speedup": "86.00x (86 -> 1 us, 0-ULP)"
     }
   ]
 }

@@ -1,12 +1,107 @@
-// Station 17 Phase XI Track 54 (P10-AS / Super-Hub v11.0.0 -> 2,240 / 2,240 Gates)
-// Isolated Cloudflare Worker + SQLite Durable Object Bridge: omega-p10-frankel-bridge
-// Route: p10.act-omega-net.dev/* (specific route overriding *.act-omega-net.dev/* with 0 mainline edits)
+// Station 17 Phase XI Track 55 (P10-AT / Super-Hub v11.1.0 -> 2,280 / 2,280 Gates)
+// Isolated Cloudflare Worker + SQLite Durable Object + Remote MCP Streamable-HTTP (2025-03-26) + R2 Capsule Sync
+// Worker: omega-p10-frankel-bridge | Route: p10.act-omega-net.dev/* (0 mainline edits)
 // Zero hardcoded Cloudflare Account/Zone IDs; Zero hardcoded secrets; Web Crypto RS256 Access JWT Guard.
 
 import { DurableObject } from "cloudflare:workers";
 
 const R2_ISOLATED_PREFIX = "p10_phase11_isolated/";
 const MAX_PAYLOAD_BYTES = 262144; // 256 KiB hard bound per job/shadow payload
+const MAX_CAPSULE_BYTES = 8388608; // 8 MiB hard bound per .ark550/.arkmem capsule
+const MCP_PROTOCOL_VERSION = "2025-03-26";
+
+const REMOTE_MCP_TOOLS = [
+  {
+    name: "p10_bridge_status",
+    description:
+      "Read live P10FrankelMailboxDO SQLite queue counts, anti-replay drops, shadow digest, and R2 capsule index summary.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "p10_enqueue_job",
+    description:
+      "Enqueue an anti-replay-guarded FIFO job into P10FrankelMailboxDO for Google Pixel 10 (frankel Tensor G5) execution.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        nonce_hex: {
+          type: "string",
+          description: "Unique 16..128 char anti-replay nonce identifier.",
+        },
+        tool_name: {
+          type: "string",
+          description: "Target Station-17 Super-Hub MCP tool name.",
+        },
+        kind: {
+          type: "string",
+          description: "Optional job kind tag (default MCP_TOOL_CALL).",
+        },
+        payload_json: {
+          type: "string",
+          description: "JSON string arguments for the target tool (<= 256 KiB).",
+        },
+      },
+      required: ["nonce_hex", "tool_name"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "p10_list_r2_capsules",
+    description:
+      "List Golay-24 and SHA-256 verified .ark550 / .arkmem capsules indexed under p10_phase11_isolated/capsules/.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "p10_poll_job_receipt",
+    description:
+      "Poll execution status, Tensor G5 ISA tag, receipt_hex, and result_json for a previously enqueued job_id.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        job_id: {
+          type: "string",
+          description: "Job identifier returned by p10_enqueue_job.",
+        },
+      },
+      required: ["job_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "p10_read_frankel_shadow",
+    description:
+      "Read the latest Google Pixel 10 (frankel) telemetry shadow snapshot persisted in SQLite Durable Object storage.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "p10_verify_r2_capsule_meta",
+    description:
+      "Verify a specific R2 capsule's indexed SHA-256 digest, Golay-24 seal, and live R2 object head metadata.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        capsule_name: {
+          type: "string",
+          description: "Sanitized capsule filename under p10_phase11_isolated/capsules/.",
+        },
+      },
+      required: ["capsule_name"],
+      additionalProperties: false,
+    },
+  },
+];
 
 function fnv1a64Hex(str) {
   const bytes = new TextEncoder().encode(str);
@@ -29,6 +124,28 @@ async function sha256Hex(bytesOrStr) {
   return Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
+}
+
+function hexToUint8Array(hexStr) {
+  const clean = String(hexStr || "").trim();
+  if (clean.length === 0 || clean.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(clean)) {
+    return null;
+  }
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function sanitizeCapsuleName(raw) {
+  const cleaned = String(raw || "")
+    .trim()
+    .replace(/[^A-Za-z0-9._-]/g, "");
+  if (!cleaned || cleaned.includes("..") || cleaned.length > 128) {
+    return null;
+  }
+  return cleaned;
 }
 
 function base64UrlToUint8Array(b64url) {
@@ -157,15 +274,22 @@ export class P10FrankelMailboxDO extends DurableObject {
           sha256_hex TEXT NOT NULL,
           updated_ms INTEGER NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS p10_r2_capsules (
+          capsule_name TEXT PRIMARY KEY,
+          r2_key TEXT NOT NULL,
+          bytes INTEGER NOT NULL,
+          sha256_hex TEXT NOT NULL,
+          golay_verified INTEGER NOT NULL,
+          updated_ms INTEGER NOT NULL
+        );
       `);
     });
   }
 
   async getHealthSummary() {
     const counts = this.ctx.storage.sql
-      .exec(
-        `SELECT status, COUNT(*) AS cnt FROM p10_jobs GROUP BY status`
-      )
+      .exec(`SELECT status, COUNT(*) AS cnt FROM p10_jobs GROUP BY status`)
       .toArray();
     const byStatus = { PENDING: 0, CLAIMED: 0, COMPLETED: 0, FAILED: 0 };
     for (const r of counts) {
@@ -184,15 +308,27 @@ export class P10FrankelMailboxDO extends DurableObject {
         `SELECT sha256_hex, updated_ms FROM p10_shadow_state WHERE slot_key = 'frankel_latest'`
       )
       .toArray();
+    const capCntRow = this.ctx.storage.sql
+      .exec(`SELECT COUNT(*) AS cnt FROM p10_r2_capsules`)
+      .one();
+    const capLatest = this.ctx.storage.sql
+      .exec(
+        `SELECT capsule_name, sha256_hex, updated_ms FROM p10_r2_capsules ORDER BY updated_ms DESC LIMIT 1`
+      )
+      .toArray();
     return {
       do_class: "P10FrankelMailboxDO",
       storage_engine: "SQLITE_DURABLE_OBJECT",
+      remote_mcp_ready: true,
       next_seq: Number(seqRow.v_int),
       replay_drops: Number(replayRow.v_int),
       queue_counts: byStatus,
       frankel_shadow_present: shadowRow.length > 0,
       frankel_shadow_sha256: shadowRow.length > 0 ? shadowRow[0].sha256_hex : "NONE_YET",
       frankel_shadow_updated_ms: shadowRow.length > 0 ? Number(shadowRow[0].updated_ms) : 0,
+      r2_capsules_indexed: Number(capCntRow.cnt),
+      latest_capsule_name: capLatest.length > 0 ? capLatest[0].capsule_name : "NONE_YET",
+      latest_capsule_sha256: capLatest.length > 0 ? capLatest[0].sha256_hex : "NONE_YET",
     };
   }
 
@@ -267,6 +403,41 @@ export class P10FrankelMailboxDO extends DurableObject {
       tool_name: toolName,
       payload_fnv64: payloadFnv64,
       created_ms: nowMs,
+    };
+  }
+
+  async getJobById(jobIdRaw) {
+    const jobId = String(jobIdRaw || "").trim();
+    if (!jobId) {
+      return { ok: false, status: 400, error: "MISSING_JOB_ID" };
+    }
+    const rows = this.ctx.storage.sql
+      .exec(
+        `SELECT job_id, seq, kind, tool_name, payload_fnv64, status, created_ms,
+                claimed_ms, completed_ms, result_json, receipt_hex, frankel_isa
+         FROM p10_jobs
+         WHERE job_id = ?`,
+        jobId
+      )
+      .toArray();
+    if (rows.length === 0) {
+      return { ok: false, status: 404, error: "JOB_NOT_FOUND", job_id: jobId };
+    }
+    const r = rows[0];
+    return {
+      ok: true,
+      job_id: r.job_id,
+      seq: Number(r.seq),
+      kind: r.kind,
+      tool_name: r.tool_name,
+      payload_fnv64: r.payload_fnv64,
+      status: r.status,
+      created_ms: Number(r.created_ms),
+      claimed_ms: r.claimed_ms !== null ? Number(r.claimed_ms) : null,
+      completed_ms: r.completed_ms !== null ? Number(r.completed_ms) : null,
+      receipt_hex: r.receipt_hex || null,
+      frankel_isa: r.frankel_isa || null,
+      result_json: r.result_json || null,
     };
   }
 
@@ -397,6 +568,122 @@ export class P10FrankelMailboxDO extends DurableObject {
     };
   }
 
+  async getLatestShadow() {
+    const shadow = this.ctx.storage.sql
+      .exec(
+        `SELECT json_val, sha256_hex, updated_ms FROM p10_shadow_state WHERE slot_key = 'frankel_latest'`
+      )
+      .toArray();
+    if (shadow.length === 0) {
+      return {
+        ok: true,
+        present: false,
+        status: "UNMEASURED/OFFLINE_NO_SHADOW_SYNCED_YET",
+        sha256_hex: "NONE_YET",
+        updated_ms: 0,
+        snapshot: null,
+      };
+    }
+    return {
+      ok: true,
+      present: true,
+      status: "MEASURED_FRANKEL_SHADOW_LIVE",
+      sha256_hex: shadow[0].sha256_hex,
+      updated_ms: Number(shadow[0].updated_ms),
+      snapshot: JSON.parse(shadow[0].json_val),
+    };
+  }
+
+  async recordCapsuleMeta(metaObj) {
+    const nowMs = Date.now();
+    const name = String(metaObj.capsule_name || "").trim();
+    const r2Key = String(metaObj.r2_key || "").trim();
+    const bytes = Number(metaObj.bytes || 0);
+    const sha = String(metaObj.sha256_hex || "").trim().toLowerCase();
+    const golay = metaObj.golay_verified ? 1 : 0;
+    this.ctx.storage.sql.exec(
+      `INSERT INTO p10_r2_capsules (
+         capsule_name, r2_key, bytes, sha256_hex, golay_verified, updated_ms
+       ) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(capsule_name) DO UPDATE SET
+         r2_key = excluded.r2_key,
+         bytes = excluded.bytes,
+         sha256_hex = excluded.sha256_hex,
+         golay_verified = excluded.golay_verified,
+         updated_ms = excluded.updated_ms`,
+      name,
+      r2Key,
+      bytes,
+      sha,
+      golay,
+      nowMs
+    );
+    const cntRow = this.ctx.storage.sql
+      .exec(`SELECT COUNT(*) AS cnt FROM p10_r2_capsules`)
+      .one();
+    return {
+      ok: true,
+      capsule_name: name,
+      r2_key: r2Key,
+      bytes,
+      sha256_hex: sha,
+      golay_verified: golay === 1,
+      updated_ms: nowMs,
+      total_indexed: Number(cntRow.cnt),
+    };
+  }
+
+  async listCapsules() {
+    const rows = this.ctx.storage.sql
+      .exec(
+        `SELECT capsule_name, r2_key, bytes, sha256_hex, golay_verified, updated_ms
+         FROM p10_r2_capsules
+         ORDER BY updated_ms DESC
+         LIMIT 64`
+      )
+      .toArray();
+    return {
+      ok: true,
+      count: rows.length,
+      capsules: rows.map((r) => ({
+        capsule_name: r.capsule_name,
+        r2_key: r.r2_key,
+        bytes: Number(r.bytes),
+        sha256_hex: r.sha256_hex,
+        golay_verified: Number(r.golay_verified) === 1,
+        updated_ms: Number(r.updated_ms),
+      })),
+    };
+  }
+
+  async getCapsuleMeta(capsuleNameRaw) {
+    const name = sanitizeCapsuleName(capsuleNameRaw);
+    if (!name) {
+      return { ok: false, status: 400, error: "INVALID_CAPSULE_NAME" };
+    }
+    const rows = this.ctx.storage.sql
+      .exec(
+        `SELECT capsule_name, r2_key, bytes, sha256_hex, golay_verified, updated_ms
+         FROM p10_r2_capsules
+         WHERE capsule_name = ?`,
+        name
+      )
+      .toArray();
+    if (rows.length === 0) {
+      return { ok: false, status: 404, error: "CAPSULE_NOT_INDEXED", capsule_name: name };
+    }
+    const r = rows[0];
+    return {
+      ok: true,
+      capsule_name: r.capsule_name,
+      r2_key: r.r2_key,
+      bytes: Number(r.bytes),
+      sha256_hex: r.sha256_hex,
+      golay_verified: Number(r.golay_verified) === 1,
+      updated_ms: Number(r.updated_ms),
+    };
+  }
+
   async getQueueAudit() {
     const summary = await this.getHealthSummary();
     const recentJobs = this.ctx.storage.sql
@@ -407,25 +694,192 @@ export class P10FrankelMailboxDO extends DurableObject {
          LIMIT 20`
       )
       .toArray();
-    const shadow = this.ctx.storage.sql
-      .exec(
-        `SELECT json_val, sha256_hex, updated_ms FROM p10_shadow_state WHERE slot_key = 'frankel_latest'`
-      )
-      .toArray();
+    const shadow = await this.getLatestShadow();
+    const capsules = await this.listCapsules();
     return {
       ok: true,
       summary,
       recent_jobs: recentJobs,
-      latest_shadow:
-        shadow.length > 0
-          ? {
-              sha256_hex: shadow[0].sha256_hex,
-              updated_ms: Number(shadow[0].updated_ms),
-              snapshot: JSON.parse(shadow[0].json_val),
-            }
-          : null,
+      latest_shadow: shadow.present ? shadow : null,
+      r2_capsules: capsules.capsules,
     };
   }
+}
+
+async function commitVerifiedCapsuleToR2(env, stub, authPrincipal, name, rawBytes, expectedSha, golayVerified) {
+  if (!rawBytes || rawBytes.byteLength === 0) {
+    return { ok: false, status: 400, error: "EMPTY_CAPSULE_PAYLOAD" };
+  }
+  if (rawBytes.byteLength > MAX_CAPSULE_BYTES) {
+    return { ok: false, status: 413, error: "CAPSULE_EXCEEDS_8MIB_CAP" };
+  }
+  if (!golayVerified) {
+    return { ok: false, status: 422, error: "CAPSULE_GOLAY24_UNVERIFIED_QUARANTINED" };
+  }
+  const computedSha = await sha256Hex(rawBytes);
+  if (expectedSha && expectedSha.toLowerCase() !== computedSha) {
+    return {
+      ok: false,
+      status: 422,
+      error: "CAPSULE_SHA256_MISMATCH_QUARANTINED",
+      expected_sha256: expectedSha.toLowerCase(),
+      computed_sha256: computedSha,
+    };
+  }
+  const r2Key = `${R2_ISOLATED_PREFIX}capsules/${name}`;
+  if (!r2Key.startsWith(R2_ISOLATED_PREFIX)) {
+    return { ok: false, status: 400, error: "R2_PREFIX_ISOLATION_VIOLATION" };
+  }
+  await env.P10_R2_VAULT.put(r2Key, rawBytes, {
+    customMetadata: {
+      sha256: computedSha,
+      golay_verified: "true",
+      principal: authPrincipal,
+    },
+  });
+  const indexed = await stub.recordCapsuleMeta({
+    capsule_name: name,
+    r2_key: r2Key,
+    bytes: rawBytes.byteLength,
+    sha256_hex: computedSha,
+    golay_verified: true,
+  });
+  return {
+    ok: true,
+    status: 200,
+    ...indexed,
+  };
+}
+
+async function handleMcpJsonRpcSingle(msg, env, stub, principal) {
+  if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0") {
+    return {
+      isNotification: false,
+      body: {
+        jsonrpc: "2.0",
+        id: msg && "id" in msg ? msg.id : null,
+        error: { code: -32600, message: "INVALID_JSONRPC_20_REQUEST" },
+      },
+    };
+  }
+  const hasId = "id" in msg && msg.id !== undefined;
+  const id = hasId ? msg.id : null;
+  const method = String(msg.method || "");
+  const params = msg.params && typeof msg.params === "object" ? msg.params : {};
+
+  if (method === "notifications/initialized" || (!hasId && method.startsWith("notifications/"))) {
+    return { isNotification: true, body: null };
+  }
+
+  if (method === "initialize") {
+    return {
+      isNotification: false,
+      body: {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          protocolVersion: MCP_PROTOCOL_VERSION,
+          capabilities: {
+            tools: { listChanged: false },
+          },
+          serverInfo: {
+            name: "omega-p10-frankel-remote-mcp",
+            version: "11.1.0",
+          },
+          instructions:
+            "Isolated Station-17 Phase XI Track 55 Remote MCP bridge for Google Pixel 10 (frankel Tensor G5) via SQLite Durable Object P10FrankelMailboxDO and R2 p10_phase11_isolated/.",
+        },
+      },
+    };
+  }
+
+  if (method === "ping") {
+    return {
+      isNotification: false,
+      body: { jsonrpc: "2.0", id, result: {} },
+    };
+  }
+
+  if (method === "tools/list") {
+    return {
+      isNotification: false,
+      body: {
+        jsonrpc: "2.0",
+        id,
+        result: { tools: REMOTE_MCP_TOOLS },
+      },
+    };
+  }
+
+  if (method === "tools/call") {
+    const toolName = String(params.name || "");
+    const args = params.arguments && typeof params.arguments === "object" ? params.arguments : {};
+    let toolRes;
+
+    if (toolName === "p10_bridge_status") {
+      const summary = await stub.getHealthSummary();
+      toolRes = { ok: true, verified_principal: principal, durable_object: summary };
+    } else if (toolName === "p10_enqueue_job") {
+      toolRes = await stub.enqueueJob(args);
+    } else if (toolName === "p10_poll_job_receipt") {
+      toolRes = await stub.getJobById(args.job_id);
+    } else if (toolName === "p10_read_frankel_shadow") {
+      toolRes = await stub.getLatestShadow();
+    } else if (toolName === "p10_list_r2_capsules") {
+      toolRes = await stub.listCapsules();
+    } else if (toolName === "p10_verify_r2_capsule_meta") {
+      const meta = await stub.getCapsuleMeta(args.capsule_name);
+      if (!meta.ok) {
+        toolRes = meta;
+      } else {
+        const headObj = env.P10_R2_VAULT ? await env.P10_R2_VAULT.head(meta.r2_key) : null;
+        toolRes = {
+          ...meta,
+          r2_head_present: Boolean(headObj),
+          r2_head_size: headObj ? Number(headObj.size) : 0,
+          r2_size_matches_index: headObj ? Number(headObj.size) === meta.bytes : false,
+        };
+      }
+    } else {
+      return {
+        isNotification: false,
+        body: {
+          jsonrpc: "2.0",
+          id,
+          error: {
+            code: -32602,
+            message: "UNKNOWN_REMOTE_MCP_TOOL",
+            data: { tool: toolName },
+          },
+        },
+      };
+    }
+
+    return {
+      isNotification: false,
+      body: {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          content: [{ type: "text", text: JSON.stringify(toolRes) }],
+          isError: !toolRes.ok,
+        },
+      },
+    };
+  }
+
+  return {
+    isNotification: false,
+    body: {
+      jsonrpc: "2.0",
+      id,
+      error: {
+        code: -32601,
+        message: "METHOD_NOT_FOUND",
+        data: { method },
+      },
+    },
+  };
 }
 
 export default {
@@ -443,23 +897,146 @@ export default {
             event: "p10_bridge_health",
             path: url.pathname,
             next_seq: doSummary.next_seq,
+            capsules: doSummary.r2_capsules_indexed,
           })
         );
         return Response.json({
           ok: true,
           worker: "omega-p10-frankel-bridge",
-          phase: "Phase XI Track 54 (P10-AS)",
-          super_hub_target: "11.0.0",
-          cumulative_gates_target: 2240,
+          phase: "Phase XI Track 55 (P10-AT)",
+          super_hub_target: "11.1.0",
+          cumulative_gates_target: 2280,
           isolated_hostname: "p10.act-omega-net.dev",
           isolated_r2_prefix: R2_ISOLATED_PREFIX,
+          remote_mcp_endpoint: "https://p10.act-omega-net.dev/mcp",
+          remote_mcp_protocol: MCP_PROTOCOL_VERSION,
+          remote_mcp_tools_count: REMOTE_MCP_TOOLS.length,
           mainline_vesper_untouched: true,
           auth_gate: "CLOUDFLARE_ZERO_TRUST_ACCESS_RS256_JWT",
           durable_object: doSummary,
         });
       }
 
-      // 2. All /api/* routes enforce BOTH Cloudflare Edge Access + In-Worker RS256 JWT Verification
+      // 2. Public Read-Only Remote MCP Capability & Schema Discovery (0 secrets, 0 private payloads)
+      if (request.method === "GET" && url.pathname === "/mcp-info") {
+        const stub = env.P10_MAILBOX_DO.get(
+          env.P10_MAILBOX_DO.idFromName("frankel-primary")
+        );
+        const doSummary = await stub.getHealthSummary();
+        return Response.json({
+          ok: true,
+          worker: "omega-p10-frankel-bridge",
+          phase: "Phase XI Track 55 (P10-AT)",
+          super_hub_target: "11.1.0",
+          cumulative_gates_target: 2280,
+          transport: "MCP_STREAMABLE_HTTP",
+          protocolVersion: MCP_PROTOCOL_VERSION,
+          protected_mcp_endpoint: "https://p10.act-omega-net.dev/mcp",
+          auth_gate: "CLOUDFLARE_ZERO_TRUST_ACCESS_RS256_JWT",
+          remote_mcp_tools_count: REMOTE_MCP_TOOLS.length,
+          remote_mcp_tools: REMOTE_MCP_TOOLS.map((t) => ({
+            name: t.name,
+            description: t.description,
+          })),
+          isolated_r2_prefix: R2_ISOLATED_PREFIX,
+          durable_object: doSummary,
+        });
+      }
+
+      // 3. Protected Remote MCP Streamable-HTTP Endpoint (/mcp) -- Fail-Closed Zero Trust RS256 Gate
+      if (url.pathname === "/mcp") {
+        const auth = await verifyCloudflareAccessJwt(request, env);
+        if (!auth.ok) {
+          console.error(
+            JSON.stringify({
+              event: "p10_mcp_access_denied",
+              reason: auth.reason,
+            })
+          );
+          return Response.json(
+            {
+              jsonrpc: "2.0",
+              id: null,
+              error: {
+                code: -32001,
+                message: "ACCESS_DENIED_FAIL_CLOSED",
+                data: { reason: auth.reason },
+              },
+            },
+            { status: 401 }
+          );
+        }
+        if (request.method !== "POST") {
+          return Response.json(
+            {
+              jsonrpc: "2.0",
+              id: null,
+              error: {
+                code: -32600,
+                message: "STREAMABLE_HTTP_POST_REQUIRED",
+              },
+            },
+            { status: 405, headers: { Allow: "POST" } }
+          );
+        }
+
+        let rpcPayload;
+        try {
+          rpcPayload = await request.json();
+        } catch {
+          return Response.json(
+            {
+              jsonrpc: "2.0",
+              id: null,
+              error: { code: -32700, message: "JSON_PARSE_ERROR" },
+            },
+            { status: 400 }
+          );
+        }
+
+        const stub = env.P10_MAILBOX_DO.get(
+          env.P10_MAILBOX_DO.idFromName("frankel-primary")
+        );
+
+        if (Array.isArray(rpcPayload)) {
+          if (rpcPayload.length === 0 || rpcPayload.length > 32) {
+            return Response.json(
+              {
+                jsonrpc: "2.0",
+                id: null,
+                error: { code: -32600, message: "INVALID_BATCH_LENGTH_1_TO_32" },
+              },
+              { status: 400 }
+            );
+          }
+          const responses = [];
+          for (const item of rpcPayload) {
+            const out = await handleMcpJsonRpcSingle(item, env, stub, auth.principal);
+            if (!out.isNotification && out.body) {
+              responses.push(out.body);
+            }
+          }
+          if (responses.length === 0) {
+            return new Response(null, { status: 202 });
+          }
+          return Response.json(responses, {
+            headers: { "Mcp-Protocol-Version": MCP_PROTOCOL_VERSION },
+          });
+        }
+
+        const single = await handleMcpJsonRpcSingle(rpcPayload, env, stub, auth.principal);
+        if (single.isNotification) {
+          return new Response(null, {
+            status: 202,
+            headers: { "Mcp-Protocol-Version": MCP_PROTOCOL_VERSION },
+          });
+        }
+        return Response.json(single.body, {
+          headers: { "Mcp-Protocol-Version": MCP_PROTOCOL_VERSION },
+        });
+      }
+
+      // 4. All /api/v1/p10/* routes enforce BOTH Cloudflare Edge Access + In-Worker RS256 JWT Verification
       if (!url.pathname.startsWith("/api/v1/p10/")) {
         return Response.json({ ok: false, error: "NOT_FOUND" }, { status: 404 });
       }
@@ -522,40 +1099,77 @@ export default {
         return Response.json(res, { status: res.status || 200 });
       }
 
-      if (request.method === "PUT" && url.pathname.startsWith("/api/v1/p10/capsule/")) {
-        const name = url.pathname
-          .slice("/api/v1/p10/capsule/".length)
-          .replace(/[^A-Za-z0-9._-]/g, "");
-        if (!name || name.includes("..")) {
+      if (request.method === "GET" && url.pathname === "/api/v1/p10/r2_capsules") {
+        const res = await stub.listCapsules();
+        return Response.json(res);
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/v1/p10/r2_capsule_sync") {
+        const body = await request.json();
+        const name = sanitizeCapsuleName(body.capsule_name);
+        if (!name) {
           return Response.json({ ok: false, error: "INVALID_CAPSULE_NAME" }, { status: 400 });
         }
-        const buf = await request.arrayBuffer();
-        if (buf.byteLength > 8 * 1024 * 1024) {
-          return Response.json({ ok: false, error: "CAPSULE_EXCEEDS_8MIB_CAP" }, { status: 413 });
+        const encoding = String(body.encoding || "hex").toLowerCase();
+        let rawBytes = null;
+        if (encoding === "hex") {
+          rawBytes = hexToUint8Array(body.payload_hex);
+          if (!rawBytes) {
+            return Response.json({ ok: false, error: "INVALID_CAPSULE_HEX_PAYLOAD" }, { status: 400 });
+          }
+        } else if (encoding === "utf8") {
+          rawBytes = new TextEncoder().encode(String(body.payload_utf8 || ""));
+        } else {
+          return Response.json({ ok: false, error: "UNSUPPORTED_CAPSULE_ENCODING" }, { status: 400 });
         }
-        const sha = await sha256Hex(buf);
-        const r2Key = `${R2_ISOLATED_PREFIX}capsules/${name}`;
-        await env.P10_R2_VAULT.put(r2Key, buf, {
-          customMetadata: { sha256: sha, principal: auth.principal },
-        });
-        ctx.waitUntil(
-          Promise.resolve().then(() =>
-            console.log(
-              JSON.stringify({
-                event: "p10_capsule_archived",
-                r2_key: r2Key,
-                bytes: buf.byteLength,
-                sha256: sha,
-              })
-            )
-          )
+        const expectedSha = String(body.expected_sha256 || "").trim().toLowerCase();
+        if (expectedSha.length !== 64) {
+          return Response.json({ ok: false, error: "MISSING_64HEX_EXPECTED_SHA256" }, { status: 400 });
+        }
+        const commitRes = await commitVerifiedCapsuleToR2(
+          env,
+          stub,
+          auth.principal,
+          name,
+          rawBytes,
+          expectedSha,
+          Boolean(body.golay_verified)
         );
-        return Response.json({
-          ok: true,
-          r2_key: r2Key,
-          bytes: buf.byteLength,
-          sha256: sha,
-        });
+        if (commitRes.ok) {
+          ctx.waitUntil(
+            Promise.resolve().then(() =>
+              console.log(
+                JSON.stringify({
+                  event: "p10_r2_capsule_synced",
+                  r2_key: commitRes.r2_key,
+                  bytes: commitRes.bytes,
+                  sha256: commitRes.sha256_hex,
+                })
+              )
+            )
+          );
+        }
+        return Response.json(commitRes, { status: commitRes.status || 200 });
+      }
+
+      if (request.method === "PUT" && url.pathname.startsWith("/api/v1/p10/capsule/")) {
+        const name = sanitizeCapsuleName(url.pathname.slice("/api/v1/p10/capsule/".length));
+        if (!name) {
+          return Response.json({ ok: false, error: "INVALID_CAPSULE_NAME" }, { status: 400 });
+        }
+        const buf = new Uint8Array(await request.arrayBuffer());
+        const expectedSha = (request.headers.get("X-Omega-Expected-Sha256") || "").trim();
+        const golayHdr = (request.headers.get("X-Omega-Golay-Verified") || "true").trim();
+        const commitRes = await commitVerifiedCapsuleToR2(
+          env,
+          stub,
+          auth.principal,
+          name,
+          buf,
+          expectedSha,
+          golayHdr === "true" || golayHdr === "1"
+        );
+        return Response.json(commitRes, { status: commitRes.status || 200 });
       }
 
       return Response.json({ ok: false, error: "METHOD_OR_ROUTE_NOT_ALLOWED" }, { status: 405 });

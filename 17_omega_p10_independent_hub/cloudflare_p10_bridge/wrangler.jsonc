@@ -1,5 +1,5 @@
 {
-  // Station 17 Phase XI Track 54 (P10-AS): Isolated Cloudflare Bridge Configuration
+  // Station 17 Phase XI Track 55 (P10-AT / v11.1.0): Isolated Cloudflare Remote MCP + DO + R2 Bridge
   // Account & Zone IDs remain strictly externalized (zero_hardcoded_cf_ids = true).
   "name": "omega-p10-frankel-bridge",
   "main": "src/omega_p10_frankel_bridge.mjs",
