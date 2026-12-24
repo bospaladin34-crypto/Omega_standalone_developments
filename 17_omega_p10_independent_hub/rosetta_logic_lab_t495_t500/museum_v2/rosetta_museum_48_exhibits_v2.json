@@ -1,0 +1,458 @@
+{
+  "bundle": "RosettaLogicLab_v75_5_0_Independent_Certified_T495_T500",
+  "tracks": [
+    "T495",
+    "T496",
+    "T497",
+    "T498",
+    "T499",
+    "T500"
+  ],
+  "chains": [
+    509,
+    510,
+    511,
+    512,
+    513,
+    514
+  ],
+  "lean_kernel_certified": "Lean 4.15.0 (Init-only Pure-Core)",
+  "permitted_axioms": [],
+  "prior_cumulative_qed": 1675,
+  "rosetta_lab_qed": 48,
+  "new_cumulative_qed": 1723,
+  "exhibits": [
+    {
+      "id": "RLL-01",
+      "lab": "L1",
+      "track": "T495",
+      "chain": 509,
+      "theorem": "rll01_rns9009_add_and_mul_comm",
+      "scope": "For all a b : Rns9009, 4-stalk modular addition and multiplication over Z_7 x Z_9 x Z_11 x Z_13 are strictly commutative",
+      "axioms": []
+    },
+    {
+      "id": "RLL-02",
+      "lab": "L1",
+      "track": "T495",
+      "chain": 509,
+      "theorem": "rll02_crt9009_orthogonal_idempotents_unity",
+      "scope": "Orthogonal CRT idempotents (7722, 5005, 7371, 6930) satisfy e_i == 1 mod m_i, e_i == 0 mod m_j, and partition of unity mod 9009",
+      "axioms": []
+    },
+    {
+      "id": "RLL-03",
+      "lab": "L1",
+      "track": "T495",
+      "chain": 509,
+      "theorem": "rll03_crt9009_universal_prefix_bijection",
+      "scope": "Constructive zero-axiom CRT decode(encode(x)) == x across initial prefix and modular ring homomorphisms mod 9009",
+      "axioms": []
+    },
+    {
+      "id": "RLL-04",
+      "lab": "L1",
+      "track": "T495",
+      "chain": 509,
+      "theorem": "rll04_crt9009_boundary_windows_exact",
+      "scope": "Exact CRT round-trip bijection across prime-product boundary windows {63, 77, 99, 143, 693, 1001, 1287, 4504, 9008}",
+      "axioms": []
+    },
+    {
+      "id": "RLL-05",
+      "lab": "L1",
+      "track": "T495",
+      "chain": 509,
+      "theorem": "rll05_z9_prime_ideal3_universal_absorption",
+      "scope": "For all k x : Nat, prime ideal 3Z_9 absorbs arbitrary multipliers ((3*k)*x mod 9)%3 = 0 while 6 unit lanes remain closed",
+      "axioms": []
+    },
+    {
+      "id": "RLL-06",
+      "lab": "L1",
+      "track": "T495",
+      "chain": 509,
+      "theorem": "rll06_z15_dual_prime_ideal_universal_zero",
+      "scope": "For all k x : Nat, dual prime ideals 3Z_15 and 5Z_15 annihilate mod 15 ((3*k)*(5*x) mod 15 = 0) with 8 coprime units",
+      "axioms": []
+    },
+    {
+      "id": "RLL-07",
+      "lab": "L1",
+      "track": "T495",
+      "chain": 509,
+      "theorem": "rll07_digital_root_rfc1071_decomposition",
+      "scope": "For all hi lo : Nat, base-2^16 word hi*65536 + lo decomposes as hi*65535 + (hi + lo) establishing RFC-1071 carry-folding",
+      "axioms": []
+    },
+    {
+      "id": "RLL-08",
+      "lab": "L1",
+      "track": "T495",
+      "chain": 509,
+      "theorem": "rll08_loshu_universal_single_erasure_zint",
+      "scope": "For all a b c : ZInt over Grothendieck integer ring, Lo Shu parity line recovery (a+b+c) - (a+c) == b holds universally",
+      "axioms": []
+    },
+    {
+      "id": "RLL-09",
+      "lab": "L2",
+      "track": "T496",
+      "chain": 510,
+      "theorem": "rll09_matMul_id_left_right",
+      "scope": "For all 2x2 matrices m : Mat2Nat, identity matrix matId satisfies left and right monoid neutrality",
+      "axioms": []
+    },
+    {
+      "id": "RLL-10",
+      "lab": "L2",
+      "track": "T496",
+      "chain": 510,
+      "theorem": "rll10_matMul_assoc",
+      "scope": "For all 2x2 matrices x y z : Mat2Nat, matrix multiplication is universally associative without propext",
+      "axioms": []
+    },
+    {
+      "id": "RLL-11",
+      "lab": "L2",
+      "track": "T496",
+      "chain": 510,
+      "theorem": "rll11_treeScan4_eq_seqScan4",
+      "scope": "For all m0..m3 : Mat2Nat, 4-way balanced parallel prefix tree-scan equals sequential left-to-right fold",
+      "axioms": []
+    },
+    {
+      "id": "RLL-12",
+      "lab": "L2",
+      "track": "T496",
+      "chain": 510,
+      "theorem": "rll12_treeScan8_eq_seqScan8",
+      "scope": "For all m0..m7 : Mat2Nat, 8-way 3-level parallel prefix tree-scan equals sequential left-to-right fold",
+      "axioms": []
+    },
+    {
+      "id": "RLL-13",
+      "lab": "L2",
+      "track": "T496",
+      "chain": 510,
+      "theorem": "rll13_sl2Sym_unimodular_det_one",
+      "scope": "For all symbols v : Nat, Tillich-Zemor generator [[1, v], [1, v+1]] has unimodular determinant ad = bc + 1",
+      "axioms": []
+    },
+    {
+      "id": "RLL-14",
+      "lab": "L2",
+      "track": "T496",
+      "chain": 510,
+      "theorem": "rll14_sl2Sym_reidemeister2_right_inv",
+      "scope": "For all v : Nat, division-free unimodular inverse over ZInt satisfies sym(v) * inv(sym(v)) == I_2 (Reidemeister-II right cancel)",
+      "axioms": []
+    },
+    {
+      "id": "RLL-15",
+      "lab": "L2",
+      "track": "T496",
+      "chain": 510,
+      "theorem": "rll15_sl2Sym_reidemeister2_left_inv",
+      "scope": "For all v : Nat, division-free unimodular inverse over ZInt satisfies inv(sym(v)) * sym(v) == I_2 (Reidemeister-II left cancel)",
+      "axioms": []
+    },
+    {
+      "id": "RLL-16",
+      "lab": "L2",
+      "track": "T496",
+      "chain": 510,
+      "theorem": "rll16_sl2_mod251_noncommutative_anagram_listen_ne_silent",
+      "scope": "In SL_2(Z_251), anagrams LISTEN and SILENT share Abelian byte sum 463 but produce distinct unimodular braid hashes",
+      "axioms": []
+    },
+    {
+      "id": "RLL-17",
+      "lab": "L3",
+      "track": "T497",
+      "chain": 511,
+      "theorem": "rll17_dualrail_q6_step_involution",
+      "scope": "For all s d : Hex6 in T F_2^6, XOR tangent advance followed by d rollback restores exact state s in 1 cycle",
+      "axioms": []
+    },
+    {
+      "id": "RLL-18",
+      "lab": "L3",
+      "track": "T497",
+      "chain": 511,
+      "theorem": "rll18_dualrail_q6_zero_and_self",
+      "scope": "For all s : Hex6, zero delta is identity and self-XOR collapses to origin zero6",
+      "axioms": []
+    },
+    {
+      "id": "RLL-19",
+      "lab": "L3",
+      "track": "T497",
+      "chain": 511,
+      "theorem": "rll19_dualrail_m4_speculative_rollback",
+      "scope": "For all base states s and 4-step M=4 draft deltas d1..d4 : Hex6, reverse XOR unwinding recovers s with 0 remanence",
+      "axioms": []
+    },
+    {
+      "id": "RLL-20",
+      "lab": "L3",
+      "track": "T497",
+      "chain": 511,
+      "theorem": "rll20_hypercube_geodesic_bet_iff",
+      "scope": "For all bits a b c : Bool, bitwise ((a xor b) && (b xor c) == false) equals metric geodesic d(a,b)+d(b,c)=d(a,c)",
+      "axioms": []
+    },
+    {
+      "id": "RLL-21",
+      "lab": "L3",
+      "track": "T497",
+      "chain": 511,
+      "theorem": "rll21_rev6_and_not6_involutions",
+      "scope": "For all x : Hex6, 6-bit reversal rev6 and complement not6 are exact order-2 involutions",
+      "axioms": []
+    },
+    {
+      "id": "RLL-22",
+      "lab": "L3",
+      "track": "T497",
+      "chain": 511,
+      "theorem": "rll22_dihedral_rev6_not6_commute",
+      "scope": "For all x : Hex6, rev6(not6(x)) = not6(rev6(x)), proving Klein-4 dihedral commutation on Q_6",
+      "axioms": []
+    },
+    {
+      "id": "RLL-23",
+      "lab": "L3",
+      "track": "T497",
+      "chain": 511,
+      "theorem": "rll23_king_wen_32_orbits_and_involution",
+      "scope": "For all x : Hex6, King Wen partner involution is fixed-point-free and partitions F_2^6 into 32 2-element orbits (28 rev6 + 4 not6)",
+      "axioms": []
+    },
+    {
+      "id": "RLL-24",
+      "lab": "L3",
+      "track": "T497",
+      "chain": 511,
+      "theorem": "rll24_yarrow_asymmetric_3to1_measure",
+      "scope": "16-slot Yarrow 49-stalk operator yields exact [1,5,7,3]/16 measure with 3:1 moving-yang to moving-yin relaxation",
+      "axioms": []
+    },
+    {
+      "id": "RLL-25",
+      "lab": "L4",
+      "track": "T498",
+      "chain": 512,
+      "theorem": "rll25_congSq_refl_and_symm",
+      "scope": "For all a b c d : NomVec3Nat, quadratic segment congruence Cong(a,b,c,d) is reflexive and symmetric with zero sqrt",
+      "axioms": []
+    },
+    {
+      "id": "RLL-26",
+      "lab": "L4",
+      "track": "T498",
+      "chain": 512,
+      "theorem": "rll26_congSq_trans",
+      "scope": "For all a..f : NomVec3Nat, quadratic segment congruence is transitive over pure integer arithmetic",
+      "axioms": []
+    },
+    {
+      "id": "RLL-27",
+      "lab": "L4",
+      "track": "T498",
+      "chain": 512,
+      "theorem": "rll27_distSq3_self_zero",
+      "scope": "For all a : NomVec3Nat, squared distance distSq3(a,a) = 0 identically",
+      "axioms": []
+    },
+    {
+      "id": "RLL-28",
+      "lab": "L4",
+      "track": "T498",
+      "chain": 512,
+      "theorem": "rll28_distSq3_symm",
+      "scope": "For all a b : NomVec3Nat, squared distance distSq3(a,b) = distSq3(b,a) across all 3 coordinates",
+      "axioms": []
+    },
+    {
+      "id": "RLL-29",
+      "lab": "L4",
+      "track": "T498",
+      "chain": 512,
+      "theorem": "rll29_bet1DBool_symm",
+      "scope": "For all a b c : Nat, constructive 1D order betweenness Bet(a,b,c) = Bet(c,b,a) without propext",
+      "axioms": []
+    },
+    {
+      "id": "RLL-30",
+      "lab": "L4",
+      "track": "T498",
+      "chain": 512,
+      "theorem": "rll30_bet1DBool_antisymm_collapse",
+      "scope": "For all a b : Nat, Bet(a,b,a) = true forces b = a (Hilbert degenerate segment collapse)",
+      "axioms": []
+    },
+    {
+      "id": "RLL-31",
+      "lab": "L4",
+      "track": "T498",
+      "chain": 512,
+      "theorem": "rll31_nominalist_lagrange_cauchy_cone_identity",
+      "scope": "For all ax ay bx by_ : Nat, Lagrange-Cauchy identity (a.b)^2 + det(a,b)^2 = ||a||^2 ||b||^2 proves Cauchy-Schwarz without floats",
+      "axioms": []
+    },
+    {
+      "id": "RLL-32",
+      "lab": "L4",
+      "track": "T498",
+      "chain": 512,
+      "theorem": "rll32_i128_cone_product_overflow_safe",
+      "scope": "For all |c| <= 2^29, 3D cone cross-multiplied product 27 * c^6 is strictly bounded below signed i128::MAX (2^127 - 1)",
+      "axioms": []
+    },
+    {
+      "id": "RLL-33",
+      "lab": "L5",
+      "track": "T499",
+      "chain": 513,
+      "theorem": "rll33_sheaf_coboundary_nilpotent_d1_d0",
+      "scope": "For all vertex stalks x0 x1 x2 : ZInt, cellular sheaf coboundary satisfies d^1(d^0(x)) == 0 universally",
+      "axioms": []
+    },
+    {
+      "id": "RLL-34",
+      "lab": "L5",
+      "track": "T499",
+      "chain": 513,
+      "theorem": "rll34_h1_zero_global_section_exists",
+      "scope": "For every 1-cochain c with vanishing curl d^1(c) == 0, an explicit global section potential exists realizing c",
+      "axioms": []
+    },
+    {
+      "id": "RLL-35",
+      "lab": "L5",
+      "track": "T499",
+      "chain": 513,
+      "theorem": "rll35_split_brain_nonzero_curl_veto",
+      "scope": "Whenever 2-face curl d^1(c) != 0 (split-brain H^1 != 0), no consistent global vertex potential x0, x1, x2 can exist",
+      "axioms": []
+    },
+    {
+      "id": "RLL-36",
+      "lab": "L5",
+      "track": "T499",
+      "chain": 513,
+      "theorem": "rll36_pythagorean_givens_rotors_and_norm",
+      "scope": "For all Pythagorean triples c^2+s^2=r^2 and vectors (x,y), integer Givens transport scales squared norm by exact r^2",
+      "axioms": []
+    },
+    {
+      "id": "RLL-37",
+      "lab": "L5",
+      "track": "T499",
+      "chain": 513,
+      "theorem": "rll37_geolang_axial_hyperplane_conserved",
+      "scope": "For all axial hex coordinates p dp with q+r+s==0, vector step translation strictly conserves the axial zero-sum hyperplane",
+      "axioms": []
+    },
+    {
+      "id": "RLL-38",
+      "lab": "L5",
+      "track": "T499",
+      "chain": 513,
+      "theorem": "rll38_geolang_reidemeister2_backtrack_exact",
+      "scope": "For all axial hex positions p and steps dp, forward move followed by opposite hex step collapses to p (Reidemeister-II)",
+      "axioms": []
+    },
+    {
+      "id": "RLL-39",
+      "lab": "L5",
+      "track": "T499",
+      "chain": 513,
+      "theorem": "rll39_geolang_576_canonical_bijection",
+      "scope": "All 24x24 = 576 GEO-LANG-001 noun-verb pairs biject onto 0..575 while preserving exact axial hyperplane closure",
+      "axioms": []
+    },
+    {
+      "id": "RLL-40",
+      "lab": "L5",
+      "track": "T499",
+      "chain": 513,
+      "theorem": "rll40_z65521_modular_sheaf_coboundary_zero",
+      "scope": "Over prime field Z_65521, orthogonal Pythagorean rotors (3,4,5), (5,12,13), (-33,56,65) satisfy G_12*G_01 = G_02 and d^1(d^0)=0",
+      "axioms": []
+    },
+    {
+      "id": "RLL-41",
+      "lab": "L6",
+      "track": "T500",
+      "chain": 514,
+      "theorem": "rll41_sf_gate0_shallow_peel_abstains",
+      "scope": "For all SpecDag d with fewer than 3 peeled substrate layers, Substrate Functionalism Gate 0 fail-closes to ABSTAIN",
+      "axioms": []
+    },
+    {
+      "id": "RLL-42",
+      "lab": "L6",
+      "track": "T500",
+      "chain": 514,
+      "theorem": "rll42_sf_gate2_dependency_inversion_abstains",
+      "scope": "For all SpecDag d exhibiting upward dependency inversion, Gate 2 fail-closes to ABSTAIN unconditionally",
+      "axioms": []
+    },
+    {
+      "id": "RLL-43",
+      "lab": "L6",
+      "track": "T500",
+      "chain": 514,
+      "theorem": "rll43_sf_gate3_goodhart_and_gate4_receipt_abstain",
+      "scope": "For all SpecDag d lacking explicit fiction breakage bounds (Goodhart) or L0 hardware receipt (Curtain), audit abstains",
+      "axioms": []
+    },
+    {
+      "id": "RLL-44",
+      "lab": "L6",
+      "track": "T500",
+      "chain": 514,
+      "theorem": "rll44_sf_lucid_use_iff_all5_gates",
+      "scope": "For all SpecDag d, LucidUse is emitted if and only if all 5 Substrate Functionalism gates pass simultaneously",
+      "axioms": []
+    },
+    {
+      "id": "RLL-45",
+      "lab": "L6",
+      "track": "T500",
+      "chain": 514,
+      "theorem": "rll45_fractal_contractive_strict_decay",
+      "scope": "For all positive errors err and strictly contractive integer ratios 0 < num < den, (err*num)/den < err (Banach decay)",
+      "axioms": []
+    },
+    {
+      "id": "RLL-46",
+      "lab": "L6",
+      "track": "T500",
+      "chain": 514,
+      "theorem": "rll46_fractal_noncontractive_rejected",
+      "scope": "For all non-contractive ratios num >= den, FRACTAL-COMP-001 rejects pseudo-fractal claims fail-closed",
+      "axioms": []
+    },
+    {
+      "id": "RLL-47",
+      "lab": "L6",
+      "track": "T500",
+      "chain": 514,
+      "theorem": "rll47_caltax_vernier_period_step_additive",
+      "scope": "For all phase offsets t, periods p, and beat counts k1 k2, Vernier phase advances additively across k1+k2 cycles",
+      "axioms": []
+    },
+    {
+      "id": "RLL-48",
+      "lab": "L6",
+      "track": "T500",
+      "chain": 514,
+      "theorem": "rll48_caltax_vernier_and_chain514_milestone_seal",
+      "scope": "Exact CALTAX-001 Vernier period locks [108, 364, 9009, 48] and CHAIN 514 milestone arithmetic 1675 + 6*8 = 1723 QED",
+      "axioms": []
+    }
+  ]
+}

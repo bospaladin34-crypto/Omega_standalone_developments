@@ -1,0 +1,51 @@
+{
+  "bundle": "Phase10Lab07_Lean4AgentSsaDag",
+  "mainline_track": "T501",
+  "chain": 515,
+  "permitted_axioms": [],
+  "prior_cumulative_qed": 1723,
+  "module_qed": 8,
+  "new_cumulative_qed": 1731,
+  "exhibits": [
+    {
+      "id": "PXL-01",
+      "theorem": "stateful_write_never_speculates",
+      "scope": "Universal compile-time side-effect gate blocking speculative memoization on StatefulWriteDeferred tools"
+    },
+    {
+      "id": "PXL-02",
+      "theorem": "specmem_cross_session_zero_leak",
+      "scope": "For all distinct session IDs s1 != s2, SpecMem sessionMatch returns false (zero cross-session argument leak)"
+    },
+    {
+      "id": "PXL-03",
+      "theorem": "ssa_dom_intersect_comm",
+      "scope": "Bitvector all-paths SSA dominator intersection is commutative across arbitrary control-flow join order"
+    },
+    {
+      "id": "PXL-04",
+      "theorem": "ssa_dom_intersect_assoc",
+      "scope": "Bitvector all-paths SSA dominator intersection is associative across multi-predecessor workflow joins"
+    },
+    {
+      "id": "PXL-05",
+      "theorem": "ssa_dom_intersect_idem",
+      "scope": "Bitvector all-paths SSA dominator intersection is idempotent under diamond DAG reconvergence"
+    },
+    {
+      "id": "PXL-06",
+      "theorem": "unguarded_stateful_write_rejected",
+      "scope": "Hoare side-effect barrier rejects every StatefulWriteDeferred node lacking a dominating Ring-0 audit guard"
+    },
+    {
+      "id": "PXL-07",
+      "theorem": "guarded_stateful_write_admitted",
+      "scope": "Hoare side-effect barrier admits a StatefulWriteDeferred node iff its dominating Ring-0 audit guard holds"
+    },
+    {
+      "id": "PXL-08",
+      "theorem": "qdraftkv_target_verifier_lossless",
+      "scope": "Q-DraftKV draft-only K4V4 quantization preserves exact target token commit under verifier mismatch fallback"
+    }
+  ]
+}

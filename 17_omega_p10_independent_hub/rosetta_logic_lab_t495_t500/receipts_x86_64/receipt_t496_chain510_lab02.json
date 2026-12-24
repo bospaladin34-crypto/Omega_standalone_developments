@@ -1,0 +1,22 @@
+{
+  "lab": "L2",
+  "track": "T496",
+  "chain": 510,
+  "isa": "X86_64_LINUX_SANDBOX_GARLOCK00_PARITY",
+  "gates_passed": 10,
+  "gates_total": 10,
+  "lean_module": "RosettaLab02_Sl2MonoidParallelScan.lean",
+  "lean_sha256": "0f63e335315a358d912a357f8e79d0d0e13792377f2bcefc5a2106fd34622add",
+  "lean_verification_mode": "LIVE_LEAN4_KERNEL_0AXIOM_AND_SHA256_LOCKED",
+  "permitted_axioms": [],
+  "qed_theorems": 8,
+  "rust_rlib": "librosetta_lab02_t496.rlib",
+  "rust_rlib_sha256": "3951c718ce5337fae97042da69919334ba4c1a846a1360dca46c9dc31b0c0521",
+  "stream_4096_sl2_hex": "0xEAA4B7D5",
+  "listen_sl2_hex": "0x2808DA4B",
+  "silent_sl2_hex": "0xF15E4FBA",
+  "unwound_m4_sl2_hex": "0x55101D23",
+  "lab02_core_fnv64": "0x44B23D5825E3D92F",
+  "zero_ulp_cross_isa_match": true,
+  "aba_3domains": [{"domain":"L2_R1_SL2_251_4Way_Barrett_Shear_vs_Seq_UDIV_Fold","control_a_ns":508784,"fastpath_b_ns":244525,"speedup":"2.08x","aba_win":true},{"domain":"L2_R2_O1_Reidemeister2_inv_sl2_Unwind_vs_Prefix_Rescan","control_a_ns":4021088,"fastpath_b_ns":10966,"speedup":"366.68x","aba_win":true},{"domain":"L2_R3_SL2_Z8_4Way_Mask7_Shear_vs_Generic_Mod8_Fold","control_a_ns":245695,"fastpath_b_ns":105331,"speedup":"2.33x","aba_win":true}]
+}

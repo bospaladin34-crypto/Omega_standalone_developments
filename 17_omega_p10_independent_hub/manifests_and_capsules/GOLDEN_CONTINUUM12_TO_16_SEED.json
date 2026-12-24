@@ -1,0 +1,103 @@
+{
+  "phase": "Phase X Continuum Manifest v1.0.3 (V1..V14 Live Tensor G5 Certified on frankel -> 2,080 / 2,080 Gates)",
+  "phase9_continuum12_fnv64": "0x333559F15ED7C0CF",
+  "rosetta_logic_lab_v755_bundle_sha256": "b0f4afc628c1a323d28b61e15cbfb484daeb8e64aa1a00eecad80309a183fec3",
+  "phase9_ark2000_capsule_ark500_sha256": "e2c61e56600b52b0d65d1479e89f6028c22960297ae7ca25e45b37ea972ed697",
+  "track49_installer_sha256": "dd64b1c449dd070eb393ca25d19ddb529be4095bb9d6003c0612485ecc87c3e5",
+  "track50_installer_sha256": "6eb43e14c1cff0f2aad7af4c9624e3d1839c167b15e981913e57cee2d193d62a",
+  "live_certified_vectors_v1_to_v12": [
+    {
+      "id": "V1_TURYN_ROPE_M4_Q15",
+      "golden_hex": "0x43F7B89D00489601",
+      "u64_str": "4897586104242836993"
+    },
+    {
+      "id": "V2_POLARQUANT_MORPHKV_8KB",
+      "golden_hex": "0x8100F8AA48FBB692",
+      "u64_str": "9295703041145288338"
+    },
+    {
+      "id": "V3_CONWAY64_B3S23_GEN64_WX",
+      "golden_hex": "0x01BE6E7B2276BF28",
+      "u64_str": "125659314751192872"
+    },
+    {
+      "id": "V4_COMIXKV_3ROLE_H1_DAG",
+      "golden_hex": "0xEC9E326BAC8D9A22",
+      "u64_str": "17050120677309127202"
+    },
+    {
+      "id": "V5_ULTRAQUANT_FWHT32_UE8M0",
+      "golden_hex": "0xD969705E53EFA7D0",
+      "u64_str": "15666176329222432720"
+    },
+    {
+      "id": "V6_SHADOWATTN_87P5_PILOT",
+      "golden_hex": "0x23218AA26BB7062F",
+      "u64_str": "2531456895755421231"
+    },
+    {
+      "id": "V7_EMERGE_SMT_BIC_4096_WX",
+      "golden_hex": "0x7F11D2F705AD7125",
+      "u64_str": "9156331475814936869"
+    },
+    {
+      "id": "V8_LEIBNIZ_ARX_U64_GT_2P53",
+      "golden_hex": "0x024800000000005C",
+      "u64_str": "164381386399023196"
+    },
+    {
+      "id": "V9_ROSETTA_L1_RNS9009_LOSHU",
+      "golden_hex": "0x7AED0394C1959046",
+      "u64_str": "8857739979545481286"
+    },
+    {
+      "id": "V10_ROSETTA_L2_L3_SL2_DUALRAIL_KW32",
+      "golden_hex": "0xCEE4AEC257BC07D4",
+      "u64_str": "14908232816222013396"
+    },
+    {
+      "id": "V11_ROSETTA_L4_COC_NOMINALIST_I128",
+      "golden_hex": "0xA2A7E7CD8E25F417",
+      "u64_str": "11720591425294169111"
+    },
+    {
+      "id": "V12_ROSETTA_L5_L6_PHYSHEAF_ARGUS_CAGES",
+      "golden_hex": "0xA414D5715D0EA4B2",
+      "u64_str": "11823309604623656114"
+    }
+  ],
+  "phase10_expansion_slots_v13_to_v16": [
+    {
+      "id": "V13_PHASE10_T49_SPECMEM_QDRAFTKV_LEAN4AGENT",
+      "status": "LIVE_FRANKEL_TENSOR_G5_CERTIFIED_2040_OF_2040",
+      "specmem_fnv64": "0x7AC7DB3AAC29B125",
+      "qdraft_ssa_fnv64": "0x974C71646B9E1A10",
+      "combined_v13_hex": "0xED8BAA5EC7B7AB35",
+      "combined_v13_u64_str": "17116962132806052661"
+    },
+    {
+      "id": "V14_PHASE10_T50_DMR_BLOCKGTQ_MEMSEC",
+      "status": "LIVE_FRANKEL_TENSOR_G5_CERTIFIED_2080_OF_2080",
+      "dmr_blockgtq_fnv64": "0x41A7C46B5401A748",
+      "dmr_blockgtq_u64_str": "4730965898825934664",
+      "memsec_fnv64": "0x845DD8071D816020",
+      "memsec_u64_str": "9538017110911967264",
+      "combined_v14_hex": "0xC5FA1C6C4980C768",
+      "combined_v14_u64_str": "14265746021064689512",
+      "live_frankel_r24_boot_speedup": "8.42x (59 -> 7 us)",
+      "live_frankel_r24_chrome_speedup": "8.53x (111 -> 13 us)",
+      "live_frankel_shootout24_fnv64": "0xAF6822E64E7C0244",
+      "live_frankel_session2_uptime_s": 152110,
+      "track51_fold_in_note": "Normalize direct SSE banner DECODE_CORESIDENT_4C (0xcc) display string to (0xfc) matching ReAct and --cpu-mask 0xfc --cpu-strict 0"
+    },
+    {
+      "id": "V15_PHASE10_T51_SPECWIDE_COW_TRITILE",
+      "status": "QUEUED_TRACK_51"
+    },
+    {
+      "id": "V16_PHASE10_T52_EASYPROVER_COC_A64_WX",
+      "status": "QUEUED_TRACK_52"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "lab": "L5",
+  "track": "T499",
+  "chain": 513,
+  "isa": "X86_64_LINUX_SANDBOX_GARLOCK00_PARITY",
+  "gates_passed": 10,
+  "gates_total": 10,
+  "lean_module": "RosettaLab05_SheafCochainGeoLang.lean",
+  "lean_sha256": "7eee8ea2386370c0ca40cad748bd5dcd63143dc981dbcf4209312e2b359d2385",
+  "lean_verification_mode": "LIVE_LEAN4_KERNEL_0AXIOM_AND_SHA256_LOCKED",
+  "permitted_axioms": [],
+  "qed_theorems": 8,
+  "rust_rlib": "librosetta_lab05_t499.rlib",
+  "rust_rlib_sha256": "536c51f80d93d03427b2a426a9c476d829dc2ef16a0fd67cbbf773d80ba757c7",
+  "physheaf_fnv64": "0xAB9CB9B4C5FFC8D8",
+  "argus_fnv64": "0x6A1D9497BA15BCA2",
+  "zero_ulp_cross_isa_match": true,
+  "aba_3domains": [{"domain":"L5_R1_PhySheaf_Precomputed_Givens_vs_PerStep_Fermat_ModInv","control_a_ns":74757,"fastpath_b_ns":27438,"speedup":"2.72x","aba_win":true},{"domain":"L5_R2_Argus_11KB_1Bit_XNOR_FisherCone_vs_Unpacked_128K_Div","control_a_ns":419815,"fastpath_b_ns":20734,"speedup":"20.24x","aba_win":true},{"domain":"L5_R3_GEOLANG_O_N_Stack_Reidemeister2_vs_Quadratic_Shift","control_a_ns":42566,"fastpath_b_ns":25063,"speedup":"1.69x","aba_win":true}]
+}

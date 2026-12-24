@@ -1,0 +1,21 @@
+{
+  "lab": "L1",
+  "track": "T495",
+  "chain": 509,
+  "isa": "X86_64_LINUX_SANDBOX_GARLOCK00_PARITY",
+  "gates_passed": 10,
+  "gates_total": 10,
+  "lean_module": "RosettaLab01_RingsIdealsCrt9009.lean",
+  "lean_sha256": "e0c8807aaf773bad6e3dcfe144ca83ae8d7d006e292e2501e95f520eae1e789a",
+  "lean_verification_mode": "LIVE_LEAN4_KERNEL_0AXIOM_AND_SHA256_LOCKED",
+  "permitted_axioms": [],
+  "qed_theorems": 8,
+  "rust_rlib": "librosetta_lab01_t495.rlib",
+  "rust_rlib_sha256": "a158f32ba2b28e4e16c09588d83a6a4b53ba516714f4b2e58c78f6d51a9df188",
+  "rns_bijection_verified": 9009,
+  "digital_root_mod65535": 19128,
+  "loshu_erasures_healed": 16384,
+  "golden_v9_hex": "0x7AED0394C1959046",
+  "zero_ulp_cross_isa_match": true,
+  "aba_3domains": [{"domain":"L1_R1_RNS9009_1KiB_LUT_vs_Scalar_Mod9009_UDIV","control_a_ns":172209,"fastpath_b_ns":89267,"speedup":"1.92x","aba_win":true},{"domain":"L1_R2_SWAR_Mod65535_CarryFold_vs_Byte_Mod65535","control_a_ns":385153,"fastpath_b_ns":42817,"speedup":"8.99x","aba_win":true},{"domain":"L1_R3_LoShu3x3_O1_ParityHealer_vs_2D_LineSearch","control_a_ns":991731,"fastpath_b_ns":49115,"speedup":"20.19x","aba_win":true}]
+}

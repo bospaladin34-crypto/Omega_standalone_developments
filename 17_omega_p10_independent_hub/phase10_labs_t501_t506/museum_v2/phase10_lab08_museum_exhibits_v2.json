@@ -1,0 +1,51 @@
+{
+  "bundle": "Phase10Lab08_DmrBlockGtqMemSec",
+  "mainline_track": "T502",
+  "chain": 516,
+  "permitted_axioms": [],
+  "prior_cumulative_qed": 1731,
+  "module_qed": 8,
+  "new_cumulative_qed": 1739,
+  "exhibits": [
+    {
+      "id": "PXL-09",
+      "theorem": "pxl09_dmr_nested_upper_nibble_prefix",
+      "scope": "DMR 8-bit prefill KV code contains exact 4-bit mid-tier KV in upper bitplanes without re-quantization"
+    },
+    {
+      "id": "PXL-10",
+      "theorem": "pxl10_dmr_nested_three_tier_transitivity",
+      "scope": "DMR 3-tier bitplane projection commutes (8b -> 4b -> 2b == 8b -> 2b) with zero transitive drift"
+    },
+    {
+      "id": "PXL-11",
+      "theorem": "pxl11_dmr_zero_reprefill_on_tier_switch",
+      "scope": "Any cached DMR nested 8-bit KV span switches across Tier-H/Tier-M/Tier-L with 0 re-prefill tokens"
+    },
+    {
+      "id": "PXL-12",
+      "theorem": "pxl12_blockgtq_low_freq_rope_dominates_high_freq",
+      "scope": "Block-GTQ allocates monotonically higher integer bit-width to low-frequency long-range RoPE bands"
+    },
+    {
+      "id": "PXL-13",
+      "theorem": "pxl13_memsec_noncommutative_role_payload_swap",
+      "scope": "Non-commutative SL_2(Z_251) provenance distinguishes swapped role/key/payload token orderings"
+    },
+    {
+      "id": "PXL-14",
+      "theorem": "pxl14_memsec_unauthenticated_tag_quarantined",
+      "scope": "MemSecBench quarantines every mismatched provenance tag fail-closed across clean and Golay-healed states"
+    },
+    {
+      "id": "PXL-15",
+      "theorem": "pxl15_memsec_golay_uncorrectable_quarantined",
+      "scope": "MemSecBench quarantines uncorrectable (>= 4-bit) Golay corruption even under tag header collision"
+    },
+    {
+      "id": "PXL-16",
+      "theorem": "pxl16_specmem_dedup_guard_terminates_bounded",
+      "scope": "SPECMEM_DEDUP_SYNTHESIS_GUARD forces tool-free Final Answer synthesis on Step >= 2 duplicate hits"
+    }
+  ]
+}

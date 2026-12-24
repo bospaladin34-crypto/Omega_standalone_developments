@@ -1,0 +1,19 @@
+{
+  "lab": "L4",
+  "track": "T498",
+  "chain": 512,
+  "isa": "X86_64_LINUX_SANDBOX_GARLOCK00_PARITY",
+  "gates_passed": 10,
+  "gates_total": 10,
+  "lean_module": "RosettaLab04_NominalistBetCong.lean",
+  "lean_sha256": "9921a34b2a22fbd17c9f9f1c01617a1262141b9a7c6e3cdb2a93bd6bf197bdba",
+  "lean_verification_mode": "LIVE_LEAN4_KERNEL_0AXIOM_AND_SHA256_LOCKED",
+  "permitted_axioms": [],
+  "qed_theorems": 8,
+  "rust_rlib": "librosetta_lab04_t498.rlib",
+  "rust_rlib_sha256": "757a37e9147d7d35d08014a0a5123935a56e852e9fe12f53370f7093e95b53cf",
+  "pocket_coc_fnv64": "0x110D3651B0920B7D",
+  "golden_v11_hex": "0xA2A7E7CD8E25F417",
+  "zero_ulp_cross_isa_match": true,
+  "aba_3domains": [{"domain":"L4_R1_NomVec3_i128_ZeroDiv_Cone_vs_Newton_isqrt_Div_Cosine","control_a_ns":1563183,"fastpath_b_ns":33057,"speedup":"47.28x","aba_win":true},{"domain":"L4_R2_Memoized_0Axiom_CoC_Seal_vs_Full_Heap_AST_Typecheck","control_a_ns":3191375,"fastpath_b_ns":113,"speedup":"28242.25x","aba_win":true},{"domain":"L4_R3_Hilbert_CrossDot_Bet_vs_3x_Newton_isqrt_Metric_Bet","control_a_ns":1456889,"fastpath_b_ns":36099,"speedup":"40.35x","aba_win":true}]
+}

@@ -1,0 +1,20 @@
+{
+  "lab": "L6",
+  "track": "T500",
+  "chain": 514,
+  "isa": "X86_64_LINUX_SANDBOX_GARLOCK00_PARITY",
+  "gates_passed": 10,
+  "gates_total": 10,
+  "lean_module": "RosettaLab06_SubstrateFractalCaltaxCages.lean",
+  "lean_sha256": "ba9ae8a3bf6e2750d21320214b71bc2c705ef5cb08b4b3300605dbeac72a3585",
+  "lean_verification_mode": "LIVE_LEAN4_KERNEL_0AXIOM_AND_SHA256_LOCKED",
+  "permitted_axioms": [],
+  "qed_theorems": 8,
+  "cumulative_mainline_qed": 1723,
+  "rust_rlib": "librosetta_lab06_t500.rlib",
+  "rust_rlib_sha256": "9765fdebe94831f3dda7b8491cff12ae6a512b4e4b1b353baceb230fe5ea66d2",
+  "cages_fnv64": "0x81C70F438A540D57",
+  "golden_v12_hex": "0xA414D5715D0EA4B2",
+  "zero_ulp_cross_isa_match": true,
+  "aba_3domains": [{"domain":"L6_R1_SF_v1_16Bit_Bitboard_Gate0to4_vs_Heap_AdjList_BFS","control_a_ns":312219,"fastpath_b_ns":119917,"speedup":"2.60x","aba_win":true},{"domain":"L6_R2_CALTAX_Euclid_LCM_Vernier_vs_Linear_Period_Search","control_a_ns":1258342,"fastpath_b_ns":2664,"speedup":"472.35x","aba_win":true},{"domain":"L6_R3_FRACTAL_ZeroDiv_CrossMul_vs_GCD_UDIV_Rational_Check","control_a_ns":191845,"fastpath_b_ns":17721,"speedup":"10.82x","aba_win":true}]
+}

@@ -1,0 +1,29 @@
+{
+  "suite": "ROSETTA_LOGIC_LAB_T495_T500_INDEPENDENT_CERTIFICATION_V100",
+  "signature": "rosetta_logic_lab_t495_t500_independent_v100_seal514",
+  "isa": "X86_64_LINUX_SANDBOX_GARLOCK00_PARITY",
+  "tracks_certified": ["T495", "T496", "T497", "T498", "T499", "T500"],
+  "chains_certified": [509, 510, 511, 512, 513, 514],
+  "independent_lab_gates_passed": 60,
+  "independent_lab_gates_total": 60,
+  "aba_domains_passed": 18,
+  "aba_domains_total": 18,
+  "pure_core_lean4_modules": 6,
+  "permitted_axioms": [],
+  "universal_zero_axiom_qed": 48,
+  "cumulative_mainline_qed": 1723,
+  "no_std_forbid_unsafe_rlibs": 6,
+  "golden_continuum_v9_to_v12": [
+    "0x7AED0394C1959046",
+    "0xCEE4AEC257BC07D4",
+    "0xA2A7E7CD8E25F417",
+    "0xA414D5715D0EA4B2"
+  ],
+  "zero_ulp_cross_isa_parity": true,
+  "ports_bound": 0,
+  "live_super_hub_v10_untouched": true,
+  "certified_bundle_tar": "rosetta_logic_lab_v755_certified_t495_t500_bundle.tar",
+  "certified_bundle_bytes": 220160,
+  "certified_bundle_sha256": "b0f4afc628c1a323d28b61e15cbfb484daeb8e64aa1a00eecad80309a183fec3",
+  "elapsed_ms": 6530
+}

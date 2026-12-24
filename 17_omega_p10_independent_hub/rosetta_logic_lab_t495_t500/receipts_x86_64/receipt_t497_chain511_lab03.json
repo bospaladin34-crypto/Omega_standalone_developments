@@ -1,0 +1,20 @@
+{
+  "lab": "L3",
+  "track": "T497",
+  "chain": 511,
+  "isa": "X86_64_LINUX_SANDBOX_GARLOCK00_PARITY",
+  "gates_passed": 10,
+  "gates_total": 10,
+  "lean_module": "RosettaLab03_DualRailQ6Orbits.lean",
+  "lean_sha256": "1bcc31134d5d2f8bb064cc52ed3b9b5ff89a63def2219c05002be54ae4c49ff3",
+  "lean_verification_mode": "LIVE_LEAN4_KERNEL_0AXIOM_AND_SHA256_LOCKED",
+  "permitted_axioms": [],
+  "qed_theorems": 8,
+  "rust_rlib": "librosetta_lab03_t497.rlib",
+  "rust_rlib_sha256": "2b392d9a4b4b99cb49979753b317efaee4e4100b9b697d89f6f74396fcee5ab5",
+  "dualrail_fnv64": "0xB6FB9DDB99212E9B",
+  "kingwen_fnv64": "0xD2D6B946E6038C95",
+  "golden_v10_hex": "0xCEE4AEC257BC07D4",
+  "zero_ulp_cross_isa_match": true,
+  "aba_3domains": [{"domain":"L3_R1_DualRailQ6_1Cycle_XOR_Rollback_vs_256x64_DraftKV_Clone","control_a_ns":829147,"fastpath_b_ns":4056,"speedup":"204.42x","aba_win":true},{"domain":"L3_R2_FWHT64_6Stage_Butterfly_vs_Naive_64x64_WHT_Matrix","control_a_ns":561897,"fastpath_b_ns":7384,"speedup":"76.09x","aba_win":true},{"domain":"L3_R3_KingWen32_Yarrow16_64B_TBL_Swizzle_vs_32Pair_Scan","control_a_ns":411661,"fastpath_b_ns":24836,"speedup":"16.57x","aba_win":true}]
+}
