@@ -1,0 +1,51 @@
+{
+  "bundle": "Phase10Lab09_SpecWideCowTriTile",
+  "mainline_track": "T503",
+  "chain": 517,
+  "permitted_axioms": [],
+  "prior_cumulative_qed": 1739,
+  "module_qed": 8,
+  "new_cumulative_qed": 1747,
+  "exhibits": [
+    {
+      "id": "PXL-17",
+      "theorem": "pxl17_specwide_stateful_write_never_speculated",
+      "scope": "StatefulWriteDeferred tools are unconditionally excluded from parallel Copy-on-Write branch speculation"
+    },
+    {
+      "id": "PXL-18",
+      "theorem": "pxl18_specwide_cow_disjoint_arena_isolation",
+      "scope": "Speculative CoW writes to branch bWrite preserve committedBase and all sibling branches bRead != bWrite"
+    },
+    {
+      "id": "PXL-19",
+      "theorem": "pxl19_specwide_o1_commit_preserves_selected_output",
+      "scope": "O(1) tournament commit promotes the exact winning speculative branch state into committedBase"
+    },
+    {
+      "id": "PXL-20",
+      "theorem": "pxl20_kalachakra_lifo_wipe_zero_remanence",
+      "scope": "Kalachakra LIFO scratch rollback zeros 100% of speculative words and dirty flags with 0 remanence"
+    },
+    {
+      "id": "PXL-21",
+      "theorem": "pxl21_tritile_partition_conservation",
+      "scope": "Tri-Processor tile scheduler conserves 100% of tiles across OoO SMMLA, :19788 Buenos TPU, and :19789 PowerVR"
+    },
+    {
+      "id": "PXL-22",
+      "theorem": "pxl22_tritile_pvr19789_unhealthy_zero_offload",
+      "scope": "Offline :19789 passive probe or disabled vkPluginOff dispatches 0 tiles to PowerVR without dropping work"
+    },
+    {
+      "id": "PXL-23",
+      "theorem": "pxl23_tritile_associative_monoid_merge_0ulp",
+      "scope": "Folding partial tile accumulators across (CPU, TPU, PVR) batches equals sequential reduction at 0-ULP"
+    },
+    {
+      "id": "PXL-24",
+      "theorem": "pxl24_agentxpu_coresident_ooo_pool_mask_alignment",
+      "scope": "On >= 5 OoO cores (frankel 6-core 0xfc), co-resident decode binds full maskOooPool across SSE and ReAct"
+    }
+  ]
+}

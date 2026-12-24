@@ -1,10 +1,11 @@
 {
-  "phase": "Phase X Continuum Manifest v1.0.3 (V1..V14 Live Tensor G5 Certified on frankel -> 2,080 / 2,080 Gates)",
+  "phase": "Phase X Continuum Manifest v1.0.4 (V1..V14 Live Tensor G5 Certified on frankel -> 2,080 / 2,080; V15 Track 51 Dual-ISA Cross-Certified -> 2,120 / 2,120)",
   "phase9_continuum12_fnv64": "0x333559F15ED7C0CF",
   "rosetta_logic_lab_v755_bundle_sha256": "b0f4afc628c1a323d28b61e15cbfb484daeb8e64aa1a00eecad80309a183fec3",
   "phase9_ark2000_capsule_ark500_sha256": "e2c61e56600b52b0d65d1479e89f6028c22960297ae7ca25e45b37ea972ed697",
   "track49_installer_sha256": "dd64b1c449dd070eb393ca25d19ddb529be4095bb9d6003c0612485ecc87c3e5",
   "track50_installer_sha256": "6eb43e14c1cff0f2aad7af4c9624e3d1839c167b15e981913e57cee2d193d62a",
+  "track51_installer_sha256": "0aacbaaad811e5db0c0ecfad7aef7b4da24032bcdae919f6028f6383deea22b1",
   "live_certified_vectors_v1_to_v12": [
     {
       "id": "V1_TURYN_ROPE_M4_Q15",
@@ -89,11 +90,23 @@
       "live_frankel_r24_chrome_speedup": "8.53x (111 -> 13 us)",
       "live_frankel_shootout24_fnv64": "0xAF6822E64E7C0244",
       "live_frankel_session2_uptime_s": 152110,
-      "track51_fold_in_note": "Normalize direct SSE banner DECODE_CORESIDENT_4C (0xcc) display string to (0xfc) matching ReAct and --cpu-mask 0xfc --cpu-strict 0"
+      "track51_fold_in_note": "Folded into Track 51 (v10.2.0): normalized direct SSE banner DECODE_CORESIDENT_4C (0xcc) display string to (0xfc) matching ReAct and --cpu-mask 0xfc --cpu-strict 0"
     },
     {
       "id": "V15_PHASE10_T51_SPECWIDE_COW_TRITILE",
-      "status": "QUEUED_TRACK_51"
+      "status": "SANDBOX_X86_64_AND_AARCH64_CROSS_CERTIFIED_2120_STAGED_FOR_FRANKEL",
+      "specwide_cow_fnv64": "0xBB0B7B1B89DC639A",
+      "specwide_cow_u64_str": "13478001668043596698",
+      "tritile_coop_fnv64": "0x15E6A68AF6BEDF9B",
+      "tritile_coop_u64_str": "1578131835215339419",
+      "combined_v15_hex": "0xAEEDDD917F62BC01",
+      "combined_v15_u64_str": "12604974549057059841",
+      "phase10_lab09_twin_fnv64": "0x4D22EFE49878A2A0",
+      "phase10_lab09_twin_u64_str": "5558268655218238112",
+      "frame_v32_bytes": 2019,
+      "frame_v32_fnv64": "0x7AB9392EFA12C2F8",
+      "frame_v32_tools_54_fnv64": "0x754800BA2386A349",
+      "sandbox_r25_speedup": "2.90x (29 -> 10 us, 0-ULP)"
     },
     {
       "id": "V16_PHASE10_T52_EASYPROVER_COC_A64_WX",

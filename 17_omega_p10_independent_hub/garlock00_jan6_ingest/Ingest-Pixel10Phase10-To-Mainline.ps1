@@ -71,5 +71,7 @@ New-Item -ItemType Directory -Force -Path $DstVault | Out-Null
 Copy-Item -Path (Join-Path $HubRoot "manifests_and_capsules\*") -Destination $DstVault -Recurse -Force
 Copy-Item -Path (Join-Path $HubRoot "phase10_labs_t501_t506") -Destination $DstVault -Recurse -Force
 Copy-Item -Path (Join-Path $HubRoot "rosetta_logic_lab_t495_t500") -Destination $DstVault -Recurse -Force
+Copy-Item -Path (Join-Path $HubRoot "phase_history_trail") -Destination $DstVault -Recurse -Force
+Copy-Item -Path (Join-Path $HubRoot "super_hub_unikernel") -Destination $DstVault -Recurse -Force
 
-Write-Host ("[4/4] Staged verified Phase X artifacts to {0} ready for nanoda_bin.exe replay & v75.5.0/v76.0.0 promotion!" -f $DstVault) -ForegroundColor Green
+Write-Host ("[4/4] Staged verified Phases I-X trail & Phase X Unikernel/Lean4 artifacts to {0} ready for nanoda_bin.exe replay & v75.5.0/v76.0.0 promotion!" -f $DstVault) -ForegroundColor Green

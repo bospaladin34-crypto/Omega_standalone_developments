@@ -1,0 +1,791 @@
+{
+  "manifest": "ACT-Omega Pixel 10 (frankel) AVF Independent Compute Complete Phases I-X Provenance Trail",
+  "author": "Donevin Frownfelter (@bospaladin34-crypto)",
+  "maintenance_window": "Dec 18, 2026 - ~Jan 6, 2027 (garlock00 powered off for OEM right cooling fan repair)",
+  "isolated_git_branch": "p10-avf-independent-compute-phase10",
+  "google_drive_bridge_url": "https://drive.google.com/drive/folders/1I2OHPjiFODdhHi3gEDCOXB03EvUWRX6r",
+  "master_log_doc_url": "https://docs.google.com/document/d/1xGxRVwPSWs_gskV2XoJ1xqBdMO4NhyZj4r56pMrI4LM/edit",
+  "jan6_day1_runbook_url": "https://docs.google.com/document/d/17DiV2GD1SUoOLlvZnHZTrOE2B17zohCDuTZaziqdaQU/edit",
+  "empty_drive_stub_note": "MANUAL_HUMAN_P10D_TENSOR_G5_PROBE.md on Google Drive exports 0 bytes (empty Google Doc stub created during Track 4 kickoff); omitted as empty file while preserved in bridge_drive_inventory below.",
+  "mirrored_phase_capstones_01_to_10_t49": [
+    {
+      "phase": "Phase I",
+      "scope": "Track 00-04 (P10-00..P10-D)",
+      "cumulative_gates": 200,
+      "file": "phase_history_trail/capstones/phase01_200_deploy_p10_unified_launcher.sh",
+      "bytes": 27024,
+      "sha256": "2ec3f9e9e91a5a0a94cbaf07e4c871cba877ae0587d7b60870a5e16c44215849"
+    },
+    {
+      "phase": "Phase II",
+      "scope": "Track 05-10 (P10-E..P10-J / Super-Hub v2.0.1)",
+      "cumulative_gates": 440,
+      "file": "phase_history_trail/capstones/phase02_440_deploy_p10_super_hub_v201.sh",
+      "bytes": 69807,
+      "sha256": "412d862f3d495760faec6d78192313acc85e6c3775f467b2b6c9674d8b45c6a3"
+    },
+    {
+      "phase": "Phase III",
+      "scope": "Track 11-18 (Multi-Daemon Fleet / Super-Hub v3.0.1)",
+      "cumulative_gates": 800,
+      "file": "phase_history_trail/capstones/phase03_800_deploy_p10_super_hub_v301.sh",
+      "bytes": 121602,
+      "sha256": "b692f0d0db520afa256852cdb039f8ab10312e966de8fbf7e1ab24ca7347b883"
+    },
+    {
+      "phase": "Phase IV",
+      "scope": "Track 19-23 (P10-K..P10-O Millennial / Super-Hub v4.0.1)",
+      "cumulative_gates": 1000,
+      "file": "phase_history_trail/capstones/phase04_1000_deploy_p10o_millennial_super_hub_v401.sh",
+      "bytes": 197133,
+      "sha256": "756e4ef099eceb2d2c530e12e64abb27d8d696bd6cda0858346232838f24a257"
+    },
+    {
+      "phase": "Phase V",
+      "scope": "Track 24-28 (P10-P..P10-S Pocket Workbench / Super-Hub v5.x)",
+      "cumulative_gates": 1200,
+      "file": "phase_history_trail/capstones/phase05_1200_deploy_p10s_pocket_workbench_jan6_capstone_v100.sh",
+      "bytes": 262478,
+      "sha256": "0d99aba1e85875e09622c46e592aa7d03a73304fc9b3da5db1f92cc246941d8f"
+    },
+    {
+      "phase": "Phase VI",
+      "scope": "Track 29-33 (P10-T..P10-X 15-in-1 Epoll Unikernel + Ark-1400)",
+      "cumulative_gates": 1400,
+      "file": "phase_history_trail/capstones/phase06_1400_deploy_p10x_phase6_finale_ark1400_v100.sh",
+      "bytes": 356282,
+      "sha256": "64d4883c7f1af0734fcd853c09978e02ae2ce062e6c5f4720fb212c69ca65b22"
+    },
+    {
+      "phase": "Phase VII",
+      "scope": "Track 34-38 (P10-Y..P10-AC ReAct + PolarPalace + W^X + Ark-1600)",
+      "cumulative_gates": 1600,
+      "file": "phase_history_trail/capstones/phase07_1600_deploy_p10ac_gslm2_multimodal_ark1600_finale_v100.sh",
+      "bytes": 641562,
+      "sha256": "88c023ec169340d1e7e0b24189003d47094cdaf220c185af01bd48a1e461a404"
+    },
+    {
+      "phase": "Phase VIII",
+      "scope": "Track 39-43 (P10-AD..P10-AH EpiCache + CoMix + ShadowAttn + Emerge + Ark-1800)",
+      "cumulative_gates": 1800,
+      "file": "phase_history_trail/capstones/phase08_1800_deploy_p10ah_cf_sidecar_golden_continuum_ark1800_finale_v100.sh",
+      "bytes": 898235,
+      "sha256": "8acdb76d3a9165e7376603fc6d3a04f7522ce1ef310edac55a905aac78523f71"
+    },
+    {
+      "phase": "Phase IX",
+      "scope": "Track 44-48 (P10-AI..P10-AM Rosetta Logic Labs L1..L6 + Millennial-2K Ark-2000)",
+      "cumulative_gates": 2000,
+      "file": "phase_history_trail/capstones/phase09_2000_deploy_p10am_millennial2k_rosetta_ark2000_finale_v100.sh",
+      "bytes": 1191106,
+      "sha256": "d5709cae3bb4a2f3945fedd2de322f8b09cffaa4bdb98976c945c00dea7655ef"
+    },
+    {
+      "phase": "Phase X Kickoff",
+      "scope": "Track 49 (P10-AN SpecMem + Q-DraftKV + Lean4Agent SSA / Super-Hub v10.0.0)",
+      "cumulative_gates": 2040,
+      "file": "phase_history_trail/capstones/phase10_t49_2040_deploy_p10an_specmem_qdraftkv_lean4agent_v100.sh",
+      "bytes": 1253069,
+      "sha256": "dd64b1c449dd070eb393ca25d19ddb529be4095bb9d6003c0612485ecc87c3e5"
+    }
+  ],
+  "active_phase_10_installers_in_super_hub_unikernel": [
+    {
+      "phase": "Phase X Track 50",
+      "scope": "P10-AO DMR + Block-GTQ + MemSecBench + SpecMem Dedup Guard / Super-Hub v10.1.0",
+      "cumulative_gates": 2080,
+      "status": "LIVE_FRANKEL_TENSOR_G5_CERTIFIED_2080_OF_2080",
+      "file": "super_hub_unikernel/installers/deploy_p10ao_dmr_blockgtq_memsec_v100.sh",
+      "bytes": 1320220,
+      "sha256": "6eb43e14c1cff0f2aad7af4c9624e3d1839c167b15e981913e57cee2d193d62a"
+    },
+    {
+      "phase": "Phase X Track 51",
+      "scope": "P10-AP Speculate-Wide 4-Branch Static CoW (0-Remanence) + HALO/EL0-WFET TriTile Co-Op (96C/16T/16P 0-ULP) + 0xfc SSE Mask / Super-Hub v10.2.0",
+      "cumulative_gates": 2120,
+      "status": "SANDBOX_X86_64_AND_AARCH64_CROSS_CERTIFIED_2120_STAGED_FOR_FRANKEL",
+      "file": "super_hub_unikernel/installers/deploy_p10ap_specwide_cow_tritile_v100.sh",
+      "bytes": 1360445,
+      "sha256": "0aacbaaad811e5db0c0ecfad7aef7b4da24032bcdae919f6028f6383deea22b1"
+    }
+  ],
+  "mirrored_specifications_handoffs_and_manuals": [
+    {
+      "file": "phase_history_trail/docs/PIXEL10_AVF_TTYD_PROTOTYPE_TRACKS_MASTER_LOG.md",
+      "bytes": 374122,
+      "sha256": "7627c990ff99367137766d5f1b6df0437e3b9c61833b2cdeff6f23a1d109790c"
+    },
+    {
+      "file": "phase_history_trail/docs/GARLOCK00_JAN6_DAY1_POST_REPAIR_PLUGIN_RUNBOOK.md",
+      "bytes": 19438,
+      "sha256": "25e259578df09b7b4fc94432261ccf1b772630ee0fc90b3d141a72bb4b09820d"
+    },
+    {
+      "file": "phase_history_trail/docs/ANTIGRAVITY_IDE_PHASE9_MASTER_HANDOFF_2000_PIXEL10_FRANKEL.md",
+      "bytes": 30485,
+      "sha256": "c80b2a9f8979f4a4ecf4698e28aef1ad990810f732a94d03a856708b54612352"
+    },
+    {
+      "file": "phase_history_trail/docs/ANTIGRAVITY_IDE_PHASE8_MASTER_HANDOFF_1800_PIXEL10_FRANKEL.md",
+      "bytes": 28766,
+      "sha256": "2425f0bed5c4dc0d167c1b016f016ce471b1cda867b4cfc32e820ec87113084b"
+    },
+    {
+      "file": "phase_history_trail/docs/ANTIGRAVITY_IDE_PHASE7_MASTER_HANDOFF_1600_PIXEL10_FRANKEL.md",
+      "bytes": 23709,
+      "sha256": "7420c4116e96843a6887db58265a50e74a67619de30441b9ff7e11d3d5113d0f"
+    },
+    {
+      "file": "phase_history_trail/docs/ANTIGRAVITY_IDE_PHASE6_MASTER_HANDOFF_1400_PIXEL10_FRANKEL.md",
+      "bytes": 12888,
+      "sha256": "5e5728fee3b289a6b7aa594acee0894e00ed61916f2b873d7643ff333e6b7d47"
+    },
+    {
+      "file": "phase_history_trail/docs/MANUAL_HUMAN_P10A_CLUSTER_EDGE.md",
+      "bytes": 6881,
+      "sha256": "7d6d51f0388a99c3131afa245f37bca556a1d6869098ee29ba102ba230b7da11"
+    },
+    {
+      "file": "phase_history_trail/docs/MANUAL_HUMAN_P10B_GEODESIC_BRAILLE3D.md",
+      "bytes": 4387,
+      "sha256": "27200521dd4570c099444906d93e2f9a6d85829f5a9e5ba22832d3869daca7d9"
+    },
+    {
+      "file": "phase_history_trail/docs/MANUAL_HUMAN_P10C_NUTUKU_E8P12.md",
+      "bytes": 3613,
+      "sha256": "48b53d33deca2a31075b8a1a58348d6f285b6d79e6712b2cce0234da318534cd"
+    },
+    {
+      "file": "phase_history_trail/docs/TRACK_1_P10A_OMEGA_CLUSTER_EDGE_TUI.md",
+      "bytes": 2439,
+      "sha256": "a2c88a4309b7cfe7fb3a1b21d4e4a9f8aefead024c2d084fba85a3d3dfb8e72e"
+    },
+    {
+      "file": "phase_history_trail/docs/TRACK_2_P10B_OMEGA_GEODESIC_BRAILLE3D.md",
+      "bytes": 2259,
+      "sha256": "eb543647c43bd471d660f1a81e63142ca43ed3e0dc290248645b220bf37ba8f7"
+    },
+    {
+      "file": "phase_history_trail/docs/TRACK_3_P10C_OMEGA_NUTUKU_E8P12_GEMMA4.md",
+      "bytes": 2196,
+      "sha256": "36201060d2502a82167f8f58c09c9d9f4f9cb18d549d71c90eb895da69e347a1"
+    },
+    {
+      "file": "phase_history_trail/docs/pixel10_1000_master_seal_jan6_pocket_reference.html",
+      "bytes": 31162,
+      "sha256": "a51eefba0b6557b95202360d3628bea740755bbe9624659e819dc3079b92aa42"
+    }
+  ],
+  "bridge_drive_inventory_snapshot_2026_12_24":
+[
+    {
+      "id": "1jOxeCme7MIzKPF_U_4bX8ufBQrB3RbbMb_jTMC60t4o",
+      "mimeType": "application/vnd.google-apps.document",
+      "modifiedTime": "2026-12-21T07:58:19.925Z",
+      "name": "ANTIGRAVITY_IDE_PHASE6_MASTER_HANDOFF_1400_PIXEL10_FRANKEL",
+      "size": "13877"
+    },
+    {
+      "id": "1ushRY3CmOA9g3lxPlpVbmuvzvT1pKPGibENvTlaEf_w",
+      "mimeType": "application/vnd.google-apps.document",
+      "modifiedTime": "2026-12-22T04:53:03.661Z",
+      "name": "ANTIGRAVITY_IDE_PHASE7_MASTER_HANDOFF_1600_PIXEL10_FRANKEL",
+      "size": "21701"
+    },
+    {
+      "id": "1g92nqokUS5_a04HxrypXqObck_T2RJmj9AwJ3bKKU54",
+      "mimeType": "application/vnd.google-apps.document",
+      "modifiedTime": "2026-12-22T20:18:19.259Z",
+      "name": "ANTIGRAVITY_IDE_PHASE8_MASTER_HANDOFF_1800_PIXEL10_FRANKEL",
+      "size": "27486"
+    },
+    {
+      "id": "1jr9SYxLUJwRyaRNxVdWKrMz8QcByWDuXnTaX2gCk4Oc",
+      "mimeType": "application/vnd.google-apps.document",
+      "modifiedTime": "2026-12-23T18:21:56.808Z",
+      "name": "ANTIGRAVITY_IDE_PHASE9_MASTER_HANDOFF_2000_PIXEL10_FRANKEL",
+      "size": "28756"
+    },
+    {
+      "id": "1UbBBIhUOg7LLjB0zmqc6u19djV0YxNC1",
+      "mimeType": "application/zip",
+      "modifiedTime": "2026-12-23T19:01:20.902Z",
+      "name": "antigravity_phase10_starter_seed_v100.zip",
+      "size": "19502"
+    },
+    {
+      "id": "1830RGlvcD65R8UWKz05GlZV9_qrVUXr7",
+      "mimeType": "application/zip",
+      "modifiedTime": "2026-12-23T23:38:39.327Z",
+      "name": "antigravity_phase10_starter_seed_v102.zip",
+      "size": "151621"
+    },
+    {
+      "id": "1MA5NcT_sUyYa95wU5_KCv_5Ly1n8xrhP",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T19:25:02.879Z",
+      "name": "deploy_p10_super_hub_v200.sh",
+      "size": "70679"
+    },
+    {
+      "id": "1e2dhIjlkQkiH9tGhA1kC-8rgKgrl4foo",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T19:36:31.391Z",
+      "name": "deploy_p10_super_hub_v201.sh",
+      "size": "69807"
+    },
+    {
+      "id": "1DQtSGzlGEkVP6x2PUlLsrSi6a-3Jf-fl",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T20:37:11.284Z",
+      "name": "deploy_p10_super_hub_v210.sh",
+      "size": "112217"
+    },
+    {
+      "id": "11p48Y-Q4IejZb1xrWkScIbIiVVc3FTIW",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T01:27:25.152Z",
+      "name": "deploy_p10_super_hub_v300.sh",
+      "size": "120474"
+    },
+    {
+      "id": "17zeEGYKuNPCDwPSqZF52MsMdjzhs_I3a",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T01:46:57.566Z",
+      "name": "deploy_p10_super_hub_v301.sh",
+      "size": "121602"
+    },
+    {
+      "id": "1HW_0sRpgGvURWBaxQAQVosFccl6lNQC_",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T19:18:17.553Z",
+      "name": "deploy_p10_super_hub_v500.sh",
+      "size": "260755"
+    },
+    {
+      "id": "1hY5Eus-H3i2NnKl3AUrEiN1eVSCrc4-N",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T05:20:58.785Z",
+      "name": "deploy_p10_unified_launcher.sh",
+      "size": "27024"
+    },
+    {
+      "id": "1bjmk0UCdXkaSH_-J4Wp87I3bfo2ZUhvg",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T02:18:05.725Z",
+      "name": "deploy_p10a_cluster_edge.sh",
+      "size": "34116"
+    },
+    {
+      "id": "1b7gDt87QC5xKgo2-FUEkf6uCgJ6BES08",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T00:57:07.883Z",
+      "name": "deploy_p10a_cluster_edge_v200.sh",
+      "size": "52406"
+    },
+    {
+      "id": "1ehR3O3RBPQuvpR4ubpo0j68lSxWAm2Id",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-21T18:07:28.936Z",
+      "name": "deploy_p10aa_stroboscopic_wfet_hetero_rag_v100.sh",
+      "size": "534059"
+    },
+    {
+      "id": "141ck8LhCl1NFxCMA2hrJKyNrRrShzaUA",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-22T02:10:20.985Z",
+      "name": "deploy_p10ab_leibniz_conway_wx_synthesizer_v100.sh",
+      "size": "587664"
+    },
+    {
+      "id": "1cZ4o2dpULPXNTF9sau81FRrpHwn8KixV",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-22T03:23:13.835Z",
+      "name": "deploy_p10ab_leibniz_conway_wx_synthesizer_v101.sh",
+      "size": "587796"
+    },
+    {
+      "id": "11L_ZhYjyE4SSoQisPYqhBVpMZhkplDaN",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-22T04:16:03.826Z",
+      "name": "deploy_p10ac_gslm2_multimodal_ark1600_finale_v100.sh",
+      "size": "641562"
+    },
+    {
+      "id": "1LDeEBwpVpvNbqi5adb99EEmp0GWmhpnn",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-22T05:50:06.590Z",
+      "name": "deploy_p10ad_upstream_sse_dlfp_epicache_v100.sh",
+      "size": "712090"
+    },
+    {
+      "id": "1INuxg5KrTO3pDP4UZoa-Car-IH7PYwLF",
+      "mimeType": "text/x-shellscript",
+      "modifiedTime": "2026-12-22T06:43:24.255Z",
+      "name": "deploy_p10ae_comixkv_ultraquant_ue8m0_v100.sh",
+      "size": "751238"
+    },
+    {
+      "id": "1luYXU0GdACATlRGgNcUaxOcEX-79Tm_R",
+      "mimeType": "text/x-shellscript",
+      "modifiedTime": "2026-12-22T15:43:40.031Z",
+      "name": "deploy_p10af_shadowattn_tpu_halo_slackmux_v100.sh",
+      "size": "790066"
+    },
+    {
+      "id": "1MoMZHhcu135G0ydSrVI5TAV8CKF-cZaj",
+      "mimeType": "text/x-shellscript",
+      "modifiedTime": "2026-12-22T16:42:16.776Z",
+      "name": "deploy_p10af_shadowattn_tpu_halo_slackmux_v101.sh",
+      "size": "801111"
+    },
+    {
+      "id": "1u3G5F2Pjsscfh8SAYvLIG2AuXsBUKZBU",
+      "mimeType": "text/x-shellscript",
+      "modifiedTime": "2026-12-22T18:57:52.838Z",
+      "name": "deploy_p10ag_emerge_egraph_smt_a64_wx_v100.sh",
+      "size": "844894"
+    },
+    {
+      "id": "1eyU-9XJcASSqSY2DzfZuhmdb47SDo-oB",
+      "mimeType": "text/x-shellscript",
+      "modifiedTime": "2026-12-22T19:56:16.143Z",
+      "name": "deploy_p10ah_cf_sidecar_golden_continuum_ark1800_finale_v100.sh",
+      "size": "898235"
+    },
+    {
+      "id": "134kJ-dRcEtyGkKO2mBBVZZruTG1vvJTZ",
+      "mimeType": "text/x-shellscript",
+      "modifiedTime": "2026-12-22T21:49:38.769Z",
+      "name": "deploy_p10ai_sl2_braid_rns9009_loshu_v100.sh",
+      "size": "936662"
+    },
+    {
+      "id": "1NicJFPHoL_G3TqdGRj71WEVkG31b8xTi",
+      "mimeType": "text/x-shellscript",
+      "modifiedTime": "2026-12-22T23:33:56.040Z",
+      "name": "deploy_p10aj_dualrail_prokv_kingwen_v100.sh",
+      "size": "983533"
+    },
+    {
+      "id": "1OmgGa9pNQxJWGxkPojmiJWpf80tQlj13",
+      "mimeType": "text/x-shellscript",
+      "modifiedTime": "2026-12-23T01:15:34.595Z",
+      "name": "deploy_p10ak_pocket_rosetta_logic_lab_v100.sh",
+      "size": "1065150"
+    },
+    {
+      "id": "1wqPfv6QnLpE_O3aThSsqE1pYKzAOGmSR",
+      "mimeType": "text/x-shellscript",
+      "modifiedTime": "2026-12-23T15:17:44.445Z",
+      "name": "deploy_p10al_physheaf_argus_c4096_v100.sh",
+      "size": "1114994"
+    },
+    {
+      "id": "1iSEUFUFKRvn3Np7SjkoJq4mZuhZigDqy",
+      "mimeType": "text/x-shellscript",
+      "modifiedTime": "2026-12-23T16:44:48.628Z",
+      "name": "deploy_p10am_millennial2k_rosetta_ark2000_finale_v100.sh",
+      "size": "1191106"
+    },
+    {
+      "id": "13Xkrcz9vyYlsvKR4FB4Gjqk76t3vgrx8",
+      "mimeType": "text/x-shellscript",
+      "modifiedTime": "2026-12-23T19:01:24.533Z",
+      "name": "deploy_p10an_specmem_qdraftkv_lean4agent_v100.sh",
+      "size": "1253069"
+    },
+    {
+      "id": "1OX0jB5LDaZP5SNaS7qnWAO_0SQiJlGdb",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-23T23:38:42.507Z",
+      "name": "deploy_p10ao_dmr_blockgtq_memsec_v100.sh",
+      "size": "1320220"
+    },
+    {
+      "id": "1hFv0fVf1UEUa42GDL2Gsz65Dk_pQALgE",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T03:08:23.823Z",
+      "name": "deploy_p10b_geodesic_braille3d.sh",
+      "size": "38108"
+    },
+    {
+      "id": "16DyS1NNdqomMRDlMl53R68yvE364MHuy",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T03:31:08.107Z",
+      "name": "deploy_p10c_nutuku_e8p12_guard.sh",
+      "size": "34865"
+    },
+    {
+      "id": "1tkFu-NFWENY_3Lf6jKDZdI8A6dqx36Q-",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T04:04:05.883Z",
+      "name": "deploy_p10d_tensor_g5_compute_probe.sh",
+      "size": "53387"
+    },
+    {
+      "id": "1r-FZpBq79EWndDZzSjjwES_BCKVGH9Cl",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T04:37:53.885Z",
+      "name": "deploy_p10d_tensor_g5_compute_probe_v110.sh",
+      "size": "62435"
+    },
+    {
+      "id": "1VQ0BPmHgzaqijQLY7R_seVBKvep4oSLn",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T05:07:59.274Z",
+      "name": "deploy_p10d_tensor_g5_compute_probe_v120.sh",
+      "size": "68248"
+    },
+    {
+      "id": "1ZbDTOC-6sJEPk4FCkL6GvygPbxvGUqIT",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T06:10:18.732Z",
+      "name": "deploy_p10e_oled_studio.sh",
+      "size": "49648"
+    },
+    {
+      "id": "1YPZC5KMNlDu4hZTAYQII-DcUINXoTaa2",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T06:20:23.487Z",
+      "name": "deploy_p10e_oled_studio_v101.sh",
+      "size": "49640"
+    },
+    {
+      "id": "19iDpK3Cpe7suNcNSq8YWgcjHu-T0XrJ4",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T00:22:33.423Z",
+      "name": "deploy_p10e_oled_studio_v200.sh",
+      "size": "72741"
+    },
+    {
+      "id": "16RgBr2vb2V0P7hIcSru57T8GylyvH_i4",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T22:26:46.437Z",
+      "name": "deploy_p10f_omega_arena_v200.sh",
+      "size": "81096"
+    },
+    {
+      "id": "184v1YTwxIRfKaQyXQXKS2hflK0XktSMm",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T06:46:02.110Z",
+      "name": "deploy_p10f_pvr_raymarch.sh",
+      "size": "52722"
+    },
+    {
+      "id": "1VWoXMtS67ihQ3OwpmP5RBzo9sTc66QBC",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T13:37:04.149Z",
+      "name": "deploy_p10f_pvr_raymarch_v101.sh",
+      "size": "53549"
+    },
+    {
+      "id": "1ruivro0cszKmXqOiLzn6OyTjbwkxnyry",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T14:19:35.117Z",
+      "name": "deploy_p10f_pvr_raymarch_v110.sh",
+      "size": "53621"
+    },
+    {
+      "id": "11jQQn_WRp0UWmeYJFA6dExMnk1-uJrQ5",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T14:00:38.519Z",
+      "name": "deploy_p10g_turyn_pocket.sh",
+      "size": "117880"
+    },
+    {
+      "id": "1njfWgCdZ-1-z8p7uz4OeWDjWWGoLGGWf",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T14:19:35.210Z",
+      "name": "deploy_p10g_turyn_pocket_v110.sh",
+      "size": "120943"
+    },
+    {
+      "id": "1Xu8VTnT5IAB3ut4kyPOzLTjqzEbYMU9M",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T21:05:30.000Z",
+      "name": "deploy_p10g_turyn_pocket_v200.sh",
+      "size": "147175"
+    },
+    {
+      "id": "1A_vgv4c8KUxxmCngV_yszvhYGOp0aN29",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T17:44:49.163Z",
+      "name": "deploy_p10h_proof_jit.sh",
+      "size": "120390"
+    },
+    {
+      "id": "1EqdBb0ITlndp2niyJB9GUtM7UbfadEqV",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T21:53:16.967Z",
+      "name": "deploy_p10h_proof_jit_v200.sh",
+      "size": "214791"
+    },
+    {
+      "id": "1ixedofeygsvin_tI9td2O6WgBs1hyvGT",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T18:24:43.626Z",
+      "name": "deploy_p10i_omegaglyph_pocket.sh",
+      "size": "69047"
+    },
+    {
+      "id": "1ZLSbW03rlouAmpZE03A4G12qN1bPUfbR",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T23:21:11.097Z",
+      "name": "deploy_p10i_polysynth_v200.sh",
+      "size": "85273"
+    },
+    {
+      "id": "11erD-COvOkhwx7vMUxZDBTT1nPnVDs8h",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-19T20:15:10.973Z",
+      "name": "deploy_p10j_hetero_kv16k.sh",
+      "size": "87651"
+    },
+    {
+      "id": "1ZSPSIpq2GpcsvVWFuVXD5HOwkXtD-7bD",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T02:23:37.587Z",
+      "name": "deploy_p10k_armv92_usmmla_vlut.sh",
+      "size": "123144"
+    },
+    {
+      "id": "1ezfCYAWr8Bf_ZOAJqI_9Qk3h6y3EVb0Y",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T02:43:37.732Z",
+      "name": "deploy_p10k_armv92_usmmla_vlut_v101.sh",
+      "size": "123279"
+    },
+    {
+      "id": "1vc4gh2bjtziDHl2-nYVS6h89H6zf8OSg",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T02:54:59.125Z",
+      "name": "deploy_p10k_armv92_usmmla_vlut_v102.sh",
+      "size": "123300"
+    },
+    {
+      "id": "1dtSgfGNXMikgMHH1hV-0r97nlrq1Xajy",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T03:20:26.431Z",
+      "name": "deploy_p10l_prokv_qjl_128k_v200.sh",
+      "size": "116924"
+    },
+    {
+      "id": "1NIhtOQH_68Blf008N4jIJqZXn3__DkL5",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T03:30:42.490Z",
+      "name": "deploy_p10l_prokv_qjl_128k_v201.sh",
+      "size": "116842"
+    },
+    {
+      "id": "1SLQlTxtdWsZo7x921zsVaEqs0XuvE_26",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T04:08:29.504Z",
+      "name": "deploy_p10m_pvr_hadamard_vk_v100.sh",
+      "size": "161539"
+    },
+    {
+      "id": "1BHNlyj4XvvJkuEJa8ffVoOY6Uu8_oC8f",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T04:41:59.690Z",
+      "name": "deploy_p10n_tri_engine_disagg_v100.sh",
+      "size": "126328"
+    },
+    {
+      "id": "1cOmQxb84XIE9IQLWeGLe3VpbS_tLRsLM",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T06:56:22.922Z",
+      "name": "deploy_p10o_millennial_super_hub_v400.sh",
+      "size": "195189"
+    },
+    {
+      "id": "1dcJ_oBdp05gR5SoNC4uM7Tp5hrgeXrrm",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T16:56:01.270Z",
+      "name": "deploy_p10o_millennial_super_hub_v401.sh",
+      "size": "197133"
+    },
+    {
+      "id": "1pxLtLYprBrDoUNuquFxB3SCnkSwQMcc8",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T20:39:45.580Z",
+      "name": "deploy_p10p_shm_wfet_bus_v100.sh",
+      "size": "134537"
+    },
+    {
+      "id": "1Aule0T-Q2rXwUFhs0Zk6P8uOPORMTeVi",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T22:44:49.852Z",
+      "name": "deploy_p10q_phase1_silicon_blade_v100.sh",
+      "size": "191703"
+    },
+    {
+      "id": "1oNj2ZrT91V3ISxeoXRlU2jGyBsR4BFkb",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-20T23:39:34.814Z",
+      "name": "deploy_p10r_openai_mcp_gateway_v100.sh",
+      "size": "198068"
+    },
+    {
+      "id": "1NgacJ20EcOor9iXX0VQcVlrOLC6LMTrk",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-21T00:27:31.188Z",
+      "name": "deploy_p10r_openai_mcp_gateway_v110.sh",
+      "size": "249003"
+    },
+    {
+      "id": "1roXWpGT0lijjy9JdW8v_ElGJZScAUYlb",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-21T01:30:55.006Z",
+      "name": "deploy_p10s_pocket_workbench_jan6_capstone_v100.sh",
+      "size": "262478"
+    },
+    {
+      "id": "16gLl1Kd3RcvBopf-T2uzUuTOL3-OgY_Q",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-21T02:37:42.247Z",
+      "name": "deploy_p10t_super_hub_v600_unikernel.sh",
+      "size": "203484"
+    },
+    {
+      "id": "1TrQm-eqbYw6Zn9zeVwr8l0V79PsM1Nvj",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-21T03:23:49.334Z",
+      "name": "deploy_p10t_super_hub_v601_unikernel.sh",
+      "size": "203881"
+    },
+    {
+      "id": "1ur3pMg_kzHjkUEidSXbJq5j73ux4niR4",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-21T04:08:35.047Z",
+      "name": "deploy_p10u_elastic_gemma4_mzcache_v100.sh",
+      "size": "241050"
+    },
+    {
+      "id": "19SMww9KuvPDlQeTM1ql0vM4thJIY23gq",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-21T05:10:56.067Z",
+      "name": "deploy_p10u_elastic_gemma4_mzcache_v101.sh",
+      "size": "242080"
+    },
+    {
+      "id": "1OBAu_BzMifc5oBqMekVkiMArX4vvGXGm",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-21T05:56:53.244Z",
+      "name": "deploy_p10v_polarquant_morphkv_v100.sh",
+      "size": "289857"
+    },
+    {
+      "id": "18yTMDmHkosx2qCST9AIx590uHgxA-3Uy",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-21T06:55:42.818Z",
+      "name": "deploy_p10w_specvocab_opmask_agentxpu_v100.sh",
+      "size": "316770"
+    },
+    {
+      "id": "1ic2Fi4_zzxBp6JExxw9SjMhiL3axJlQb",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-21T07:29:32.915Z",
+      "name": "deploy_p10x_phase6_finale_ark1400_v100.sh",
+      "size": "356282"
+    },
+    {
+      "id": "1jSDeDTeHVxKL58l0MDYhVxRT9ewd9Ihu",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-21T16:34:38.854Z",
+      "name": "deploy_p10y_react_frame_auditor_v100.sh",
+      "size": "427128"
+    },
+    {
+      "id": "1_mqF-ZfmiTQwEsRp7yuH6ZeRhvLg_roZ",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-21T17:18:49.276Z",
+      "name": "deploy_p10z_polar_memory_palace_arkmem_v100.sh",
+      "size": "481224"
+    },
+    {
+      "id": "1LvYzP5on0QTFa6L8gdL-u2t7UhQJPwHy",
+      "mimeType": "application/x-sh",
+      "modifiedTime": "2026-12-23T21:25:49.543Z",
+      "name": "deploy_rosetta_logic_lab_t495_t500_independent_v100.sh",
+      "size": "265097"
+    },
+    {
+      "id": "17DiV2GD1SUoOLlvZnHZTrOE2B17zohCDuTZaziqdaQU",
+      "mimeType": "application/vnd.google-apps.document",
+      "modifiedTime": "2026-12-20T06:59:34.541Z",
+      "name": "GARLOCK00_JAN6_DAY1_POST_REPAIR_PLUGIN_RUNBOOK",
+      "size": "19165"
+    },
+    {
+      "id": "16C1-xE1t9HquUMHXlMyhxXkZmtwlnBThHDz-cDmI8yM",
+      "mimeType": "application/vnd.google-apps.document",
+      "modifiedTime": "2026-12-19T02:18:07.131Z",
+      "name": "MANUAL_HUMAN_P10A_CLUSTER_EDGE.md",
+      "size": "8102"
+    },
+    {
+      "id": "1KEQMKqpJt-mnE5GC86aDGMWDJLAAKaX_k4pGelRfhOc",
+      "mimeType": "application/vnd.google-apps.document",
+      "modifiedTime": "2026-12-19T03:08:25.618Z",
+      "name": "MANUAL_HUMAN_P10B_GEODESIC_BRAILLE3D.md",
+      "size": "5912"
+    },
+    {
+      "id": "1ubNEBI_LeiAAGdSb7c-rcP3pTTX22Mj2svJ3DIv9ABs",
+      "mimeType": "application/vnd.google-apps.document",
+      "modifiedTime": "2026-12-19T03:31:11.222Z",
+      "name": "MANUAL_HUMAN_P10C_NUTUKU_E8P12.md",
+      "size": "5357"
+    },
+    {
+      "id": "19FbBGaqcvguIH1gVlwmzWVrkhoRz0DT3oDiJpOChtMw",
+      "mimeType": "application/vnd.google-apps.document",
+      "modifiedTime": "2026-12-19T04:04:05.830Z",
+      "name": "MANUAL_HUMAN_P10D_TENSOR_G5_PROBE.md",
+      "size": "1024"
+    },
+    {
+      "id": "1C-CYyg7jz6rPFG_bYKvZahFegzGNf_FL",
+      "mimeType": "text/html",
+      "modifiedTime": "2026-12-20T17:43:10.017Z",
+      "name": "pixel10_1000_master_seal_jan6_pocket_reference.html",
+      "size": "31180"
+    },
+    {
+      "id": "1xGxRVwPSWs_gskV2XoJ1xqBdMO4NhyZj4r56pMrI4LM",
+      "mimeType": "application/vnd.google-apps.document",
+      "modifiedTime": "2026-12-24T00:04:14.142Z",
+      "name": "PIXEL10_AVF_TTYD_PROTOTYPE_TRACKS_MASTER_LOG",
+      "size": "233239"
+    },
+    {
+      "id": "1qz6_olX1i3dFYnZkBc0sednAi38TAxri",
+      "mimeType": "application/zip",
+      "modifiedTime": "2026-12-23T21:25:48.782Z",
+      "name": "rosetta_logic_lab_t495_t500_certified_v755_and_phase10_seed_v101.zip",
+      "size": "145640"
+    },
+    {
+      "id": "1OYW2YCjzevo5Ql9a2Ahe-h1Uq8MBaea7",
+      "mimeType": "text/markdown",
+      "modifiedTime": "2026-12-19T01:32:48.121Z",
+      "name": "TRACK_1_P10A_OMEGA_CLUSTER_EDGE_TUI.md",
+      "size": "2439"
+    },
+    {
+      "id": "1ttPCKEKtA36AjLEY80Fq9F8UtP3Rik8H",
+      "mimeType": "text/markdown",
+      "modifiedTime": "2026-12-19T01:32:48.356Z",
+      "name": "TRACK_2_P10B_OMEGA_GEODESIC_BRAILLE3D.md",
+      "size": "2259"
+    },
+    {
+      "id": "1KCyQUliUBQbgRQ4vgMG9wGYry1dc_8uD",
+      "mimeType": "text/markdown",
+      "modifiedTime": "2026-12-19T01:32:49.009Z",
+      "name": "TRACK_3_P10C_OMEGA_NUTUKU_E8P12_GEMMA4.md",
+      "size": "2196"
+    }
+  ]
+}
