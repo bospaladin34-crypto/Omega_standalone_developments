@@ -1,5 +1,5 @@
 {
-  "phase": "Phase X-XI Continuum-20 Grand Finale Manifest v1.5.0 (PHASE X 2,200/2,200 + PHASE XI TRACKS 54-57 2,360/2,360 LIVE ON FRANKEL + TRACK 58 GRAND FINALE: Continuum-20 V1..V20 + Pure 200-Codeword Golay-24 Ark-2400 .ark600 + Day-1 garlock00 Dual Cloud+Git Seal -> 2,400 / 2,400 Gates, 1,811 QED)",
+  "phase": "Phase X-XI Continuum-20 Grand Finale Manifest v1.5.1 (PHASE X 2,200/2,200 + PHASE XI TRACKS 54-58 GRAND FINALE 2,400/2,400 LIVE HARDWARE CERTIFIED ON PIXEL 10 FRANKEL TENSOR G5 ARMv9.2, 136/136 STATION-17 QED -> 1,811 QED)",
   "phase9_continuum12_fnv64": "0x333559F15ED7C0CF",
   "phase10_continuum16_fnv64": "0x633069C3A65479FB",
   "phase10_continuum16_u64_str": "7147328897667070459",
@@ -352,7 +352,7 @@
   ],
   "phase11_grand_finale_t58_ark2400": {
     "track": "Track 58 Grand Finale (P10-AW / Super-Hub v11.4.0 -> 2,400 / 2,400 Gates)",
-    "status": "LIVE_CLOUDFLARE_EDGE_R2_DEPLOYED_AND_DUAL_ISA_2400_STAGED_FOR_FRANKEL",
+    "status": "LIVE_FRANKEL_TENSOR_G5_CERTIFIED_2400_OF_2400",
     "lean_module": "Phase11Lab05_Continuum20Ark2400Finale.lean (T511 / CHAIN 525, PXI-33..PXI-40, 8/8 0-Axiom QED -> 136/136 Station-17 QED -> 1,811)",
     "continuum20_vectors_matched": 20,
     "continuum20_single_bit_1ulp_traps_caught": 1280,
@@ -367,6 +367,7 @@
     "ark2400_burst_bits_healed_0ulp": 600,
     "ark2400_sha256": "ed1889abf2d77c5f85dccaac8c1379b4baf46615f038dfdbc379a9fef0ec2050",
     "ark2400_r2_object_key": "p10_phase11_isolated/capsules/phase11_ark2400_capsule.ark600",
+    "ark2400_r2_etag": "40225c636b49b2fff2a618a5df29c787",
     "phase11_v761_bundle_tar_bytes": 186880,
     "phase11_v761_bundle_sha256": "f78b5cdca95bdaf74fd8f9ac01ad3c76e3d5020d69946ba17dce0c8231038b76",
     "day1_garlock00_jan6_dual_manifest_sha256": "5f19e019cc6b8675141a0da8467b82c843c3b2ef886e5c8092f15dc54bcd8cab",
@@ -379,6 +380,25 @@
     "frame_v42_tools": 68,
     "frame_v42_pack3_fnv64": "0x0D02651333B6EF9A",
     "frame_v42_tools_68_fnv64": "0xC2C84082F7C9DE29",
-    "sandbox_r32_speedup": "53.16x (638 -> 12 us, 600/600b 0-ULP)"
+    "live_frankel_host_isa": "aarch64",
+    "live_frankel_continuum20_us": 3015,
+    "live_frankel_v20_1ulp_drift_trap_us": 4447,
+    "live_frankel_v20_1ulp_drift_fnv64": "0x84365771D93253F7",
+    "live_frankel_gemma4_pid": 25505,
+    "live_frankel_gemma4_ctx8192_rss_anon_kb": 292396,
+    "live_frankel_gemma4_rss_file_kb": 1313092,
+    "live_frankel_balloon_churn_mib": 67156,
+    "live_frankel_honest_cold_edge_ms": 0,
+    "live_frankel_omega_code_p10_attempt": 1,
+    "live_frankel_omega_code_p10_repair_action": "NONE_CLEAN_PASS_TURN1",
+    "live_frankel_omega_code_p10_stripped_elf_bytes": 395616,
+    "live_frankel_omega_code_p10_stdout": "OMEGA_CODE_P10_OK",
+    "live_frankel_omega_code_p10_active_workspace_sha256": "b9804d0f609b5714389ae0cfdaf6e63a4353dd8d88e0a52470de806b4d8779cb",
+    "live_frankel_omega_code_p10_synthesized_source_sha256": "b9804d0f609b5714389ae0cfdaf6e63a4353dd8d88e0a52470de806b4d8779cb",
+    "live_frankel_omega_code_p10_preview_digest_bound": true,
+    "live_frankel_omega_code_p10_total_us": 49873574,
+    "live_frankel_r32_chrome_speedup": "76.90x (846 -> 11 us, 600/600b 0-ULP)",
+    "sandbox_r32_speedup": "53.16x (638 -> 12 us, 600/600b 0-ULP)",
+    "next_wave_polish_notes": "Hydrate P10-AW Phase11Seal bundle byte count (186,880 B) from disk on boot matching P10-AR; update /api/p10av_rustc_repair theorems array display tag to PXI-39..40"
   }
 }

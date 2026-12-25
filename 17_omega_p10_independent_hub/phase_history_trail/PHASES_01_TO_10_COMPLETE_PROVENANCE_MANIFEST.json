@@ -166,9 +166,9 @@
     },
     {
       "phase": "Phase XI Grand Finale Track 58",
-      "scope": "P10-AW 20/20 Cross-ISA 0-ULP Continuum-20 (V1..V20 = 0xE29C5FEDB808FD02, 1,280 Traps) + Pure 200-Codeword Golay-24 Ark-2400 (.ark600 = 600B, 0 Tail, 600/600b Healed) + phase11_lean_v761_bundle.tar (40 Phase XI QED -> 136 Station-17 QED -> 1,811 QED) + Day-1 garlock00 Dual Cloud+Git Seal (0xBADFBD7DE4E0C2FD) + 5 Track 57 Live Screenshot Fold-Ins (-C strip=symbols -97.1% ELF, Bound Source Preview, Portrait Shootout Anti-Clip, FRAME v4.2 68T) / Super-Hub v11.4.0",
+      "scope": "P10-AW 20/20 Cross-ISA 0-ULP Continuum-20 (V1..V20 = 0xE29C5FEDB808FD02, 1,280 Traps, 3,015us Live on frankel) + Pure 200-Codeword Golay-24 Ark-2400 (.ark600 = 600B, 0 Tail, 600/600b Healed) + phase11_lean_v761_bundle.tar (40 Phase XI QED -> 136 Station-17 QED -> 1,811 QED) + Day-1 garlock00 Dual Cloud+Git Seal (0xBADFBD7DE4E0C2FD) + 5 Track 57 Live Fold-Ins (rustc -C strip=symbols 11.6MB -> 395,616B -96.59% in 49.87s, SHA-256 Bound Source Preview, Portrait Shootout Anti-Clip, FRAME v4.2 68T, R32 = 76.90x) / Super-Hub v11.4.0",
       "cumulative_gates": 2400,
-      "status": "LIVE_CLOUDFLARE_EDGE_R2_DEPLOYED_AND_DUAL_ISA_2400_STAGED_FOR_FRANKEL",
+      "status": "LIVE_FRANKEL_TENSOR_G5_CERTIFIED_2400_OF_2400",
       "file": "super_hub_unikernel/installers/deploy_p10aw_phase11_finale_ark2400_v100.sh",
       "bytes": 2072543,
       "sha256": "a9e5f9adb9cbc450375d29a3f20b6f568ef27077f63de592cbaa543497b85c81"
