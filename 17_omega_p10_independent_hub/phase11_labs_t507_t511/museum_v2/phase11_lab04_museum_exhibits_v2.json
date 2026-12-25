@@ -1,0 +1,59 @@
+{
+  "bundle": "Phase11Lab04_OmegaCodeP10CompilerLoop_Museum_v2",
+  "track": "Phase XI Track 57 (P10-AV / Super-Hub v11.3.0 -> 2,360 / 2,360 Gates)",
+  "tool_allocation": "T510 / CHAIN 524",
+  "lean_module": "Phase11Lab04_OmegaCodeP10CompilerLoop.lean",
+  "rust_twin": "phase11_lab04_omega_code_p10_compiler_loop.rs",
+  "permitted_axioms": [],
+  "cumulative_mainline_qed": 1803,
+  "exhibits": [
+    {
+      "id": "PXI-25",
+      "theorem": "pxi25_jail_path_depth_and_readonly_git_isolation",
+      "domain": "Omega-Code-P10 Jailed ~/omega_p10_workspace/ Confinement & Read-Only ~/omega_p10_git/ Isolation",
+      "honest_scope": "Proves writes targeting gitRepoReadonly or systemRoot are unconditionally vetoed, and every admitted write targets workspaceScratch exclusively with zero .., symlink, or absolute-root escapes."
+    },
+    {
+      "id": "PXI-26",
+      "theorem": "pxi26_rustc_safety_gate_forbids_unsafe_float_extern",
+      "domain": "Fail-Closed Pre-rustc Source Hygiene & Zero-Unsafe / Zero-Float / Zero-Crate Gate",
+      "honest_scope": "Proves across all 32 scan flag combinations that source code enters ARMv9.2 rustc compilation iff unsafe, f32/f64 floats, external crates, process spawning, and non-ASCII bytes are all absent."
+    },
+    {
+      "id": "PXI-27",
+      "theorem": "pxi27_compiler_repair_loop_terminates_bounded",
+      "domain": "Bounded Autonomous ARMv9.2 rustc Diagnostic Self-Repair Loop Termination (<= 4 Turns)",
+      "honest_scope": "Proves by structural induction that autonomous compiler-diagnostic repair executes <= maxIters invocations, promotes immediately in 1 turn on 0-warning pass, and aborts in 1 turn on safety veto."
+    },
+    {
+      "id": "PXI-28",
+      "theorem": "pxi28_arkmem_snapshot_rollback_exact_restoration",
+      "domain": "Atomic .arkmem Pre-Patch Snapshot & Rollback Exact Workspace Restoration",
+      "honest_scope": "Proves failed compile, failed test, and vetoed coding transactions restore the pre-patch .arkmem snapshot bit-for-bit, leaving zero broken source artifacts in ~/omega_p10_workspace/."
+    },
+    {
+      "id": "PXI-29",
+      "theorem": "pxi29_fenced_rust_extractor_completeness_and_homomorphism",
+      "domain": "Multi-Block Fenced Rust Code Extractor Homomorphism Across Stitched Continuations",
+      "honest_scope": "Proves fenced Rust code extraction strips 100% of prose chatter and forms an exact list-append homomorphism across multi-segment Slot-0 Stitch-Until-EOS continuations."
+    },
+    {
+      "id": "PXI-30",
+      "theorem": "pxi30_dynamic_cli_cot_budget_scales_with_ctx",
+      "domain": "Dynamic llama-server CLI --reasoning-budget Scaling (192 -> 320 on -c 8192)",
+      "honest_scope": "Formalizes Track 56 Fold-In #1: CLI CoT budget scales monotonically from 192 to 320 tokens on -c 8192, drops to 0 in fast No-CoT mode, and consumes <= 10% of total context capacity."
+    },
+    {
+      "id": "PXI-31",
+      "theorem": "pxi31_cross_track_edge_receipt_persistence_honesty",
+      "domain": "Cross-Track Persisted Edge Probe Provenance & Cold-Boot Branch Honesty",
+      "honest_scope": "Formalizes Track 56 Fold-In #2: cross-track upgrades preserve verified edge RTT receipts on disk as cachedDiskReceipt without mislabeling them as fresh live probes or erasing them to 0."
+    },
+    {
+      "id": "PXI-32",
+      "theorem": "pxi32_willneed_readahead_ram_guard_safety",
+      "domain": "MemAvailable-Gated Non-Blocking GGUF WILLNEED Page-Cache Pre-Warm Safety",
+      "honest_scope": "Formalizes Track 56 Fold-In #3: non-blocking GGUF page-cache pre-warm activates iff MemAvailable covers ggufSizeMb + safetyFloorMb (>= 5,000 MB), guaranteeing >= 3,620 MB post-fault headroom."
+    }
+  ]
+}

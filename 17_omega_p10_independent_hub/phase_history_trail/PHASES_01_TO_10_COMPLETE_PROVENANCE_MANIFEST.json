@@ -148,12 +148,21 @@
     },
     {
       "phase": "Phase XI Track 56",
-      "scope": "P10-AU Dynamic Gemma 4 -c 8192 Quantized KV (-ctk q8_0 -ctv q4_0 --flash-attn on, <= 384 MiB RssAnon) + Lossless Slot-0 Stitch-Until-EOS Auto-Continuation (Overlap Dedup + Triple-Backtick Fence Closure) + Tiered FRAME.md v4.0 4-Pack Domain Router (224B Shared Root, 288B/760B/784B/2040B, -61.6% Pack2 Prefill) + 5 Track 55 Live Screenshot Fold-Ins / Super-Hub v11.2.0",
+      "scope": "P10-AU Dynamic Gemma 4 -c 8192 Quantized KV (-ctk q8_0 -ctv q4_0 --flash-attn on, 181.2 MiB Live RssAnon on frankel) + Lossless Slot-0 Stitch-Until-EOS Auto-Continuation (Overlap Dedup + Triple-Backtick Fence Closure) + Tiered FRAME.md v4.0 4-Pack Domain Router (224B Shared Root, 288B/760B/784B/2040B, -61.6% Pack2 Prefill, 1,753 -> 1,115 cache_n tokens) + 5 Track 55 Live Screenshot Fold-Ins / Super-Hub v11.2.0",
       "cumulative_gates": 2320,
-      "status": "LIVE_CLOUDFLARE_EDGE_DEPLOYED_AND_DUAL_ISA_2320_STAGED_FOR_FRANKEL",
+      "status": "LIVE_FRANKEL_TENSOR_G5_CERTIFIED_2320_OF_2320",
       "file": "super_hub_unikernel/installers/deploy_p10au_ctx8192_stitch_frame_v40_v100.sh",
       "bytes": 1766830,
       "sha256": "f55175bcb8c3915dce8f2655f6b94a49a6ac6bf2538eaffb418355cae5538dd2"
+    },
+    {
+      "phase": "Phase XI Track 57",
+      "scope": "P10-AV Omega-Code-P10 Native Mobile Coding Harness (Jailed ~/omega_p10_workspace/ + Read-Only ~/omega_p10_git/ Guard + 32-State Source Safety Gate + Real Native ARMv9.2 rustc --edition 2021 -O -D warnings <=4-Turn Self-Repair + Atomic .arkmem Rollback) + 5 Track 56 Live Screenshot Fold-Ins (CLI --reasoning-budget 320 on -c 8192, Persistent Edge Probe Disk Receipt, MemAvailable >= 5,000 MB GGUF Pre-Warm, 1-Tap Coding UI, 54px Gesture Safe Area) / Super-Hub v11.3.0",
+      "cumulative_gates": 2360,
+      "status": "LIVE_CLOUDFLARE_EDGE_DEPLOYED_AND_DUAL_ISA_2360_STAGED_FOR_FRANKEL",
+      "file": "super_hub_unikernel/installers/deploy_p10av_omega_code_p10_rustc_harness_v100.sh",
+      "bytes": 1837895,
+      "sha256": "81ad7171ca74d377aca40573d940a4d0d23c3526c97c71de6b056ea9f8e61924"
     }
   ],
   "mirrored_specifications_handoffs_and_manuals": [
