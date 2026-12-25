@@ -1,0 +1,59 @@
+{
+  "bundle": "Phase11Lab05_Continuum20Ark2400Finale_Museum_v2",
+  "track": "Phase XI Track 58 Grand Finale (P10-AW / Super-Hub v11.4.0 -> 2,400 / 2,400 Gates)",
+  "tool_allocation": "T511 / CHAIN 525",
+  "lean_module": "Phase11Lab05_Continuum20Ark2400Finale.lean",
+  "rust_twin": "phase11_lab05_continuum20_ark2400_finale.rs",
+  "permitted_axioms": [],
+  "cumulative_mainline_qed": 1811,
+  "exhibits": [
+    {
+      "id": "PXI-33",
+      "theorem": "pxi33_continuum20_xor_or_zero_iff_all_20_lanes_equal",
+      "domain": "Continuum-20 Cross-ISA SWAR XOR-OR 0-ULP Equivalence (V1..V20 = 1,280 Bits)",
+      "honest_scope": "Proves across any equal-shape multi-lane Continuum-20 matrix that continuumHasDrift evaluates to false (0 drift) if and only if every bit of every lane (V1..V20) is 0-ULP identical."
+    },
+    {
+      "id": "PXI-34",
+      "theorem": "pxi34_continuum20_single_bit_1ulp_flip_always_traps",
+      "domain": "Continuum-20 Exhaustive Single-Bit 1-ULP Mutation Trap (1,280 / 1,280 Bits)",
+      "honest_scope": "Proves by structural induction that flipping any single bit (1-ULP) at any valid (laneIdx, bitIdx) across the 20-vector golden continuum unconditionally forces continuumHasDrift = true."
+    },
+    {
+      "id": "PXI-35",
+      "theorem": "pxi35_ark2400_pure_200_golay24_exact_bijection_zero_tail",
+      "domain": "Ark-2400 (.ark600) Pure 200-Codeword [24,12,8] Golay-24 Exact Bijection (0 Tail Bits)",
+      "honest_scope": "Proves pure Golay-24 Ark vaults maintain exact rate-1/2 byte expansion, 1-healed-bit-per-byte conservation, and 0 tail fallback blocks, specializing at m = 20 to 200 codewords, 300 payload B, and 600 capsule B."
+    },
+    {
+      "id": "PXI-36",
+      "theorem": "pxi36_golay24_dmin8_unique_3bit_syndrome_coset_separation",
+      "domain": "Extended Binary Golay [24,12,8] d_min = 8 Unique 3-Bit Burst Coset Separation",
+      "honest_scope": "Proves constructive Hamming weight XOR triangle inequality and shows any two distinct <= 3-bit error vectors satisfy 1 <= wt(e1 ^ e2) <= 6 < 8, guaranteeing unique 3-bit burst decoding across all 200 codewords."
+    },
+    {
+      "id": "PXI-37",
+      "theorem": "pxi37_rustc_strip_symbols_preserves_stdout_and_shrinks_elf",
+      "domain": "Omega-Code-P10 Native ARMv9.2 rustc -C strip=symbols Flash Reduction & Semantic Preservation",
+      "honest_scope": "Formalizes Track 57 Fold-In #1: stripping symbol/DWARF sections preserves executable stdout/exit-0 semantics identically while strictly shrinking ARM64 ELF binary flash writes whenever symtab bytes > 0."
+    },
+    {
+      "id": "PXI-38",
+      "theorem": "pxi38_synthesized_source_receipt_digest_binding_integrity",
+      "domain": "Cryptographic Binding Between Displayed synthesized_source Preview & Promoted Workspace Binary",
+      "honest_scope": "Formalizes Track 57 Fold-In #2: an Omega-Code-P10 preview receipt verifies iff hashFn(synthesized_source) equals the receipt preview digest and matches active_workspace_sha256."
+    },
+    {
+      "id": "PXI-39",
+      "theorem": "pxi39_frame_v42_68tool_prefix_pack_cap_and_monotonic_order",
+      "domain": "FRAME.md v4.2 68-Tool 4-Pack Prefix Inclusion, Strict Ordering & 2,040-Byte Ceiling Gate",
+      "honest_scope": "Formalizes Track 57 Fold-In #4: FRAME.md v4.2 admits a 4-pack prefix schedule iff root <= Pack0 <= Pack1 <= Pack2 <= Pack3 <= 255 words8 (2,040 B), tool cardinality equals 68, and tool IDs are strictly sorted."
+    },
+    {
+      "id": "PXI-40",
+      "theorem": "pxi40_day1_garlock00_dual_cloud_git_graduation_soundness",
+      "domain": "Day-1 (~Jan 6, 2027) garlock00 Dual Cloudflare R2 + Git v76.1.0 Mainline Graduation Gate",
+      "honest_scope": "Proves Day-1 garlock00 graduation promotes to v76.1.0 mainline iff all 5 thermal, Continuum-20 0-ULP, .ark600 Golay-24, 40-QED 0-axiom, and isolation invariants hold AND Git .ark600 == Cloudflare R2 .ark600."
+    }
+  ]
+}
