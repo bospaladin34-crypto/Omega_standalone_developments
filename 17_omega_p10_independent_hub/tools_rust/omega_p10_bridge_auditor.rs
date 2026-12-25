@@ -234,6 +234,7 @@ fn is_allowed_crate(name: &str) -> bool {
     if name.starts_with("rosetta_lab0")
         || name.starts_with("phase10_lab")
         || name.starts_with("phase11_lab")
+        || name.starts_with("phase12_lab")
     {
         return true;
     }
@@ -420,7 +421,7 @@ fn audit_tree(root: &Path, lean_bin: Option<&str>) -> Result<(), String> {
         }
         let is_text = matches!(
             ext.as_str(),
-            "rs" | "lean" | "md" | "json" | "jsonc" | "mjs" | "js" | "sh" | "ps1"
+            "rs" | "lean" | "md" | "json" | "jsonc" | "mjs" | "js" | "sh" | "ps1" | "java" | "xml"
         );
         if !is_text {
             continue;

@@ -1,5 +1,5 @@
 {
-  "phase": "Phase X-XI Continuum-20 Grand Finale Manifest v1.5.1 (PHASE X 2,200/2,200 + PHASE XI TRACKS 54-58 GRAND FINALE 2,400/2,400 LIVE HARDWARE CERTIFIED ON PIXEL 10 FRANKEL TENSOR G5 ARMv9.2, 136/136 STATION-17 QED -> 1,811 QED)",
+  "phase": "Phase X-XII Continuum-20 + V21 Manifest v1.6.0 (PHASES X-XI 2,400/2,400 LIVE FRANKEL CERTIFIED + PHASE XII TRACK 59 STAGED 2,440/2,440, 144/144 STATION-17 QED -> 1,819 QED)",
   "phase9_continuum12_fnv64": "0x333559F15ED7C0CF",
   "phase10_continuum16_fnv64": "0x633069C3A65479FB",
   "phase10_continuum16_u64_str": "7147328897667070459",
@@ -25,6 +25,7 @@
   "track56_installer_sha256": "f55175bcb8c3915dce8f2655f6b94a49a6ac6bf2538eaffb418355cae5538dd2",
   "track57_installer_sha256": "81ad7171ca74d377aca40573d940a4d0d23c3526c97c71de6b056ea9f8e61924",
   "track58_installer_sha256": "a9e5f9adb9cbc450375d29a3f20b6f568ef27077f63de592cbaa543497b85c81",
+  "track59_installer_sha256": "6ab253d61b82c1c1a5ef52dfcde09003080d383c3e6a0fb6bb7103cf97bed3b4",
   "live_certified_vectors_v1_to_v12": [
     {
       "id": "V1_TURYN_ROPE_M4_Q15",
@@ -399,6 +400,36 @@
     "live_frankel_omega_code_p10_total_us": 49873574,
     "live_frankel_r32_chrome_speedup": "76.90x (846 -> 11 us, 600/600b 0-ULP)",
     "sandbox_r32_speedup": "53.16x (638 -> 12 us, 600/600b 0-ULP)",
-    "next_wave_polish_notes": "Hydrate P10-AW Phase11Seal bundle byte count (186,880 B) from disk on boot matching P10-AR; update /api/p10av_rustc_repair theorems array display tag to PXI-39..40"
-  }
+    "next_wave_polish_notes": "RESOLVED in Phase XII Track 59 (Super-Hub v12.0.0): hydrated P10-AW Phase11Seal bundle byte count (186,880 B) from ark_vault_2400 on boot; updated /api/p10av_rustc_repair lean_module citation to Phase11Lab04 (T510) + Phase11Lab05 (T511)"
+  },
+  "phase12_expansion_slots_v21_to_v24": [
+    {
+      "id": "V21_PHASE12_T59_GEMMA4_HYPERDRIVE_SHAREDFS",
+      "status": "DUAL_ISA_SANDBOX_CERTIFIED_STAGED_FOR_FRANKEL_2440_OF_2440",
+      "lean_module": "Phase12Lab01_Gemma4HyperDriveSharedFs.lean (T512 / CHAIN 526, PXII-01..PXII-08, 8/8 0-Axiom QED -> 144/144 Station-17 QED -> 1,819)",
+      "hyperdrive_sse_fnv64": "0x83A65230BFEA5791",
+      "hyperdrive_sse_u64_str": "9486358777768400785",
+      "sharedfs_policy_fnv64": "0x8B00E6678503186F",
+      "sharedfs_policy_u64_str": "10016258386299492463",
+      "combined_v21_hex": "0x08A6B4573AE94FFE",
+      "combined_v21_u64_str": "623383885180915710",
+      "repack_mem_floor_mb": 4500,
+      "ctx32k_mem_floor_mb": 5600,
+      "llama_ctx_default_tokens": 16384,
+      "stitch_until_eos_max_segments": 6,
+      "stitch_until_eos_max_tokens": 8192,
+      "sharedfs_read_scopes": ["DISABLED", "SUBDIRS_ONLY", "SAFE_EXT_ROOT", "FULL_READ_ROOT"],
+      "sharedfs_write_scopes": ["READ_ONLY", "OUTBOX_SUBDIR_ONLY", "OPT_IN_ROOT_WRITE"],
+      "sharedfs_ring0_secretbox_veto": true,
+      "frame_v43_shared_root_bytes": 224,
+      "frame_v43_pack0_direct0_bytes": 288,
+      "frame_v43_pack1_core16_bytes": 760,
+      "frame_v43_pack2_edge16_bytes": 784,
+      "frame_v43_pack3_full70_bytes": 2040,
+      "frame_v43_tools": 70,
+      "frame_v43_pack3_fnv64": "0x33C4DDF0D7403914",
+      "frame_v43_tools_70_fnv64": "0x0272839CED6EB7DB",
+      "sandbox_r33_speedup": "3.44x (124 -> 36 us, 0-ULP)"
+    }
+  ]
 }

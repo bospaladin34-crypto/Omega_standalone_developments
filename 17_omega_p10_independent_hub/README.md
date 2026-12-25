@@ -1,4 +1,4 @@
-# Station 17: ACT-Omega Pixel 10 (`frankel`) Independent Compute Super-Hub (Phases X & XI)
+# Station 17: ACT-Omega Pixel 10 (`frankel`) Independent Compute Super-Hub (Phases X, XI & XII)
 
 Isolated mobile skunkworks station on branch `p10-avf-independent-compute-phase10` of
 `Omega_standalone_developments` while Anchor-1 (`garlock00`) is powered off for OEM
@@ -9,14 +9,15 @@ cooling fan replacement (Dec 18, 2026 -- ~Jan 6, 2027).
 - **Zero Mainline Mutation**: `vesper_production` and mainline Cloudflare Worker
   `sovereign-loq15-vpc-shadow` remain 100% untouched.
 - **Isolated Cloudflare Edge Bridge (`p10.act-omega-net.dev`)**: Dedicated Worker
-  `omega-p10-frankel-bridge` + SQLite Durable Object `P10FrankelMailboxDO` + Zero Trust Access
+  `omega-p10-frankel-bridge` (`v12.0.0`) + SQLite Durable Object `P10FrankelMailboxDO` + Zero Trust Access
   RS256 Service-Token gate + isolated R2 prefix `p10_phase11_isolated/`.
 - **Single-PID 15-Port Unikernel**: Consolidates `:8080`, `:8081..:8089`, `:19790`,
   `:18092`, `:18094`, `:18096`, and `:18098` onto one Linux `epoll + eventfd` reactor
   (`0.00/s` idle wakeups, `~8.1 MiB` live RSS on `frankel`).
 - **Ring-0 Safety**: Ports `8090` and `8091` remain `HTTP 403` sleep-guarded (`0` packets);
   `:19789` (`@deb v0.7.5` PowerVR worker) remains passively guarded; `api.act-omega-net.dev`
-  and `mcp.act-omega-net.dev` mutations remain Ring-0 `HTTP 403` vetoed (`0` hardcoded secrets or IDs).
+  and `mcp.act-omega-net.dev` mutations remain Ring-0 `HTTP 403` vetoed (`0` hardcoded secrets or IDs);
+  `Omega-SharedFS` enforces unconditional Ring-0 hard-veto on `..`, outside symlinks, and Secret-Box/credential files.
 - **Zero-Python, Zero-Crate, Zero-Float, Zero-Axiom**:
   - Rust: `#![deny(warnings)]`, `0` external crates, `0` `f32`/`f64`, `100%` 7-bit ASCII.
   - Lean 4.15.0: Pure-Core (`Init`-only, `0 sorry`, `0 axiom`, `permitted_axioms = []`).
@@ -26,7 +27,7 @@ cooling fan replacement (Dec 18, 2026 -- ~Jan 6, 2027).
 - `tools_rust/omega_p10_bridge_auditor.rs` -- Zero-Python Rust CLI replacing legacy `.py`
   hygiene and bridge packer scripts (`--audit-tree`, `--verify-installer`, `--pack-installer`).
 - `cloudflare_p10_bridge/` -- Isolated Cloudflare Worker + SQLite Durable Object Mailbox
-  (`src/omega_p10_frankel_bridge.mjs` + `wrangler.jsonc`) live on `https://p10.act-omega-net.dev`.
+  (`src/omega_p10_frankel_bridge.mjs` + `wrangler.jsonc`, `v12.0.0`) live on `https://p10.act-omega-net.dev`.
 - `rosetta_logic_lab_t495_t500/` -- Live-certified `Labs L1..L6` (`T495..T500 / CHAIN 509..514`,
   `60/60` gates, `48/48` Pure-Core `0`-axiom Lean 4.15.0 QED, `#![no_std]` Rust twins).
 - `phase10_labs_t501_t506/` -- Live-certified Phase X Pure-Core Lean 4.15.0 modules (`Phase10Lab07..12.lean`,
@@ -35,11 +36,14 @@ cooling fan replacement (Dec 18, 2026 -- ~Jan 6, 2027).
 - `phase11_labs_t507_t511/` -- Live-certified Phase XI Pure-Core Lean 4.15.0 modules (`Phase11Lab01..05.lean`,
   `T507..T511 / CHAIN 521..525`, `40/40` `0`-axiom QED -> `136/136` Station-17 QED -> `1,811` cumulative mainline QED),
   `#![no_std]` Rust differential twins, and `40` Museum v2.0 exhibits (`PXI-01..PXI-40`).
-- `phase_history_trail/` -- Complete Phases I-XI (`Tracks 00..58`) provenance trail mirrored from
+- `phase12_labs_t512_t516/` -- Phase XII Pure-Core Lean 4.15.0 modules (`Phase12Lab01_Gemma4HyperDriveSharedFs.lean`,
+  `T512 / CHAIN 526`, `8/8` `0`-axiom QED -> `144/144` Station-17 QED -> `1,819` cumulative mainline QED),
+  `#![no_std]` Rust differential twins (`Golden V21 = 0x08A6B4573AE94FFE`), and Museum v2.0 exhibits (`PXII-01..PXII-08`).
+- `phase_history_trail/` -- Complete Phases I-XII (`Tracks 00..59`) provenance trail mirrored from
   `ACT_OMEGA_PIXEL10_AVF_BRIDGE`.
-- `super_hub_unikernel/src/` -- Diff-tracked Rust source for the 15-port Unikernel (`v10.1.0`..`v11.4.0`).
+- `super_hub_unikernel/src/` -- Diff-tracked Rust source for the 15-port Unikernel (`v10.1.0`..`v12.0.0`).
 - `super_hub_unikernel/installers/` -- Self-contained 7-bit-ASCII POSIX installers (`deploy_p10a*.sh`).
-- `manifests_and_capsules/` -- Cross-ISA `0-ULP` continuum digests (`V1..V20` `Continuum-20 = 0xE29C5FEDB808FD02`),
+- `manifests_and_capsules/` -- Cross-ISA `0-ULP` continuum digests (`V1..V20` `Continuum-20 = 0xE29C5FEDB808FD02` + `V21 = 0x08A6B4573AE94FFE`),
   certification ledger, Day-1 `~Jan 6, 2027` `garlock00` dual Cloud+Git graduation manifest (`v76.1.0`),
   and self-healing Golay-24 capsules (`.ark500`, `.ark550`, and `600 B` pure 200-codeword `.ark600`).
 
@@ -49,10 +53,10 @@ cooling fan replacement (Dec 18, 2026 -- ~Jan 6, 2027).
 # 1. Compile the Zero-Python Rust Bridge Auditor & Packer
 rustc --edition 2021 -O 17_omega_p10_independent_hub/tools_rust/omega_p10_bridge_auditor.rs -o /tmp/omega_p10_bridge_auditor
 
-# 2. Run Full 7-Bit-ASCII + 0-Python + 0-Float + 0-Crate + Real Lean 4.15.0 0-Axiom Audit (136/136 QED -> 1,811)
+# 2. Run Full 7-Bit-ASCII + 0-Python + 0-Float + 0-Crate + Real Lean 4.15.0 0-Axiom Audit (144/144 QED -> 1,819)
 /tmp/omega_p10_bridge_auditor --audit-tree 17_omega_p10_independent_hub --lean-bin "$HOME/.elan/bin/lean"
 
-# 3. Verify Single-File POSIX Installers (Tracks 50..58 -> 2,080..2,400 Gates)
+# 3. Verify Single-File POSIX Installers (Tracks 50..59 -> 2,080..2,440 Gates)
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10ao_dmr_blockgtq_memsec_v100.sh --expected-sig track50_p10ao_dmr_blockgtq_memsec_v100_seal2080
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10ap_specwide_cow_tritile_v100.sh --expected-sig track51_p10ap_specwide_cow_tritile_v100_seal2120
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10aq_easyprover_coc_multiblock_wx_v100.sh --expected-sig track52_p10aq_easyprover_coc_multiblock_wx_v100_seal2160
@@ -62,6 +66,7 @@ rustc --edition 2021 -O 17_omega_p10_independent_hub/tools_rust/omega_p10_bridge
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10au_ctx8192_stitch_frame_v40_v100.sh --expected-sig track56_p10au_ctx8192_stitch_frame_v40_v100_seal2320
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10av_omega_code_p10_rustc_harness_v100.sh --expected-sig track57_p10av_omega_code_p10_rustc_harness_v100_seal2360
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10aw_phase11_finale_ark2400_v100.sh --expected-sig track58_p10aw_phase11_finale_ark2400_v100_seal2400
+/tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10ax_gemma4_hyperdrive_sharedfs_v100.sh --expected-sig track59_p10ax_gemma4_hyperdrive_sharedfs_v100_seal2440
 ```
 
 Inside `droid@debian` (`ttyd`) on Google Pixel 10 (`frankel`), either download from

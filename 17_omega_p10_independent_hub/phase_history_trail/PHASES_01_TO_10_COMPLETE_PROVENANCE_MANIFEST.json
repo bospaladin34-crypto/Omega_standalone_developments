@@ -174,6 +174,17 @@
       "sha256": "a9e5f9adb9cbc450375d29a3f20b6f568ef27077f63de592cbaa543497b85c81"
     }
   ],
+  "active_phase_12_installers_in_super_hub_unikernel": [
+    {
+      "phase": "Phase XII Track 59",
+      "scope": "P10-AX Gemma 4 HyperDrive (--repack ARMv9.2 SMMLA + -b 1024 -ub 512 + 16K/32K Context Governor + Task-Aware 77M G-MTP + 8,192-Token Live Streaming SSE Auto-Stitch) + Granular Tunable /mnt/shared/Download Omega-SharedFS (Opt-In Root Writes + O_CREAT|O_EXCL _vN Non-Clobber + Unconditional Ring-0 Secret-Box Veto) + 2 Track 58 Polish Notes + Phase12Lab01 (T512 / CHAIN 526 -> 144 Station-17 QED -> 1,819 QED) / Super-Hub v12.0.0",
+      "cumulative_gates": 2440,
+      "status": "DUAL_ISA_SANDBOX_CERTIFIED_STAGED_FOR_FRANKEL_2440_OF_2440",
+      "file": "super_hub_unikernel/installers/deploy_p10ax_gemma4_hyperdrive_sharedfs_v100.sh",
+      "bytes": 2195600,
+      "sha256": "6ab253d61b82c1c1a5ef52dfcde09003080d383c3e6a0fb6bb7103cf97bed3b4"
+    }
+  ],
   "mirrored_specifications_handoffs_and_manuals": [
     {
       "file": "phase_history_trail/docs/PIXEL10_AVF_TTYD_PROTOTYPE_TRACKS_MASTER_LOG.md",

@@ -1,0 +1,59 @@
+{
+  "bundle": "Phase12Lab01_Gemma4HyperDriveSharedFs_Museum_v2",
+  "track": "Phase XII Track 59 (P10-AX / Super-Hub v12.0.0 -> 2,440 / 2,440 Gates)",
+  "tool_allocation": "T512 / CHAIN 526",
+  "lean_module": "Phase12Lab01_Gemma4HyperDriveSharedFs.lean",
+  "rust_twin": "phase12_lab01_gemma4_hyperdrive_sharedfs.rs",
+  "permitted_axioms": [],
+  "cumulative_mainline_qed": 1819,
+  "exhibits": [
+    {
+      "id": "PXII-01",
+      "theorem": "pxii01_adaptive_smmla_repack_admission_and_stepdown",
+      "domain": "Adaptive MemAvailable ARMv9.2 SMMLA Weight Repack Admission & Low-RAM Step-Down",
+      "honest_scope": "Proves ARMv9.2 NEON i8mm/SMMLA weight repacking (-b 1024 -ub 512) activates iff operatorAllowRepack holds and MemAvailable >= 4,500 MB, stepping down automatically to mmap --no-repack (-b 512 -ub 128) at <= 3,499 MB."
+    },
+    {
+      "id": "PXII-02",
+      "theorem": "pxii02_hyperdrive_ctx16k_32k_governor_monotonic_and_ram_safe",
+      "domain": "HyperDrive 8K / 16K / 32K Context Window Governor Monotonicity & Memory Guard",
+      "honest_scope": "Proves the HyperDrive Context Governor never exceeds the requested context window, admits 16,384 tokens only when MemAvailable >= 4,500 MB, and admits 32,768 tokens only when >= 5,600 MB."
+    },
+    {
+      "id": "PXII-03",
+      "theorem": "pxii03_task_aware_gmtp_draft_gating_and_reasoning_scale",
+      "domain": "Task-Aware 77M G-MTP Speculative Draft Gating & Proportional Reasoning Budget",
+      "honest_scope": "Proves 77M G-MTP activates n_max = 3 on code/JSON/ReAct workloads while bypassing draft-rejection drag (n_max = 0) on free-form prose, and bounds CoT reasoning budget <= 512 tokens."
+    },
+    {
+      "id": "PXII-04",
+      "theorem": "pxii04_live_sse_stitch_until_eos_bounded_8192_and_fence_closed",
+      "domain": "Multi-Segment Live Streaming SSE Slot-0 Auto-Stitch Bounded Termination (<= 6 Segs / 8,192 Tokens)",
+      "honest_scope": "Proves by structural induction that live streaming SSE Slot-0 Stitch-Until-EOS emits <= remSegs segments (up to 8,192 tokens) and guarantees balanced markdown code fences across every exit path."
+    },
+    {
+      "id": "PXII-05",
+      "theorem": "pxii05_sharedfs_read_scope_lattice_monotonicity",
+      "domain": "Granular 4-Tier /mnt/shared/Download SharedFsReadScope Monotonic Inclusion Lattice",
+      "honest_scope": "Proves Disabled <= SubdirsOnly <= SafeExtensionsRoot <= FullReadRoot forms an exact monotonic read-permission lattice across /mnt/shared/Download and /mnt/shared/Downloads."
+    },
+    {
+      "id": "PXII-06",
+      "theorem": "pxii06_sharedfs_write_scope_confinement_and_opt_in_root",
+      "domain": "Granular SharedFsWriteScope Confinement & Opt-In Root /mnt/shared/Download Write Admission",
+      "honest_scope": "Proves ReadOnly admits 0 writes, OutboxSubdirOnly confines writes to omega_gemma/, outsideSharedMount is vetoed in all modes, and OptInRootWrite explicitly admits safe non-secret writes to root /mnt/shared/Download/."
+    },
+    {
+      "id": "PXII-07",
+      "theorem": "pxii07_non_clobber_version_suffix_preserves_existing_files",
+      "domain": "Non-Clobber Version-Suffix Preservation & Tunable Max-Byte Enforcement",
+      "honest_scope": "Proves that whenever allowExplicitOverwrite is false (default), zero pre-existing primary files are overwritten even under OptInRootWrite, and oversized payloads (> maxWriteFileBytes) are vetoed."
+    },
+    {
+      "id": "PXII-08",
+      "theorem": "pxii08_unconditional_ring0_veto_secret_box_traversal_and_symlinks",
+      "domain": "Unconditional Ring-0 Veto on Secret-Box Credentials, .. Traversal, and Outside-Mount Symlinks",
+      "honest_scope": "Proves across every SharedFsPolicy state (including FullReadRoot + OptInRootWrite + allowExplicitOverwrite) that Secret-Box files, .. segments, and symlink escapes are unconditionally rejected at Ring-0."
+    }
+  ]
+}
