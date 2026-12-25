@@ -1,0 +1,59 @@
+{
+  "bundle": "Phase12Lab02_ZeroKeyWebSearchModelBay_Museum_v2",
+  "track": "Phase XII Track 60 (P10-AY / Super-Hub v12.1.0 -> 2,480 / 2,480 Gates)",
+  "tool_allocation": "T513 / CHAIN 527",
+  "lean_module": "Phase12Lab02_ZeroKeyWebSearchModelBay.lean",
+  "rust_twin": "phase12_lab02_zerokey_websearch_modelbay.rs",
+  "permitted_axioms": [],
+  "cumulative_mainline_qed": 1827,
+  "exhibits": [
+    {
+      "id": "PXII-09",
+      "theorem": "pxii09_ring0_ssrf_scheme_ip_and_mainline_host_hard_veto",
+      "domain": "Ring-0 URL Scheme, SSRF IP Range & Mainline Host Hard-Veto (HTTP 403)",
+      "honest_scope": "Proves production Omega-WebSearch/Reader admits exclusively public HTTPS hosts, unconditionally vetoing file://, gopher://, plain HTTP, loopback, RFC1918 LANs, 169.254.169.254 metadata, IPv6 local/ULA, and mainline api/mcp.act-omega-net.dev hosts."
+    },
+    {
+      "id": "PXII-10",
+      "theorem": "pxii10_honest_offline_websearch_zero_synthetic_fabrication",
+      "domain": "Honest Offline WebSearch Classification & Zero Synthetic Hit Fabrication",
+      "honest_scope": "Proves offline/timeout requests map strictly to unmeasuredOfflineNetworkUnreachable with 0 hits, SSRF blocks map strictly to rejectedSsrfHttp403 with 0 hits, and any positive hit count (k + 1) originates solely from verified HTTPS transport responses."
+    },
+    {
+      "id": "PXII-11",
+      "theorem": "pxii11_html_script_style_strip_and_bounded_markdown_reader",
+      "domain": "HTML <script>/<style> Stripper & Bounded Clean-Markdown Reader Monotonicity",
+      "honest_scope": "Proves Clean-Markdown extraction strips 100% of <script> and <style>/<nav> blocks (0 remaining executable blocks, invariant under injected script prefixes) and bounds emitted bytes <= maxReaderBytes and <= rawVisibleBytes."
+    },
+    {
+      "id": "PXII-12",
+      "theorem": "pxii12_citation_ledger_index_soundness_and_snippet_cap",
+      "domain": "Inline Citation Ledger [S1..Sk] Soundness & Max-Snippet Cap",
+      "honest_scope": "Proves inline [Si] citation validation rejects [S0], rejects all citations when verifiedSources = 0, and guarantees every accepted [Si] satisfies 1 <= i <= verifiedSources and i <= maxSnippets."
+    },
+    {
+      "id": "PXII-13",
+      "theorem": "pxii13_modelbay_8gb_avf_memguard_and_e4b_forced_mmap",
+      "domain": "Omega-ModelBay 8 GB AVF Memory-Guarded 6-Profile Admission & Forced E4B mmap",
+      "honest_scope": "Proves missing GGUFs report unmeasuredNotDownloadedOptInFetchReady (zero auto-download), ~4.6 GB E4B profiles (Gemma 4 E4B QAT & Nemotron Bolt E4B) never repack weights in RAM on 8 GB AVF (forcing mmap --no-repack), and require MemAvailable >= 5,200 MB."
+    },
+    {
+      "id": "PXII-14",
+      "theorem": "pxii14_multimodal_mmproj_q8_attachment_iff_verified_pair",
+      "domain": "Multimodal mmproj-Q8_0 Vision/Audio Projector Pairing Soundness",
+      "honest_scope": "Proves --mmproj is passed to llama-server iff the primary backbone GGUF, matching mmproj-Q8_0 GGUF, and vision flag all hold; missing mmproj degrades cleanly to text-only without crashing :18095."
+    },
+    {
+      "id": "PXII-15",
+      "theorem": "pxii15_sharedfs_4mib_paged_slice_and_query_window_context_fit",
+      "domain": "Expanded 4 MiB Omega-SharedFS Paged Slice & Query-Window Context Auto-Fit (Fold-In #1)",
+      "honest_scope": "Proves expanded SharedFS supports 256 KiB (262,144 B) default and up to 4,096 KiB (4,194,304 B = 4 MiB) paged slices while bounding every slice <= 4 MiB and <= available bytes, and scales prompt context caps monotonically across 8K (24 KiB) <= 16K (48 KiB) <= 32K (112 KiB)."
+    },
+    {
+      "id": "PXII-16",
+      "theorem": "pxii16_hotswap_single_active_llm_server_exclusion",
+      "domain": "Hot-Swap Single-Active-Server Mutual Exclusion on :18095",
+      "honest_scope": "Proves ModelBay hot-swapping guarantees <= 1 active :18095 llama-server process at every instant (preventing dual-GGUF OOM on 8 GB AVF) and aborts spawning a replacement if the prior process fails to stop cleanly."
+    }
+  ]
+}

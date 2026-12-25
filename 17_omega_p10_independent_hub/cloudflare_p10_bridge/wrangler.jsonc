@@ -1,9 +1,9 @@
 {
-  // Station 17 Phase XII Track 59 (P10-AX / v12.0.0 -> 2,440/2,440 Gates, 1,819 QED): Gemma 4 HyperDrive 16K/32K SSE8192 + Omega-SharedFS + Remote MCP + DO + R2 Bridge
+  // Station 17 Phase XII Track 60 (P10-AY / v12.1.0 -> 2,480/2,480 Gates, 1,827 QED): Zero-Key WebSearch + Reader + ModelBay/mmproj + 4MB Integrated SharedFS + Remote MCP + DO + R2 Bridge
   // Account & Zone IDs remain strictly externalized (zero_hardcoded_cf_ids = true).
   "name": "omega-p10-frankel-bridge",
   "main": "src/omega_p10_frankel_bridge.mjs",
-  "compatibility_date": "2026-12-24",
+  "compatibility_date": "2026-12-25",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "observability": {

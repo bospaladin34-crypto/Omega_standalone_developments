@@ -1,5 +1,5 @@
-// Station 17 Phase XII Track 59 (P10-AX / Super-Hub v12.0.0 -> 2,440 / 2,440 Gates, 1,819 QED)
-// Isolated Cloudflare Worker + SQLite DO + Remote MCP (2025-03-26) + Gemma 4 HyperDrive 16K/32K SSE8192 + Granular Downloads SharedFS + .ark600 R2 Vault
+// Station 17 Phase XII Track 60 (P10-AY / Super-Hub v12.1.0 -> 2,480 / 2,480 Gates, 1,827 QED)
+// Isolated Cloudflare Worker + SQLite DO + Remote MCP (2025-03-26) + Zero-Key WebSearch/Reader + ModelBay/mmproj + 4MB Integrated SharedFS + .ark600 R2 Vault
 // Worker: omega-p10-frankel-bridge | Route: p10.act-omega-net.dev/* (0 mainline edits)
 // Zero hardcoded Cloudflare Account/Zone IDs; Zero hardcoded secrets; Web Crypto RS256 Access JWT Guard.
 
@@ -850,10 +850,10 @@ async function handleMcpJsonRpcSingle(msg, env, stub, principal) {
           },
           serverInfo: {
             name: "omega-p10-frankel-remote-mcp",
-            version: "12.0.0",
+            version: "12.1.0",
           },
           instructions:
-            "Isolated Station-17 Phase XII Track 59 (P10-AX) Remote MCP bridge for Google Pixel 10 (frankel Tensor G5) via SQLite DO P10FrankelMailboxDO, Gemma 4 HyperDrive 16K/32K Context + 8,192-Token SSE Auto-Stitch, Granular Tunable /mnt/shared/Download Omega-SharedFS, Pure 200-Codeword Golay-24 .ark600 R2 Vault, and Omega-Code-P10 jailed ARMv9.2 rustc harness.",
+            "Isolated Station-17 Phase XII Track 60 (P10-AY) Remote MCP bridge for Google Pixel 10 (frankel Tensor G5) via SQLite DO P10FrankelMailboxDO, Gemma 4 HyperDrive 16K/32K + 8,192-Token SSE Auto-Stitch, Zero-Key Native WebSearch + Clean Markdown Reader, Multi-Model & mmproj-Q8_0 Hot-Swap Bay, 4 MiB Integrated /mnt/shared/Download Omega-SharedFS, Pure 200-Codeword Golay-24 .ark600 R2 Vault, and Omega-Code-P10 jailed ARMv9.2 rustc harness.",
         },
       },
     };
@@ -969,14 +969,15 @@ export default {
         return Response.json({
           ok: true,
           worker: "omega-p10-frankel-bridge",
-          phase: "Phase XII Track 59 (P10-AX)",
-          super_hub_target: "12.0.0",
-          cumulative_gates_target: 2440,
-          cumulative_qed_target: 1819,
-          continuum_target: "CONTINUUM_20_CROSS_ISA_0ULP_PLUS_GOLDEN_V21",
+          phase: "Phase XII Track 60 (P10-AY)",
+          super_hub_target: "12.1.0",
+          cumulative_gates_target: 2480,
+          cumulative_qed_target: 1827,
+          continuum_target: "CONTINUUM_20_CROSS_ISA_0ULP_PLUS_GOLDEN_V21_V22",
           ark_capsule_target: "ARK2400_600B_PURE_200_GOLAY24_CODEWORDS",
-          gemma4_profile_target: "GEMMA4_HYPERDRIVE_SMMLA_REPACK_CTX16384_SSE8192_SHAREDFS",
-          omega_sharedfs_policy: "GRANULAR_TUNABLE_DOWNLOADS_OPT_IN_ROOT_WRITE_RING0_SECRETBOX_VETO",
+          gemma4_profile_target: "GEMMA4_HYPERDRIVE_WEBSEARCH_READER_MODELBAY_MMPROJ_SHAREDFS_4MB",
+          omega_sharedfs_policy: "INTEGRATED_PROMPT_DOCK_4MB_PAGED_DOWNLOADS_OPT_IN_ROOT_RING0_SECRETBOX_VETO",
+          omega_websearch_modelbay: "ZERO_KEY_HTTPS_READER_SSRF403_AND_6PROFILE_GGUF_MMPROJ_HOTSWAP",
           omega_code_p10_harness: "JAILED_ARMV92_RUSTC_STRIP_SELF_REPAIR_ARKMEM_ROLLBACK",
           day1_garlock00_dual_ingest_ready: true,
           isolated_hostname: "p10.act-omega-net.dev",
@@ -999,14 +1000,15 @@ export default {
         return Response.json({
           ok: true,
           worker: "omega-p10-frankel-bridge",
-          phase: "Phase XII Track 59 (P10-AX)",
-          super_hub_target: "12.0.0",
-          cumulative_gates_target: 2440,
-          cumulative_qed_target: 1819,
-          continuum_target: "CONTINUUM_20_CROSS_ISA_0ULP_PLUS_GOLDEN_V21",
+          phase: "Phase XII Track 60 (P10-AY)",
+          super_hub_target: "12.1.0",
+          cumulative_gates_target: 2480,
+          cumulative_qed_target: 1827,
+          continuum_target: "CONTINUUM_20_CROSS_ISA_0ULP_PLUS_GOLDEN_V21_V22",
           ark_capsule_target: "ARK2400_600B_PURE_200_GOLAY24_CODEWORDS",
-          gemma4_profile_target: "GEMMA4_HYPERDRIVE_SMMLA_REPACK_CTX16384_SSE8192_SHAREDFS",
-          omega_sharedfs_policy: "GRANULAR_TUNABLE_DOWNLOADS_OPT_IN_ROOT_WRITE_RING0_SECRETBOX_VETO",
+          gemma4_profile_target: "GEMMA4_HYPERDRIVE_WEBSEARCH_READER_MODELBAY_MMPROJ_SHAREDFS_4MB",
+          omega_sharedfs_policy: "INTEGRATED_PROMPT_DOCK_4MB_PAGED_DOWNLOADS_OPT_IN_ROOT_RING0_SECRETBOX_VETO",
+          omega_websearch_modelbay: "ZERO_KEY_HTTPS_READER_SSRF403_AND_6PROFILE_GGUF_MMPROJ_HOTSWAP",
           omega_code_p10_harness: "JAILED_ARMV92_RUSTC_STRIP_SELF_REPAIR_ARKMEM_ROLLBACK",
           day1_garlock00_dual_ingest_ready: true,
           transport: "MCP_STREAMABLE_HTTP",
