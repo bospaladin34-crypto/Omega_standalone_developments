@@ -185,13 +185,13 @@
       "sha256": "6ab253d61b82c1c1a5ef52dfcde09003080d383c3e6a0fb6bb7103cf97bed3b4"
     },
     {
-      "phase": "Phase XII Track 60",
-      "scope": "P10-AY Zero-Key Native HTTPS WebSearch & Clean-Markdown Reader (Ring-0 SSRF HTTP 403 + [S1..Sk] Citation Ledger + Honest Offline Status) + 6-Profile 8 GB AVF Memory-Guarded Omega-ModelBay (mmproj-Q8_0 Vision/Audio + Forced E4B mmap >=5,200MB + 6 Opt-In Resumable curl -C - Fetchers) + Expanded 256KB..4MB Paged/Grep/Smart-Window Omega-SharedFS Prompt Dock + 5 Live frankel Track 59 Fold-Ins + Phase12Lab02 (T513 / CHAIN 527 -> 152 Station-17 QED -> 1,827 QED) / Super-Hub v12.1.0",
+      "phase": "Phase XII Track 60.1",
+      "scope": "P10-AY Zero-Key Native HTTPS WebSearch & Clean-Markdown Reader (Ring-0 SSRF HTTP 403 + [S1..Sk] Citation Ledger; Live frankel Wikipedia [S1..S4] 621ms) + 6-Profile 8 GB AVF Memory-Guarded Omega-ModelBay (6 HTTP-200 Verified HuggingFace GGUF URLs & Exact Byte Sizes + mmproj-F16 Vision/Audio + Forced E4B mmap >=5,200MB) + Pure-Rust Zero-Crate PDF (/FlateDecode + /ToUnicode CMap) / DOCX / ODT / EPUB / GZ SharedFS Extractor + Subfolder /mnt/shared/Download Browser + Reclaimable :18095 RssAnon 32,768-Token HyperDrive Governor + Upstream :18095 HTTP-400 Compact Retry & EINTR Hardening + Phase12Lab02 (T513 / CHAIN 527 -> 152 Station-17 QED -> 1,827 QED) / Super-Hub v12.1.1",
       "cumulative_gates": 2480,
-      "status": "DUAL_ISA_2480_CERTIFIED_AND_LIVE_EDGE_V1210_DEPLOYED_STAGED_FOR_FRANKEL",
+      "status": "LIVE_FRANKEL_2480_TESTED_AND_V1211_UPGRADE_CERTIFIED_STAGED_FOR_FRANKEL",
       "file": "super_hub_unikernel/installers/deploy_p10ay_websearch_modelbay_sharedfs4m_v100.sh",
-      "bytes": 2329548,
-      "sha256": "d40d1f8fbaa203635fbb09b1d189d39472b604099ef6aa48b8df3d57e533ebb0"
+      "bytes": 2403242,
+      "sha256": "2a04538d2a1dc1cf19052da89ad4364635f2bec2f643fdacb00b0cc89605da3e"
     }
   ],
   "mirrored_specifications_handoffs_and_manuals": [

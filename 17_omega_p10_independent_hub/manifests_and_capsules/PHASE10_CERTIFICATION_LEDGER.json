@@ -9,7 +9,7 @@
   "cumulative_hardware_gates_staged_for_frankel": 2480,
   "phase_x_status": "PHASE_X_GRAND_FINALE_LIVE_FRANKEL_TENSOR_G5_CERTIFIED_2200_OF_2200",
   "phase_xi_status": "PHASE_XI_GRAND_FINALE_LIVE_FRANKEL_TENSOR_G5_CERTIFIED_2400_OF_2400",
-  "phase_xii_status": "PHASE_XII_TRACK_59_LIVE_FRANKEL_2440_CERTIFIED_AND_TRACK_60_STAGED_2480_OF_2480",
+  "phase_xii_status": "PHASE_XII_TRACK_59_AND_TRACK_60_LIVE_FRANKEL_TESTED_AND_TRACK_60_1_V1211_STAGED_2480_OF_2480",
   "certified_milestones": {
     "rosetta_logic_labs_t495_t500": {
       "status": "LIVE_FRANKEL_CERTIFIED_60_OF_60_GATES_48_OF_48_0AXIOM_QED",
@@ -538,19 +538,20 @@
       "sandbox_r33_speedup": "3.44x (124 -> 36 us, 0-ULP)",
       "queued_polish_fold_in": "RESOLVED in Track 60 (v12.1.0): integrated prompt-dock SharedFS picker + expanded 256KB..4MB paged/windowed reader across Chat/ReAct/Omega-Code, portrait <select> micro-labels, dynamic REPACK/ARK-2400 status sync, dynamic CTX16384_REPACK synth_mode, Fast (B) anti-wrap shootout header"
     },
-    "track_60_p10ay_v1210": {
-      "status": "DUAL_ISA_2480_CERTIFIED_AND_LIVE_EDGE_V1210_DEPLOYED_STAGED_FOR_FRANKEL",
+    "track_60_1_p10ay_v1211": {
+      "status": "LIVE_FRANKEL_2480_TESTED_AND_TRACK_60_1_V1211_UPGRADE_CERTIFIED_STAGED_FOR_FRANKEL",
       "lean_module": "Phase12Lab02_ZeroKeyWebSearchModelBay.lean (T513 / CHAIN 527, PXII-09..PXII-16, 8/8 0-Axiom QED -> 152/152 Station-17 QED -> 1,827)",
       "rust_twin_lab02_websearch_reader_fnv64": "0xDF6F11AE65FCC378",
       "rust_twin_lab02_modelbay_sharedfs4m_fnv64": "0xF2DFCB74F286E92F",
       "golden_v22": "0x2DB0DADA977A2A57",
       "unikernel_source": "super_hub_unikernel/src/super_hub_v1210_p10ay.rs",
-      "unikernel_source_bytes": 2312541,
-      "unikernel_source_sha256": "15988147a29884bb8e980233f4ac61adaf3378061f72596b59f108fd1cf99ffc",
+      "unikernel_source_bytes": 2386082,
+      "unikernel_source_sha256": "54fecd9ce4b4f6ea484a61aef148a7a6a4439b51043254d1c817b3224a059298",
       "installer_filename": "deploy_p10ay_websearch_modelbay_sharedfs4m_v100.sh",
-      "installer_bytes": 2329548,
-      "installer_sha256": "d40d1f8fbaa203635fbb09b1d189d39472b604099ef6aa48b8df3d57e533ebb0",
+      "installer_bytes": 2403242,
+      "installer_sha256": "2a04538d2a1dc1cf19052da89ad4364635f2bec2f643fdacb00b0cc89605da3e",
       "installer_signature": "track60_p10ay_websearch_modelbay_sharedfs4m_v100_seal2480",
+      "upgrade_signature": "track60_1_p10ay_websearch_modelbay_pdf_sharedfs4m_v1211_seal2480",
       "cf_worker_name": "omega-p10-frankel-bridge",
       "cf_worker_version": "12.1.0",
       "cf_worker_source_bytes": 42174,
@@ -559,13 +560,69 @@
       "cf_worker_etag": "7e1c5809b6c2abe2f58bb9e2a2d5d9bc23d8f31f432f09d837a24e57e0e73523",
       "websearch_ring0_ssrf_veto_403": true,
       "websearch_clean_markdown_zero_script": true,
+      "live_frankel_wikipedia_websearch_s1_s4_verified": true,
+      "live_frankel_websearch_latency_us": 621210,
       "modelbay_profiles_count": 6,
       "modelbay_e4b_forced_mmap_floor_mb": 5200,
       "modelbay_opt_in_fetchers_staged": 6,
+      "verified_huggingface_gguf_catalog": [
+        {
+          "id": "gemma4_e2b_gmtp",
+          "filename": "gemma-4-E2B-it-UD-Q4_K_XL.gguf",
+          "exact_bytes": 3184496736,
+          "url": "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-UD-Q4_K_XL.gguf",
+          "companion_filename": "mtp-gemma-4-E2B-it.gguf",
+          "companion_bytes": 97817664,
+          "companion_url": "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/mtp-gemma-4-E2B-it.gguf"
+        },
+        {
+          "id": "gemma4_e2b_mmproj_q8",
+          "filename": "mmproj-gemma-4-E2B-it-F16.gguf",
+          "exact_bytes": 985654080,
+          "url": "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/mmproj-F16.gguf",
+          "companion_filename": "gemma-4-E2B-it-UD-Q4_K_XL.gguf",
+          "companion_bytes": 3184496736,
+          "companion_url": "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-UD-Q4_K_XL.gguf"
+        },
+        {
+          "id": "gemma4_e4b_qat",
+          "filename": "gemma-4-E4B-it-UD-Q4_K_XL.gguf",
+          "exact_bytes": 5126306944,
+          "url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-UD-Q4_K_XL.gguf",
+          "companion_filename": "mmproj-gemma-4-E4B-it-F16.gguf",
+          "companion_bytes": 990372672,
+          "companion_url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/mmproj-F16.gguf"
+        },
+        {
+          "id": "nemotron_bolt_e4b",
+          "filename": "NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf",
+          "exact_bytes": 2837072864,
+          "url": "https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Nano-4B-GGUF/resolve/main/NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf"
+        },
+        {
+          "id": "qwen35_4b_deltanet",
+          "filename": "Qwen3.5-4B-UD-Q4_K_XL.gguf",
+          "exact_bytes": 2912109728,
+          "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-UD-Q4_K_XL.gguf",
+          "companion_filename": "mmproj-Qwen3.5-4B-F16.gguf",
+          "companion_bytes": 672423616,
+          "companion_url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/mmproj-F16.gguf"
+        },
+        {
+          "id": "minicpm5_2b_or_phi4mini",
+          "filename": "Phi-4-mini-instruct-Q4_K_M.gguf",
+          "exact_bytes": 2491874272,
+          "url": "https://huggingface.co/unsloth/Phi-4-mini-instruct-GGUF/resolve/main/Phi-4-mini-instruct-Q4_K_M.gguf"
+        }
+      ],
       "sharedfs_default_read_chunk_bytes": 262144,
       "sharedfs_max_read_chunk_bytes": 4194304,
       "sharedfs_max_write_file_bytes": 16777216,
       "sharedfs_integrated_prompt_dock": true,
+      "sharedfs_pure_rust_pdf_flatedecode_tounicode_extractor": true,
+      "sharedfs_subfolder_breadcrumb_and_depth3_browser": true,
+      "hyperdrive_reclaimable_18095_rssanon_32k_governor": true,
+      "upstream_18095_http400_compact_retry_and_eintr_hardening": true,
       "frame_v44_shared_root_bytes": 224,
       "frame_v44_pack0_direct0_bytes": 288,
       "frame_v44_pack1_core16_bytes": 760,
@@ -574,9 +631,10 @@
       "frame_v44_tools": 72,
       "frame_v44_fnv64": "0x358F8C9DF57A827E",
       "frame_v44_tools_fnv64": "0x818F64C3D80382D8",
-      "sandbox_receipt_sha256": "5eecac091097562d6c6acd9b0ced30cb7c443ef77bd66f3a867128896292bd43",
-      "sandbox_unikernel_rss_kb": 19116,
-      "sandbox_r34_speedup": "2.65x (114 -> 43 us, 0-ULP)"
+      "sandbox_receipt_sha256": "9c4b0944202feab407a898882763eeccda7efd83784f995c9b5ae0b26c15c342",
+      "sandbox_unikernel_rss_kb": 23200,
+      "sandbox_idle_daemon_rss_kb": 3516,
+      "sandbox_r34_speedup": "3.41x (123 -> 36 us, 0-ULP)"
     }
   },
   "remaining_phase_x_tracks": [],

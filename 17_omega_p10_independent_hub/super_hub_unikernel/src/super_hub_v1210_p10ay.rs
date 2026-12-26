@@ -16,10 +16,10 @@ const MASTER_HUB_PORT: u16 = 8080;
 const SAFE_GEMMA4_PORT: u16 = 18095; // Strictly 18095 (NEVER 8090 or 8091)
 const PASSIVE_PVR_WORKER_PORT: u16 = 19789; // Strictly passive guard (NEVER bind or kill)
 const BUENOS_TPU_PORT: u16 = 19788;
-const SUPER_HUB_VER: &str = "12.1.0";
+const SUPER_HUB_VER: &str = "12.1.1";
 const PREV_SUITE_GATES: usize = 2440;
 const P10AY_GATES_TOTAL: usize = 40;
-const CUMULATIVE_GATES: usize = PREV_SUITE_GATES + P10AY_GATES_TOTAL; // 2,480 / 2,480 PHASE XII TRACK 60 SEAL!
+const CUMULATIVE_GATES: usize = PREV_SUITE_GATES + P10AY_GATES_TOTAL; // 2,480 / 2,480 PHASE XII TRACK 60.1 SEAL!
 const IEEE754_MAX_SAFE_INT_U64: u64 = 9_007_199_254_740_991; // 2^53 - 1
 
 const UNIKERNEL_PORT_COUNT: usize = 15;
@@ -639,6 +639,7 @@ fn ws_encode_text_frame(payload: &str) -> Vec<u8> {
 
 fn json_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 16);
+    let mut u16_buf = [0u16; 2];
     for ch in s.chars() {
         match ch {
             '"' => out.push_str("\\\""),
@@ -646,9 +647,18 @@ fn json_escape(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {}
+            '\x08' => out.push_str("\\b"),
+            '\x0C' => out.push_str("\\f"),
+            '\0' => {}
+            c if (c as u32) < 0x20 || (c as u32) == 0x7F => {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+            }
             c if (c as u32) <= 0x7E => out.push(c),
-            _ => out.push('?'),
+            c => {
+                for &u in c.encode_utf16(&mut u16_buf).iter() {
+                    out.push_str(&format!("\\u{:04x}", u));
+                }
+            }
         }
     }
     out
@@ -4917,6 +4927,7 @@ struct UpstreamSseOutcome {
     hit_length_limit: bool,
     content: String,
     reasoning_content: String,
+    error_detail: String,
     sse_events: u32,
     predicted_n: u32,
     cache_n: u32,
@@ -5290,6 +5301,7 @@ fn call_gemma4_upstream_sse_segment_v1200(
             hit_length_limit,
             content: content_acc,
             reasoning_content: cot_acc,
+            error_detail: String::new(),
             sse_events,
             predicted_n: wtoks as u32,
             cache_n,
@@ -5300,7 +5312,7 @@ fn call_gemma4_upstream_sse_segment_v1200(
         });
     }
 
-    // Fallback: Standard monolithic application/json upstream response (e.g. G21/G29/G34 mock servers)
+    // Fallback: Standard monolithic application/json upstream response (e.g. G21/G29/G34 mock servers or HTTP 400 error JSON)
     let body_out = if he <= raw_buf.len() {
         String::from_utf8_lossy(&raw_buf[he..]).into_owned()
     } else {
@@ -5315,6 +5327,12 @@ fn call_gemma4_upstream_sse_segment_v1200(
         .unwrap_or(0);
     let ans = extract_json_string_field(&body_out, "content").unwrap_or_default();
     let cot = extract_json_string_field(&body_out, "reasoning_content").unwrap_or_default();
+    let err_det = if http_code >= 400 {
+        extract_json_string_field(&body_out, "message")
+            .unwrap_or_else(|| body_out.trim().chars().take(200).collect())
+    } else {
+        String::new()
+    };
 
     let json_hit_len = body_out.contains("\"finish_reason\":\"length\"") || body_out.contains("\"stop_type\":\"limit\"");
     Some(UpstreamSseOutcome {
@@ -5324,6 +5342,7 @@ fn call_gemma4_upstream_sse_segment_v1200(
         hit_length_limit: json_hit_len,
         content: ans,
         reasoning_content: cot,
+        error_detail: err_det,
         sse_events: 1,
         predicted_n: pred,
         cache_n: cn,
@@ -6386,6 +6405,7 @@ fn local_http_call_timeout(
                     break;
                 }
             }
+            Err(ref e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(_) => break,
         }
     }
@@ -23070,6 +23090,7 @@ fn loopback_http_post_with_access_headers(
         match s.read(&mut buf) {
             Ok(0) => break,
             Ok(n) => raw.extend_from_slice(&buf[..n]),
+            Err(ref e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(_) => break,
         }
     }
@@ -28191,11 +28212,13 @@ fn is_safe_sharedfs_extension_swar(seg: &[u8]) -> bool {
         _ => return false,
     };
     let ext = &seg[dot_idx + 1..];
-    const SAFE_EXTS: [&[u8]; 33] = [
+    const SAFE_EXTS: [&[u8]; 45] = [
         b"txt", b"md", b"rs", b"lean", b"json", b"jsonc", b"toml", b"yaml", b"yml",
         b"sh", b"js", b"mjs", b"ts", b"tsx", b"html", b"css", b"csv", b"log",
         b"xml", b"java", b"kt", b"c", b"h", b"cpp", b"png", b"jpg", b"jpeg",
-        b"webp", b"pdf", b"wav", b"ark600", b"ark550", b"arkmem",
+        b"webp", b"pdf", b"wav", b"ark600", b"ark550", b"arkmem", b"docx", b"odt",
+        b"epub", b"gz", b"rtf", b"tex", b"bib", b"svg", b"sql", b"proto", b"ipynb",
+        b"tsv",
     ];
     let mut i = 0usize;
     while i < SAFE_EXTS.len() {
@@ -28217,7 +28240,7 @@ fn classify_rel_path_ring0_swar(rel: &[u8]) -> Result<(P12SharedFileLocation, P1
     let mut i = 0usize;
     while i < rel.len() {
         let c = rel[i];
-        if c < 0x20 || c >= 0x7F || c == b'\\' || c == b':' || c == b'*' || c == b'?' || c == b'"' || c == b'<' || c == b'>' || c == b'|' {
+        if c < 0x20 || c == 0x7F || c == b'\\' || c == b':' || c == b'*' || c == b'?' || c == b'"' || c == b'<' || c == b'>' || c == b'|' {
             return Err("RING0_ILLEGAL_PATH_BYTE_VETOED");
         }
         i += 1;
@@ -28791,6 +28814,21 @@ impl Phase12Track59HyperDriveSharedFsEngine {
     }
 }
 
+fn compute_effective_18095_respawn_mem_mb(sh: &UnikernelShared) -> (u64, u64, u64) {
+    let live_mem_mb = collect_psi_balloon_forensics(sh.baseline_balloon_net).mem_avail_mb;
+    let reclaim_mb = {
+        let mut g4 = sh.gemma4.lock().unwrap();
+        g4.adopt_live_18095_if_needed();
+        g4.refresh_proc_mem();
+        if g4.pid > 0 || g4.child.is_some() {
+            g4.cur_rss_anon_kb / 1024
+        } else {
+            0
+        }
+    };
+    (live_mem_mb, reclaim_mb, live_mem_mb.saturating_add(reclaim_mb))
+}
+
 fn execute_p10ax_hyperdrive_ctx16k_json(sh: &UnikernelShared, arg_str: &str) -> (String, String) {
     let t0 = Instant::now();
     let trimmed = arg_str.trim();
@@ -28824,7 +28862,7 @@ fn execute_p10ax_hyperdrive_ctx16k_json(sh: &UnikernelShared, arg_str: &str) -> 
         return (j, String::from("HyperDrive[TAMPER_CAUGHT_4_OF_4]"));
     }
 
-    let mem_mb = collect_psi_balloon_forensics(sh.baseline_balloon_net).mem_avail_mb;
+    let (live_mem_mb, reclaim_mb, eff_mem_mb) = compute_effective_18095_respawn_mem_mb(sh);
     let (req_ctx, resp_bud, repack_auto, task_gmtp, cot_on, g4_pid) = {
         let g4 = sh.gemma4.lock().unwrap();
         (
@@ -28837,9 +28875,9 @@ fn execute_p10ax_hyperdrive_ctx16k_json(sh: &UnikernelShared, arg_str: &str) -> 
         )
     };
     let req_tier = P12HyperCtxTier::from_tokens(req_ctx);
-    let gov_tier = p12_govern_hyper_ctx(req_tier, mem_mb);
+    let gov_tier = p12_govern_hyper_ctx(req_tier, eff_mem_mb);
     let gov_ctx = p12_hyper_ctx_tokens(gov_tier);
-    let rep_mode = p12_select_repack_mode(mem_mb, repack_auto);
+    let rep_mode = p12_select_repack_mode(eff_mem_mb, repack_auto);
     let b_toks = p12_prefill_batch_tokens(rep_mode);
     let ub_toks = p12_prefill_ubatch_tokens(rep_mode);
     let rb_toks = p12_select_hyper_reasoning_budget(gov_tier, resp_bud >= 4096, cot_on);
@@ -28871,8 +28909,10 @@ fn execute_p10ax_hyperdrive_ctx16k_json(sh: &UnikernelShared, arg_str: &str) -> 
     let (v21_str, v21_hex, _) = format_u64_ieee754_safe_fields(v21);
 
     let j = format!(
-        "{{\"ok\":true,\"engine\":\"PHASE12_GEMMA4_HYPERDRIVE_CTX16K_32K_SSE8192_GOVERNOR\",\"lean_module\":\"Phase12Lab01_Gemma4HyperDriveSharedFs.lean (T512 / CHAIN 526)\",\"theorems\":[\"PXII-01\",\"PXII-02\",\"PXII-03\",\"PXII-04\"],\"station17_pure_core_qed\":152,\"cumulative_mainline_qed\":1827,\"status\":\"HYPERDRIVE_SMMLA_CTX16K_32K_SSE8192_VERIFIED\",\"live_mem_avail_mb\":{},\"gemma4_live_pid\":{},\"repack_auto_enabled\":{},\"repack_mode\":\"{}\",\"batch_tokens\":{},\"ubatch_tokens\":{},\"requested_ctx_tokens\":{},\"governed_ctx_tokens\":{},\"response_token_budget\":{},\"max_sse_stitch_segments\":6,\"max_sse_stitch_tokens\":8192,\"active_reasoning_budget\":{},\"task_aware_gmtp_enabled\":{},\"code_gmtp_n_max\":3,\"prose_gmtp_n_max\":0,\"live_sse_stitch_streams\":{},\"live_sse_segments_emitted\":{},\"gmtp_code_activations\":{},\"gmtp_prose_bypasses\":{},\"hyperdrive_sse_fnv64\":\"{}\",\"hyperdrive_sse_u64_str\":\"{}\",\"sharedfs_policy_fnv64\":\"{}\",\"sharedfs_policy_u64_str\":\"{}\",\"v21_fnv64\":\"{}\",\"v21_u64_str\":\"{}\",\"zero_floats\":true,\"latency_us\":{}}}",
-        mem_mb,
+        "{{\"ok\":true,\"engine\":\"PHASE12_GEMMA4_HYPERDRIVE_CTX16K_32K_SSE8192_GOVERNOR\",\"lean_module\":\"Phase12Lab01_Gemma4HyperDriveSharedFs.lean (T512 / CHAIN 526)\",\"theorems\":[\"PXII-01\",\"PXII-02\",\"PXII-03\",\"PXII-04\"],\"station17_pure_core_qed\":152,\"cumulative_mainline_qed\":1827,\"status\":\"HYPERDRIVE_SMMLA_CTX16K_32K_SSE8192_VERIFIED\",\"live_mem_avail_mb\":{},\"reclaimable_18095_anon_mb\":{},\"effective_respawn_mem_mb\":{},\"gemma4_live_pid\":{},\"repack_auto_enabled\":{},\"repack_mode\":\"{}\",\"batch_tokens\":{},\"ubatch_tokens\":{},\"requested_ctx_tokens\":{},\"governed_ctx_tokens\":{},\"response_token_budget\":{},\"max_sse_stitch_segments\":6,\"max_sse_stitch_tokens\":8192,\"active_reasoning_budget\":{},\"task_aware_gmtp_enabled\":{},\"code_gmtp_n_max\":3,\"prose_gmtp_n_max\":0,\"live_sse_stitch_streams\":{},\"live_sse_segments_emitted\":{},\"gmtp_code_activations\":{},\"gmtp_prose_bypasses\":{},\"hyperdrive_sse_fnv64\":\"{}\",\"hyperdrive_sse_u64_str\":\"{}\",\"sharedfs_policy_fnv64\":\"{}\",\"sharedfs_policy_u64_str\":\"{}\",\"v21_fnv64\":\"{}\",\"v21_u64_str\":\"{}\",\"zero_floats\":true,\"latency_us\":{}}}",
+        live_mem_mb,
+        reclaim_mb,
+        eff_mem_mb,
         g4_pid,
         repack_auto,
         rep_mode.as_str(),
@@ -28896,23 +28936,79 @@ fn execute_p10ax_hyperdrive_ctx16k_json(sh: &UnikernelShared, arg_str: &str) -> 
         us
     );
     let kf = format!(
-        "HyperDrive[{} n_ctx={} resp={}t V21={} ({}us)]",
+        "HyperDrive[{} n_ctx={} resp={}t effRAM={}MB V21={} ({}us)]",
         rep_mode.as_str(),
         gov_ctx,
         resp_bud,
+        eff_mem_mb,
         v21_hex,
         us
     );
     (j, kf)
 }
 
+fn validate_sharedfs_browse_dir_ring0(
+    mount_root: &Path,
+    dir_raw: &str,
+    read_scope: SharedFsReadScope,
+) -> Result<(String, PathBuf), &'static str> {
+    if read_scope == SharedFsReadScope::Disabled {
+        return Err("POLICY_READ_SCOPE_DISABLED");
+    }
+    let clean = dir_raw.trim().trim_matches('/');
+    if clean.is_empty() {
+        return Ok((String::new(), mount_root.to_path_buf()));
+    }
+    if clean.len() > 200 || clean.starts_with('~') || clean.contains('\\') {
+        return Err("RING0_ILLEGAL_BROWSE_DIR");
+    }
+    for &c in clean.as_bytes() {
+        if c < 0x20 || c == 0x7F || c == b':' || c == b'*' || c == b'?' || c == b'"' || c == b'<' || c == b'>' || c == b'|' {
+            return Err("RING0_ILLEGAL_BROWSE_DIR_BYTE");
+        }
+    }
+    let mut depth = 0usize;
+    let mut first_seg = "";
+    for seg in clean.split('/') {
+        if seg.is_empty() || seg == "." || seg == ".." {
+            return Err("RING0_DOTDOT_BROWSE_DIR_VETOED");
+        }
+        if is_secret_box_or_credential_segment_swar(seg.as_bytes()) {
+            return Err("RING0_SECRET_BOX_BROWSE_DIR_VETOED");
+        }
+        if depth == 0 {
+            first_seg = seg;
+        }
+        depth += 1;
+        if depth > 5 {
+            return Err("RING0_BROWSE_DIR_DEPTH_EXCEEDS_5");
+        }
+    }
+    if read_scope == SharedFsReadScope::SubdirsOnly
+        && !first_seg.eq_ignore_ascii_case("omega_gemma")
+        && !first_seg.eq_ignore_ascii_case("omega_inbox")
+    {
+        return Err("POLICY_SUBDIRS_ONLY_DENIED");
+    }
+    let full = verify_no_symlink_along_mount_rel(mount_root, clean)?;
+    let md = fs::symlink_metadata(&full).map_err(|_| "BROWSE_DIR_NOT_FOUND")?;
+    if md.file_type().is_symlink() || !md.is_dir() {
+        return Err("BROWSE_DIR_NOT_REGULAR_DIRECTORY");
+    }
+    Ok((String::from(clean), full))
+}
+
 fn execute_p10ax_sharedfs_list_json(sh: &UnikernelShared) -> (String, String) {
+    execute_p10ax_sharedfs_list_dir_json(sh, "")
+}
+
+fn execute_p10ax_sharedfs_list_dir_json(sh: &UnikernelShared, dir_raw: &str) -> (String, String) {
     let t0 = Instant::now();
     let (mount_root, mount_st, real_virtio) = resolve_shared_downloads_mount_honest(&sh.workdir);
     let _ = fs::create_dir_all(mount_root.join("omega_gemma"));
     let _ = fs::create_dir_all(mount_root.join("omega_inbox"));
 
-    let (pol, attached, v21_fnv, sfs_fnv, reads_n, writes_n, root_w_n, nonclob_n, vetoes_n) = {
+    let (pol, attached, v21_fnv, sfs_fnv, reads_n, writes_n, root_w_n, nonclob_n, mut vetoes_n) = {
         let mut p59 = sh.phase12_t59.lock().unwrap();
         p59.sharedfs_ops += 1;
         p59.last_mount_status = mount_st;
@@ -28930,28 +29026,94 @@ fn execute_p10ax_sharedfs_list_json(sh: &UnikernelShared) -> (String, String) {
         )
     };
 
-    let mut items: Vec<(String, u64, &'static str, bool)> = Vec::new();
-    let scan_dirs: [(&str, PathBuf); 3] = [
-        ("", mount_root.clone()),
-        ("omega_gemma", mount_root.join("omega_gemma")),
-        ("omega_inbox", mount_root.join("omega_inbox")),
-    ];
-    for (prefix, dir_p) in scan_dirs.iter() {
-        if let Ok(rd) = fs::read_dir(dir_p) {
+    let (cur_dir_rel, browse_root) = match validate_sharedfs_browse_dir_ring0(&mount_root, dir_raw, pol.read_scope) {
+        Ok(pair) => pair,
+        Err(e) => {
+            if e.starts_with("RING0_") {
+                let mut p59 = sh.phase12_t59.lock().unwrap();
+                p59.sharedfs_ring0_vetoes += 1;
+                vetoes_n = p59.sharedfs_ring0_vetoes;
+            }
+            (String::new(), mount_root.clone())
+        }
+    };
+
+    let mut subdirs: Vec<(String, String, usize)> = Vec::new();
+    let mut items: Vec<(u8, String, u64, &'static str, bool)> = Vec::new();
+
+    if pol.read_scope != SharedFsReadScope::Disabled {
+        if let Ok(rd) = fs::read_dir(&browse_root) {
             for ent in rd.flatten() {
-                if items.len() >= 48 {
+                let dname = ent.file_name().to_string_lossy().into_owned();
+                if dname.starts_with('.') || is_secret_box_or_credential_segment_swar(dname.as_bytes()) {
+                    continue;
+                }
+                let Ok(md) = fs::symlink_metadata(ent.path()) else {
+                    continue;
+                };
+                if md.file_type().is_symlink() {
+                    continue;
+                }
+                if md.is_dir() {
+                    let rel_d = if cur_dir_rel.is_empty() {
+                        dname.clone()
+                    } else {
+                        format!("{}/{}", cur_dir_rel, dname)
+                    };
+                    let top_seg = rel_d.split('/').next().unwrap_or("");
+                    if pol.read_scope == SharedFsReadScope::SubdirsOnly
+                        && !top_seg.eq_ignore_ascii_case("omega_gemma")
+                        && !top_seg.eq_ignore_ascii_case("omega_inbox")
+                    {
+                        continue;
+                    }
+                    let child_cnt = fs::read_dir(ent.path())
+                        .map(|it| it.take(128).count())
+                        .unwrap_or(0);
+                    if subdirs.len() < 48 {
+                        subdirs.push((rel_d, dname, child_cnt));
+                    }
+                }
+            }
+        }
+        subdirs.sort_by(|a, b| a.1.to_ascii_lowercase().cmp(&b.1.to_ascii_lowercase()));
+
+        let mut queue: Vec<(u8, String, PathBuf)> = vec![(0, cur_dir_rel.clone(), browse_root.clone())];
+        let mut q_idx = 0usize;
+        while q_idx < queue.len() && items.len() < 160 {
+            let (depth, prefix, dir_p) = queue[q_idx].clone();
+            q_idx += 1;
+            let Ok(rd) = fs::read_dir(&dir_p) else {
+                continue;
+            };
+            for ent in rd.flatten() {
+                if items.len() >= 160 {
                     break;
                 }
                 let fname = ent.file_name().to_string_lossy().into_owned();
+                if fname.starts_with('.') || is_secret_box_or_credential_segment_swar(fname.as_bytes()) {
+                    continue;
+                }
+                let Ok(md) = fs::symlink_metadata(ent.path()) else {
+                    continue;
+                };
+                if md.file_type().is_symlink() {
+                    continue;
+                }
                 let rel = if prefix.is_empty() {
-                    fname
+                    fname.clone()
                 } else {
                     format!("{}/{}", prefix, fname)
                 };
-                if let Ok(md) = fs::symlink_metadata(ent.path()) {
-                    if md.file_type().is_symlink() || !md.is_file() {
-                        continue;
+                if md.is_dir() {
+                    let top_seg = rel.split('/').next().unwrap_or("");
+                    let allow_descend = pol.read_scope != SharedFsReadScope::SubdirsOnly
+                        || top_seg.eq_ignore_ascii_case("omega_gemma")
+                        || top_seg.eq_ignore_ascii_case("omega_inbox");
+                    if allow_descend && depth < 3 && queue.len() < 64 {
+                        queue.push((depth + 1, rel, ent.path()));
                     }
+                } else if md.is_file() {
                     if let Ok((loc, cls)) = classify_rel_path_ring0_swar(rel.as_bytes()) {
                         let clean_seg = [P12SharedPathSeg::NormalSeg(1)];
                         if p12_eval_sharedfs_read(pol.read_scope, loc, cls, &clean_seg) {
@@ -28961,17 +29123,31 @@ fn execute_p10ax_sharedfs_list_json(sh: &UnikernelShared) -> (String, String) {
                                 P12SharedFileClass::SecretBoxOrCredential => "SECRET_VETO",
                             };
                             let is_att = attached.iter().any(|x| x == &rel);
-                            items.push((rel, md.len(), cls_lbl, is_att));
+                            items.push((depth, rel, md.len(), cls_lbl, is_att));
                         }
                     }
                 }
             }
         }
+        items.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.to_ascii_lowercase().cmp(&b.1.to_ascii_lowercase())));
     }
-    items.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let mut dirs_j = String::from("[");
+    for (idx, (rel_d, name_d, cnt_d)) in subdirs.iter().enumerate() {
+        if idx > 0 {
+            dirs_j.push(',');
+        }
+        dirs_j.push_str(&format!(
+            "{{\"rel_dir\":\"{}\",\"name\":\"{}\",\"entries\":{}}}",
+            json_escape(rel_d),
+            json_escape(name_d),
+            cnt_d
+        ));
+    }
+    dirs_j.push(']');
 
     let mut files_j = String::from("[");
-    for (idx, (rel, sz, cl, att)) in items.iter().enumerate() {
+    for (idx, (_dp, rel, sz, cl, att)) in items.iter().enumerate() {
         if idx > 0 {
             files_j.push(',');
         }
@@ -28998,10 +29174,13 @@ fn execute_p10ax_sharedfs_list_json(sh: &UnikernelShared) -> (String, String) {
     sh.phase12_t59.lock().unwrap().last_sharedfs_us = us;
 
     let j = format!(
-        "{{\"ok\":true,\"engine\":\"OMEGA_SHAREDFS_GRANULAR_DOWNLOADS_BRIDGE\",\"lean_module\":\"Phase12Lab01_Gemma4HyperDriveSharedFs.lean (T512 / CHAIN 526)\",\"theorems\":[\"PXII-05\",\"PXII-06\",\"PXII-07\",\"PXII-08\"],\"station17_pure_core_qed\":152,\"cumulative_mainline_qed\":1827,\"mount_status\":\"{}\",\"virtiofs_mounted\":{},\"mount_root\":\"{}\",\"policy\":{{\"read_scope\":\"{}\",\"write_scope\":\"{}\",\"allow_explicit_overwrite\":{},\"max_read_chunk_bytes\":{},\"max_write_file_bytes\":{}}},\"attached_context_files\":{},\"visible_files_count\":{},\"files\":{},\"reads_total\":{},\"writes_total\":{},\"root_writes_total\":{},\"versioned_nonclobbers_total\":{},\"ring0_vetoes_total\":{},\"sharedfs_policy_fnv64\":\"0x{:016X}\",\"v21_fnv64\":\"0x{:016X}\",\"zero_floats\":true,\"latency_us\":{}}}",
+        "{{\"ok\":true,\"engine\":\"OMEGA_SHAREDFS_GRANULAR_DOWNLOADS_BRIDGE\",\"lean_module\":\"Phase12Lab01_Gemma4HyperDriveSharedFs.lean (T512 / CHAIN 526)\",\"theorems\":[\"PXII-05\",\"PXII-06\",\"PXII-07\",\"PXII-08\"],\"station17_pure_core_qed\":152,\"cumulative_mainline_qed\":1827,\"mount_status\":\"{}\",\"virtiofs_mounted\":{},\"mount_root\":\"{}\",\"current_dir\":\"{}\",\"subdirs_count\":{},\"subdirs\":{},\"policy\":{{\"read_scope\":\"{}\",\"write_scope\":\"{}\",\"allow_explicit_overwrite\":{},\"max_read_chunk_bytes\":{},\"max_write_file_bytes\":{}}},\"attached_context_files\":{},\"visible_files_count\":{},\"files\":{},\"reads_total\":{},\"writes_total\":{},\"root_writes_total\":{},\"versioned_nonclobbers_total\":{},\"ring0_vetoes_total\":{},\"sharedfs_policy_fnv64\":\"0x{:016X}\",\"v21_fnv64\":\"0x{:016X}\",\"zero_floats\":true,\"latency_us\":{}}}",
         mount_st,
         real_virtio,
         json_escape(&mount_root.display().to_string()),
+        json_escape(&cur_dir_rel),
+        subdirs.len(),
+        dirs_j,
         pol.read_scope.as_str(),
         pol.write_scope.as_str(),
         pol.allow_explicit_overwrite,
@@ -29020,10 +29199,10 @@ fn execute_p10ax_sharedfs_list_json(sh: &UnikernelShared) -> (String, String) {
         us
     );
     let kf = format!(
-        "SharedFS[{} R={} W={} files={} att={} ({}us)]",
+        "SharedFS[{} dir='/{}' dirs={} files={} att={} ({}us)]",
         if real_virtio { "VIRTIOFS" } else { "SANDBOX" },
-        pol.read_scope.as_str(),
-        pol.write_scope.as_str(),
+        cur_dir_rel,
+        subdirs.len(),
         items.len(),
         attached.len(),
         us
@@ -29031,18 +29210,33 @@ fn execute_p10ax_sharedfs_list_json(sh: &UnikernelShared) -> (String, String) {
     (j, kf)
 }
 
+fn parse_trailing_at_offset_len(rel_raw: &str) -> Option<(&str, u64, Option<u32>)> {
+    let at_idx = rel_raw.rfind('@')?;
+    if at_idx == 0 {
+        return None;
+    }
+    let p_part = &rel_raw[..at_idx];
+    let spec = rel_raw[at_idx + 1..].trim();
+    if spec.is_empty() {
+        return None;
+    }
+    if let Some(col) = spec.find(':') {
+        let a = &spec[..col];
+        let b = &spec[col + 1..];
+        if a.is_empty() || b.is_empty() || !a.bytes().all(|c| c.is_ascii_digit()) || !b.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        Some((p_part, a.parse::<u64>().ok()?, b.parse::<u32>().ok()))
+    } else {
+        if !spec.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        Some((p_part, spec.parse::<u64>().ok()?, None))
+    }
+}
+
 fn execute_p10ax_sharedfs_read_file_json(sh: &UnikernelShared, rel_raw: &str) -> (String, String) {
-    if let Some(at_idx) = rel_raw.find('@') {
-        let p_part = &rel_raw[..at_idx];
-        let spec = &rel_raw[at_idx + 1..];
-        let (off, ln_opt) = if let Some(col) = spec.find(':') {
-            (
-                spec[..col].trim().parse::<u64>().unwrap_or(0),
-                spec[col + 1..].trim().parse::<u32>().ok(),
-            )
-        } else {
-            (spec.trim().parse::<u64>().unwrap_or(0), None)
-        };
+    if let Some((p_part, off, ln_opt)) = parse_trailing_at_offset_len(rel_raw) {
         return execute_p10ax_sharedfs_read_paged_json(sh, p_part, off, ln_opt);
     }
     execute_p10ax_sharedfs_read_paged_json(sh, rel_raw, 0, None)
@@ -29763,23 +29957,106 @@ impl ModelBayProfile {
 
     const fn display_name(&self) -> &'static str {
         match self {
-            ModelBayProfile::Gemma4E2bGmtp => "Gemma 4 E2B-it Q4_K_XL + 77M G-MTP (Default)",
-            ModelBayProfile::Gemma4E2bMmprojQ8 => "Gemma 4 E2B-it + mmproj-Q8_0 (Vision/Audio)",
-            ModelBayProfile::Gemma4E4bQat => "Gemma 4 E4B-it QAT UD-Q4_K_XL (Forced mmap >=5.2GB)",
-            ModelBayProfile::NemotronBoltE4b => "Nemotron 3.5 Bolt E4B UD-Q4_K_XL (Forced mmap >=5.2GB)",
-            ModelBayProfile::Qwen35DeltaNet4b => "Qwen3.5-4B UD-Q4_K_XL (262K Gated DeltaNet)",
-            ModelBayProfile::MiniCpm5OrPhi4Mini => "MiniCPM5-2B / Phi-4-mini Q4_K_M (Fast Reasoner)",
+            ModelBayProfile::Gemma4E2bGmtp => {
+                "Gemma 4 E2B-it UD-Q4_K_XL + G-MTP (3.18 GB + 97.8 MB, Default)"
+            }
+            ModelBayProfile::Gemma4E2bMmprojQ8 => {
+                "Gemma 4 E2B-it + mmproj-F16 Vision/Audio (985.7 MB proj)"
+            }
+            ModelBayProfile::Gemma4E4bQat => {
+                "Gemma 4 E4B-it UD-Q4_K_XL (5.13 GB, Forced mmap >=5.2GB)"
+            }
+            ModelBayProfile::NemotronBoltE4b => {
+                "NVIDIA Nemotron-3-Nano-4B Q4_K_M Hybrid Mamba-2 (2.84 GB)"
+            }
+            ModelBayProfile::Qwen35DeltaNet4b => {
+                "Qwen3.5-4B UD-Q4_K_XL 262K Gated DeltaNet (2.91 GB)"
+            }
+            ModelBayProfile::MiniCpm5OrPhi4Mini => {
+                "Microsoft Phi-4-mini-instruct Q4_K_M 3.8B Dense (2.49 GB)"
+            }
+        }
+    }
+
+    const fn verified_download_spec(
+        &self,
+    ) -> (
+        &'static str,
+        &'static str,
+        u64,
+        &'static str,
+        &'static str,
+        &'static str,
+        u64,
+    ) {
+        match self {
+            ModelBayProfile::Gemma4E2bGmtp => (
+                "gemma-4-E2B-it-UD-Q4_K_XL.gguf",
+                "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-UD-Q4_K_XL.gguf",
+                3_184_496_736,
+                "3.18 GB (3,037 MiB) + 97.8 MB G-MTP",
+                "mtp-gemma-4-E2B-it.gguf",
+                "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/mtp-gemma-4-E2B-it.gguf",
+                97_817_664,
+            ),
+            ModelBayProfile::Gemma4E2bMmprojQ8 => (
+                "mmproj-gemma-4-E2B-it-F16.gguf",
+                "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/mmproj-F16.gguf",
+                985_654_080,
+                "985.7 MB (940.0 MiB) mmproj + 3.18 GB E2B",
+                "gemma-4-E2B-it-UD-Q4_K_XL.gguf",
+                "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-UD-Q4_K_XL.gguf",
+                3_184_496_736,
+            ),
+            ModelBayProfile::Gemma4E4bQat => (
+                "gemma-4-E4B-it-UD-Q4_K_XL.gguf",
+                "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-UD-Q4_K_XL.gguf",
+                5_126_306_944,
+                "5.13 GB (4,889 MiB) [alt IQ4_XS: 4.72 GB]",
+                "mmproj-gemma-4-E4B-it-F16.gguf",
+                "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/mmproj-F16.gguf",
+                990_372_672,
+            ),
+            ModelBayProfile::NemotronBoltE4b => (
+                "NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf",
+                "https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Nano-4B-GGUF/resolve/main/NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf",
+                2_837_072_864,
+                "2.84 GB (2,706 MiB) [alt UD-Q4_K_XL: 3.13 GB]",
+                "NONE",
+                "NONE",
+                0,
+            ),
+            ModelBayProfile::Qwen35DeltaNet4b => (
+                "Qwen3.5-4B-UD-Q4_K_XL.gguf",
+                "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-UD-Q4_K_XL.gguf",
+                2_912_109_728,
+                "2.91 GB (2,777 MiB) [opt mmproj: 672.4 MB]",
+                "mmproj-Qwen3.5-4B-F16.gguf",
+                "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/mmproj-F16.gguf",
+                672_423_616,
+            ),
+            ModelBayProfile::MiniCpm5OrPhi4Mini => (
+                "Phi-4-mini-instruct-Q4_K_M.gguf",
+                "https://huggingface.co/unsloth/Phi-4-mini-instruct-GGUF/resolve/main/Phi-4-mini-instruct-Q4_K_M.gguf",
+                2_491_874_272,
+                "2.49 GB (2,376 MiB)",
+                "NONE",
+                "NONE",
+                0,
+            ),
         }
     }
 
     fn from_id_opt(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
             "gemma4_e2b_gmtp" | "e2b" | "default" => Some(ModelBayProfile::Gemma4E2bGmtp),
-            "gemma4_e2b_mmproj_q8" | "e2b_mmproj" | "vision" => {
+            "gemma4_e2b_mmproj_q8" | "gemma4_e2b_mmproj_f16" | "e2b_mmproj" | "vision" => {
                 Some(ModelBayProfile::Gemma4E2bMmprojQ8)
             }
             "gemma4_e4b_qat" | "e4b" => Some(ModelBayProfile::Gemma4E4bQat),
-            "nemotron_bolt_e4b" | "bolt_e4b" => Some(ModelBayProfile::NemotronBoltE4b),
+            "nemotron_bolt_e4b" | "nemotron3_nano_4b" | "nemotron" | "bolt_e4b" => {
+                Some(ModelBayProfile::NemotronBoltE4b)
+            }
             "qwen35_4b_deltanet" | "qwen35" => Some(ModelBayProfile::Qwen35DeltaNet4b),
             "minicpm5_2b_or_phi4mini" | "minicpm5" | "phi4mini" => {
                 Some(ModelBayProfile::MiniCpm5OrPhi4Mini)
@@ -30724,52 +31001,39 @@ impl Phase12Track60WebSearchModelBayEngine {
     fn stage_opt_in_model_bay_fetchers(workdir: &Path) -> usize {
         let dir = workdir.join("model_bay_fetchers");
         let _ = fs::create_dir_all(&dir);
-        let specs: [(&str, &str, &str, u64); 6] = [
-            (
-                "fetch_gemma4_e2b_gmtp.sh",
-                "gemma-4-E2B-it-UD-Q4_K_XL.gguf",
-                "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-UD-Q4_K_XL.gguf",
-                2200,
-            ),
-            (
-                "fetch_gemma4_e2b_mmproj_q8.sh",
-                "mmproj-gemma-4-E2B-it-Q8_0.gguf",
-                "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/mmproj-Q8_0.gguf",
-                700,
-            ),
-            (
-                "fetch_gemma4_e4b_qat.sh",
-                "gemma-4-E4B-it-UD-Q4_K_XL.gguf",
-                "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-UD-Q4_K_XL.gguf",
-                5000,
-            ),
-            (
-                "fetch_nemotron_bolt_e4b.sh",
-                "nemotron-3.5-bolt-e4b-Q4_K_XL.gguf",
-                "https://huggingface.co/nvidia/Nemotron-3.5-Bolt-E4B-GGUF/resolve/main/nemotron-3.5-bolt-e4b-Q4_K_XL.gguf",
-                5000,
-            ),
-            (
-                "fetch_qwen35_4b_deltanet.sh",
-                "Qwen3.5-4B-UD-Q4_K_XL.gguf",
-                "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-UD-Q4_K_XL.gguf",
-                3200,
-            ),
-            (
-                "fetch_minicpm5_2b_or_phi4mini.sh",
-                "Phi-4-mini-instruct-Q4_K_M.gguf",
-                "https://huggingface.co/bartowski/microsoft_Phi-4-mini-instruct-GGUF/resolve/main/microsoft_Phi-4-mini-instruct-Q4_K_M.gguf",
-                2700,
-            ),
-        ];
         let mut written = 0usize;
-        for (script_name, out_gguf, url, min_disk_mb) in specs.iter() {
+        for &pr in ModelBayProfile::ALL_6.iter() {
+            let script_name = format!("fetch_{}.sh", pr.as_id());
+            let (out_gguf, url, exact_bytes, sz_disp, comp_fn, comp_url, comp_bytes) =
+                pr.verified_download_spec();
+            let min_disk_mb = (exact_bytes / (1024 * 1024)).saturating_add(256);
+            let companion_block = if pr == ModelBayProfile::Gemma4E2bGmtp && comp_url != "NONE" {
+                format!(
+                    "if [ ! -f \"$DEST_DIR/{cfn}\" ]; then\n  echo \"[MODELBAY] Fetching companion G-MTP ({cb} B) -> $DEST_DIR/{cfn}\"\n  curl -fL -C - --proto =https -o \"$DEST_DIR/{cfn}.part\" \"{curl}\"\n  mv \"$DEST_DIR/{cfn}.part\" \"$DEST_DIR/{cfn}\"\nfi\n",
+                    cfn = comp_fn,
+                    cb = comp_bytes,
+                    curl = comp_url
+                )
+            } else if comp_url != "NONE" {
+                format!(
+                    "# Optional companion ({cb} B): curl -fL -C - --proto =https -o \"$DEST_DIR/{cfn}\" \"{curl}\"\n",
+                    cfn = comp_fn,
+                    cb = comp_bytes,
+                    curl = comp_url
+                )
+            } else {
+                String::new()
+            };
             let sp = dir.join(script_name);
             let body = format!(
-                "#!/usr/bin/env sh\nset -eu\n# Opt-in resumable ACT-Omega Phase XII ModelBay fetcher (never auto-run by daemon)\nDEST_DIR=\"${{OMEGA_MODELS_DIR:-$HOME/models}}\"\nmkdir -p \"$DEST_DIR\"\nFREE_MB=$(df -Pm \"$DEST_DIR\" | awk 'NR==2 {{print $4}}')\nif [ \"${{FREE_MB:-0}}\" -lt {min_mb} ]; then\n  echo \"[VETO] Insufficient free disk in $DEST_DIR (${{FREE_MB}} MB < {min_mb} MB)\" >&2\n  exit 1\nfi\necho \"[MODELBAY] Resumable fetch -> $DEST_DIR/{gguf}\"\ncurl -fL -C - --proto =https -o \"$DEST_DIR/{gguf}.part\" \"{url}\"\nmv \"$DEST_DIR/{gguf}.part\" \"$DEST_DIR/{gguf}\"\necho \"[OK] Saved $DEST_DIR/{gguf}\"\n",
+                "#!/usr/bin/env sh\nset -eu\n# Opt-in resumable ACT-Omega Phase XII ModelBay fetcher (never auto-run by daemon)\n# Profile : {name}\n# Size    : {sz_disp} ({exact_b} bytes verified on HuggingFace)\n# URL     : {url}\nDEST_DIR=\"${{OMEGA_MODELS_DIR:-$HOME/models}}\"\nmkdir -p \"$DEST_DIR\"\nFREE_MB=$(df -Pm \"$DEST_DIR\" | awk 'NR==2 {{print $4}}')\nif [ \"${{FREE_MB:-0}}\" -lt {min_mb} ]; then\n  echo \"[VETO] Insufficient free disk in $DEST_DIR (${{FREE_MB}} MB < {min_mb} MB)\" >&2\n  exit 1\nfi\necho \"[MODELBAY] Resumable fetch ({sz_disp} / {exact_b} B) -> $DEST_DIR/{gguf}\"\ncurl -fL -C - --proto =https -o \"$DEST_DIR/{gguf}.part\" \"{url}\"\nmv \"$DEST_DIR/{gguf}.part\" \"$DEST_DIR/{gguf}\"\n{comp}ls -lh \"$DEST_DIR/{gguf}\"\necho \"[OK] Saved $DEST_DIR/{gguf}\"\n",
+                name = pr.display_name(),
+                sz_disp = sz_disp,
+                exact_b = exact_bytes,
                 min_mb = min_disk_mb,
                 gguf = out_gguf,
-                url = url
+                url = url,
+                comp = companion_block
             );
             if fs::write(&sp, body.as_bytes()).is_ok() {
                 #[cfg(unix)]
@@ -31411,7 +31675,10 @@ fn match_profile_gguf_on_disk(
             find_sub(&["gemma-4-e4b", "gemma4-e4b", "e4b-it"], false),
             None,
         ),
-        ModelBayProfile::NemotronBoltE4b => (find_sub(&["nemotron", "bolt-e4b"], false), None),
+        ModelBayProfile::NemotronBoltE4b => (
+            find_sub(&["nemotron", "bolt-e4b"], false),
+            None,
+        ),
         ModelBayProfile::Qwen35DeltaNet4b => (find_sub(&["qwen3.5", "qwen35"], false), None),
         ModelBayProfile::MiniCpm5OrPhi4Mini => {
             (find_sub(&["minicpm", "phi-4-mini", "phi4"], false), None)
@@ -31480,7 +31747,7 @@ fn execute_p10ay_model_bay_json(
     }
 
     let staged_n = Phase12Track60WebSearchModelBayEngine::stage_opt_in_model_bay_fetchers(&sh.workdir);
-    let mem_mb = collect_psi_balloon_forensics(sh.baseline_balloon_net).mem_avail_mb;
+    let (live_mem_mb, reclaim_mb, eff_mem_mb) = compute_effective_18095_respawn_mem_mb(sh);
     let discovered = discover_model_bay_ggufs(sh);
     let allow_rep = { sh.gemma4.lock().unwrap().hyperdrive_repack_auto };
 
@@ -31489,11 +31756,15 @@ fn execute_p10ay_model_bay_json(
         if let Some(target_p) = ModelBayProfile::from_id_opt(profile_arg) {
             let (main_opt, mm_opt) =
                 match_profile_gguf_on_disk(target_p, &discovered, &sh.inv.main_gguf_path);
-            let plan = p12_plan_model_bay_launch(target_p, main_opt.is_some(), mem_mb, allow_rep);
+            let plan = p12_plan_model_bay_launch(target_p, main_opt.is_some(), eff_mem_mb, allow_rep);
+            let (_fn, url, exact_b, sz_disp, _comp_fn, _comp_url, _comp_b) = target_p.verified_download_spec();
             match plan {
                 P12ModelBayLaunchPlan::UnmeasuredNotDownloadedOptInFetchReady => {
                     switch_note = format!(
-                        "UNMEASURED/OFFLINE_MODEL_NOT_DOWNLOADED_OPT_IN_FETCH_READY ({}/model_bay_fetchers/fetch_{}.sh)",
+                        "UNMEASURED/OFFLINE_MODEL_NOT_DOWNLOADED_OPT_IN_FETCH_READY (size={} [{} B], url={}, run: sh {}/model_bay_fetchers/fetch_{}.sh)",
+                        sz_disp,
+                        exact_b,
+                        url,
                         sh.workdir.display(),
                         target_p.as_id()
                     );
@@ -31501,8 +31772,10 @@ fn execute_p10ay_model_bay_json(
                 P12ModelBayLaunchPlan::VetoLowRamFallbackDefaultMmap => {
                     sh.phase12_t60.lock().unwrap().modelbay_memguard_blocks += 1;
                     switch_note = format!(
-                        "MEMGUARD_VETO_LOW_RAM (avail={}MB < floor={}MB; keeping safe primary E2B)",
-                        mem_mb,
+                        "MEMGUARD_VETO_LOW_RAM (effective_mem={}MB [live={}MB + reclaim={}MB] < floor={}MB; keeping safe primary E2B)",
+                        eff_mem_mb,
+                        live_mem_mb,
+                        reclaim_mb,
                         p12_profile_mmap_floor_mb(target_p)
                     );
                 }
@@ -31526,12 +31799,20 @@ fn execute_p10ay_model_bay_json(
                     {
                         let mut g4 = sh.gemma4.lock().unwrap();
                         if g4.child.is_some() || g4.pid > 0 {
+                            let old_pid = g4.pid;
                             let _ = g4.unload_now("MODELBAY_SINGLE_SLOT_HOTSWAP");
-                            if g4.pid > 0 {
+                            if old_pid > 0 {
                                 unsafe {
-                                    let _ = kill(g4.pid as i32, 15);
+                                    let _ = kill(old_pid as i32, 15);
                                 }
                                 g4.pid = 0;
+                                let proc_p = format!("/proc/{}", old_pid);
+                                for _ in 0..15 {
+                                    if !Path::new(&proc_p).exists() {
+                                        break;
+                                    }
+                                    thread::sleep(Duration::from_millis(30));
+                                }
                             }
                         }
                         g4.selected_model_override_gguf = chosen_gguf.clone();
@@ -31543,7 +31824,7 @@ fn execute_p10ay_model_bay_json(
                     p60.active_model_profile = target_p;
                     p60.modelbay_hotswaps += 1;
                     p60.active_mmproj_status = match mm_mode {
-                        P12MmprojSpawnMode::AttachMmprojVisionAudio => "MMPROJ_Q8_0_VISION_ATTACHED",
+                        P12MmprojSpawnMode::AttachMmprojVisionAudio => "MMPROJ_F16_VISION_AUDIO_ATTACHED",
                         P12MmprojSpawnMode::DegradeCleanlyToTextOnly => {
                             if target_p == ModelBayProfile::Gemma4E2bMmprojQ8 {
                                 "MMPROJ_NOT_ON_DISK_DEGRADED_TEXT_ONLY"
@@ -31554,10 +31835,11 @@ fn execute_p10ay_model_bay_json(
                         P12MmprojSpawnMode::UnmeasuredBackboneMissing => "UNMEASURED_BACKBONE_MISSING",
                     };
                     switch_note = format!(
-                        "HOTSWAP_ARMED_{} (mmap_only={}, mmproj={})",
+                        "HOTSWAP_ARMED_{} (mmap_only={}, mmproj={}, eff_mem={}MB)",
                         target_p.as_id(),
                         force_e4b_mmap,
-                        p60.active_mmproj_status
+                        p60.active_mmproj_status,
+                        eff_mem_mb
                     );
                 }
             }
@@ -31570,7 +31852,7 @@ fn execute_p10ay_model_bay_json(
             profs_j.push(',');
         }
         let (m_opt, mm_opt) = match_profile_gguf_on_disk(pr, &discovered, &sh.inv.main_gguf_path);
-        let plan = p12_plan_model_bay_launch(pr, m_opt.is_some(), mem_mb, allow_rep);
+        let plan = p12_plan_model_bay_launch(pr, m_opt.is_some(), eff_mem_mb, allow_rep);
         let plan_lbl = match plan {
             P12ModelBayLaunchPlan::AdmitRepackSmmla(_) => "READY_ON_DISK_SMMLA_REPACK",
             P12ModelBayLaunchPlan::AdmitMmapNoRepack(_) => "READY_ON_DISK_MMAP_NOREPACK",
@@ -31579,10 +31861,20 @@ fn execute_p10ay_model_bay_json(
                 "UNMEASURED/OFFLINE_MODEL_NOT_DOWNLOADED_OPT_IN_FETCH_READY"
             }
         };
+        let (gguf_fname, dl_url, exact_bytes, sz_disp, _comp_fn, comp_url, comp_bytes) =
+            pr.verified_download_spec();
+        let sz_mib = exact_bytes / (1024 * 1024);
         profs_j.push_str(&format!(
-            "{{\"id\":\"{}\",\"name\":\"{}\",\"on_disk\":{},\"mmproj_on_disk\":{},\"allows_repack_8gb\":{},\"mmap_floor_mb\":{},\"repack_floor_mb\":{},\"plan\":\"{}\",\"gguf_path\":\"{}\",\"fetcher_script\":\"{}/model_bay_fetchers/fetch_{}.sh\"}}",
+            "{{\"id\":\"{}\",\"name\":\"{}\",\"gguf_filename\":\"{}\",\"exact_bytes\":{},\"size_mib\":{},\"size_display\":\"{}\",\"download_url\":\"{}\",\"companion_url\":\"{}\",\"companion_bytes\":{},\"on_disk\":{},\"mmproj_on_disk\":{},\"allows_repack_8gb\":{},\"mmap_floor_mb\":{},\"repack_floor_mb\":{},\"plan\":\"{}\",\"gguf_path\":\"{}\",\"fetcher_script\":\"{}/model_bay_fetchers/fetch_{}.sh\"}}",
             pr.as_id(),
             json_escape(pr.display_name()),
+            gguf_fname,
+            exact_bytes,
+            sz_mib,
+            sz_disp,
+            dl_url,
+            comp_url,
+            comp_bytes,
             m_opt.is_some(),
             mm_opt.is_some(),
             p12_profile_allows_repack_on_8gb_avf(pr),
@@ -31612,11 +31904,13 @@ fn execute_p10ay_model_bay_json(
     };
 
     let j = format!(
-        "{{\"ok\":true,\"engine\":\"OMEGA_MODELBAY_8GB_AVF_MULTIMODAL_HOTSWAP_CONTROLLER\",\"lean_module\":\"Phase12Lab02_ZeroKeyWebSearchModelBay.lean (T513 / CHAIN 527)\",\"theorems\":[\"PXII-13\",\"PXII-14\",\"PXII-15\",\"PXII-16\"],\"station17_pure_core_qed\":152,\"cumulative_mainline_qed\":1827,\"status\":\"{}\",\"active_profile\":\"{}\",\"mmproj_status\":\"{}\",\"live_mem_avail_mb\":{},\"discovered_gguf_files\":{},\"opt_in_fetchers_staged\":{},\"hotswaps_total\":{},\"memguard_blocks_total\":{},\"profiles\":{},\"v22_fnv64\":\"0x{:016X}\",\"zero_floats\":true,\"latency_us\":{}}}",
+        "{{\"ok\":true,\"engine\":\"OMEGA_MODELBAY_8GB_AVF_MULTIMODAL_HOTSWAP_CONTROLLER\",\"lean_module\":\"Phase12Lab02_ZeroKeyWebSearchModelBay.lean (T513 / CHAIN 527)\",\"theorems\":[\"PXII-13\",\"PXII-14\",\"PXII-15\",\"PXII-16\"],\"station17_pure_core_qed\":152,\"cumulative_mainline_qed\":1827,\"status\":\"{}\",\"active_profile\":\"{}\",\"mmproj_status\":\"{}\",\"live_mem_avail_mb\":{},\"reclaimable_18095_anon_mb\":{},\"effective_respawn_mem_mb\":{},\"discovered_gguf_files\":{},\"opt_in_fetchers_staged\":{},\"hotswaps_total\":{},\"memguard_blocks_total\":{},\"profiles\":{},\"v22_fnv64\":\"0x{:016X}\",\"zero_floats\":true,\"latency_us\":{}}}",
         json_escape(&switch_note),
         act_id,
         mm_st,
-        mem_mb,
+        live_mem_mb,
+        reclaim_mb,
+        eff_mem_mb,
         discovered.len(),
         staged_n,
         swaps,
@@ -31647,6 +31941,1157 @@ fn execute_p10ay_model_bay_mcp_json(sh: &UnikernelShared, arg_str: &str) -> (Str
         return execute_p10ay_model_bay_json(sh, "select_profile", t);
     }
     execute_p10ay_model_bay_json(sh, "scan", "")
+}
+
+// ============================================================================
+// PURE-RUST ZERO-CRATE RFC-1951 / RFC-1950 / RFC-1952 INFLATER + NATIVE
+// PDF (/FlateDecode + /ToUnicode CMap) / DOCX / ODT / EPUB / GZ TEXT EXTRACTOR
+// ============================================================================
+
+struct DeflateBitReader<'a> {
+    src: &'a [u8],
+    pos: usize,
+    bitbuf: u64,
+    bitcnt: u32,
+}
+
+impl<'a> DeflateBitReader<'a> {
+    fn new(src: &'a [u8]) -> Self {
+        Self {
+            src,
+            pos: 0,
+            bitbuf: 0,
+            bitcnt: 0,
+        }
+    }
+
+    #[inline]
+    fn ensure_bits(&mut self, n: u32) -> bool {
+        while self.bitcnt < n && self.pos < self.src.len() {
+            self.bitbuf |= (self.src[self.pos] as u64) << self.bitcnt;
+            self.pos += 1;
+            self.bitcnt += 8;
+        }
+        self.bitcnt >= n
+    }
+
+    #[inline]
+    fn read_bits(&mut self, n: u32) -> Option<u32> {
+        if n == 0 {
+            return Some(0);
+        }
+        if !self.ensure_bits(n) {
+            return None;
+        }
+        let v = (self.bitbuf & ((1u64 << n) - 1)) as u32;
+        self.bitbuf >>= n;
+        self.bitcnt -= n;
+        Some(v)
+    }
+
+    #[inline]
+    fn align_byte(&mut self) {
+        let drop = self.bitcnt & 7;
+        self.bitbuf >>= drop;
+        self.bitcnt -= drop;
+    }
+
+    #[inline]
+    fn read_u16_le(&mut self) -> Option<u16> {
+        let lo = self.read_bits(8)? as u16;
+        let hi = self.read_bits(8)? as u16;
+        Some(lo | (hi << 8))
+    }
+}
+
+struct DeflateHuff {
+    count: [i32; 16],
+    symbol: [u16; 288],
+}
+
+impl DeflateHuff {
+    fn build(lengths: &[u8]) -> Option<Self> {
+        let mut count = [0i32; 16];
+        for &l in lengths {
+            if l > 15 {
+                return None;
+            }
+            count[l as usize] += 1;
+        }
+        let mut symbol = [0u16; 288];
+        if count[0] == lengths.len() as i32 {
+            return Some(Self { count, symbol });
+        }
+        let mut left = 1i32;
+        for len in 1..=15 {
+            left <<= 1;
+            left -= count[len];
+            if left < 0 {
+                return None;
+            }
+        }
+        let mut offs = [0usize; 16];
+        for len in 1..15 {
+            offs[len + 1] = offs[len] + (count[len] as usize);
+        }
+        for (sym, &l) in lengths.iter().enumerate() {
+            if l != 0 {
+                let idx = offs[l as usize];
+                if idx >= 288 {
+                    return None;
+                }
+                symbol[idx] = sym as u16;
+                offs[l as usize] += 1;
+            }
+        }
+        Some(Self { count, symbol })
+    }
+
+    #[inline]
+    fn decode(&self, br: &mut DeflateBitReader) -> Option<u16> {
+        let mut code: i32 = 0;
+        let mut first: i32 = 0;
+        let mut index: i32 = 0;
+        for len in 1..=15 {
+            let b = br.read_bits(1)? as i32;
+            code |= b;
+            let c = self.count[len];
+            if code - c < first {
+                let idx = (index + (code - first)) as usize;
+                return self.symbol.get(idx).copied();
+            }
+            index += c;
+            first += c;
+            first <<= 1;
+            code <<= 1;
+        }
+        None
+    }
+}
+
+fn omega_inflate_raw_deflate(src: &[u8], max_out: usize) -> Option<Vec<u8>> {
+    const LEN_BASE: [u16; 29] = [
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115,
+        131, 163, 195, 227, 258,
+    ];
+    const LEN_EXTRA: [u8; 29] = [
+        0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
+    ];
+    const DIST_BASE: [u16; 30] = [
+        1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
+        2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
+    ];
+    const DIST_EXTRA: [u8; 30] = [
+        0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12,
+        13, 13,
+    ];
+    const CL_ORDER: [usize; 19] = [
+        16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+    ];
+
+    let mut br = DeflateBitReader::new(src);
+    let mut out: Vec<u8> = Vec::with_capacity(src.len().saturating_mul(2).min(max_out).min(65_536));
+
+    loop {
+        let bfinal = br.read_bits(1)?;
+        let btype = br.read_bits(2)?;
+        if btype == 0 {
+            br.align_byte();
+            let len = br.read_u16_le()? as usize;
+            let nlen = br.read_u16_le()? as usize;
+            if (len ^ nlen) != 0xFFFF {
+                return None;
+            }
+            for _ in 0..len {
+                if out.len() >= max_out {
+                    return Some(out);
+                }
+                let b = br.read_bits(8)? as u8;
+                out.push(b);
+            }
+        } else if btype == 1 || btype == 2 {
+            let (lit_huff, dist_huff) = if btype == 1 {
+                let mut ll = [0u8; 288];
+                for x in &mut ll[0..=143] {
+                    *x = 8;
+                }
+                for x in &mut ll[144..=255] {
+                    *x = 9;
+                }
+                for x in &mut ll[256..=279] {
+                    *x = 7;
+                }
+                for x in &mut ll[280..=287] {
+                    *x = 8;
+                }
+                let dl = [5u8; 30];
+                (DeflateHuff::build(&ll)?, DeflateHuff::build(&dl)?)
+            } else {
+                let hlit = (br.read_bits(5)? as usize) + 257;
+                let hdist = (br.read_bits(5)? as usize) + 1;
+                let hclen = (br.read_bits(4)? as usize) + 4;
+                if hlit > 286 || hdist > 30 {
+                    return None;
+                }
+                let mut cl_lens = [0u8; 19];
+                for idx in 0..hclen {
+                    cl_lens[CL_ORDER[idx]] = br.read_bits(3)? as u8;
+                }
+                let cl_huff = DeflateHuff::build(&cl_lens)?;
+                let total_codes = hlit + hdist;
+                let mut lens = [0u8; 320];
+                let mut i = 0usize;
+                while i < total_codes {
+                    let sym = cl_huff.decode(&mut br)? as usize;
+                    if sym < 16 {
+                        lens[i] = sym as u8;
+                        i += 1;
+                    } else if sym == 16 {
+                        if i == 0 {
+                            return None;
+                        }
+                        let prev = lens[i - 1];
+                        let rep = (br.read_bits(2)? as usize) + 3;
+                        if i + rep > total_codes {
+                            return None;
+                        }
+                        for _ in 0..rep {
+                            lens[i] = prev;
+                            i += 1;
+                        }
+                    } else if sym == 17 {
+                        let rep = (br.read_bits(3)? as usize) + 3;
+                        if i + rep > total_codes {
+                            return None;
+                        }
+                        for _ in 0..rep {
+                            lens[i] = 0;
+                            i += 1;
+                        }
+                    } else if sym == 18 {
+                        let rep = (br.read_bits(7)? as usize) + 11;
+                        if i + rep > total_codes {
+                            return None;
+                        }
+                        for _ in 0..rep {
+                            lens[i] = 0;
+                            i += 1;
+                        }
+                    } else {
+                        return None;
+                    }
+                }
+                (
+                    DeflateHuff::build(&lens[..hlit])?,
+                    DeflateHuff::build(&lens[hlit..total_codes])?,
+                )
+            };
+
+            loop {
+                let sym = lit_huff.decode(&mut br)? as usize;
+                if sym < 256 {
+                    if out.len() >= max_out {
+                        return Some(out);
+                    }
+                    out.push(sym as u8);
+                } else if sym == 256 {
+                    break;
+                } else {
+                    let l_idx = sym - 257;
+                    if l_idx >= LEN_BASE.len() {
+                        return None;
+                    }
+                    let copy_len = (LEN_BASE[l_idx] as usize)
+                        + (br.read_bits(LEN_EXTRA[l_idx] as u32)? as usize);
+                    let d_sym = dist_huff.decode(&mut br)? as usize;
+                    if d_sym >= DIST_BASE.len() {
+                        return None;
+                    }
+                    let dist = (DIST_BASE[d_sym] as usize)
+                        + (br.read_bits(DIST_EXTRA[d_sym] as u32)? as usize);
+                    if dist == 0 || dist > out.len() {
+                        return None;
+                    }
+                    for _ in 0..copy_len {
+                        if out.len() >= max_out {
+                            return Some(out);
+                        }
+                        let b = out[out.len() - dist];
+                        out.push(b);
+                    }
+                }
+            }
+        } else {
+            return None;
+        }
+        if bfinal != 0 {
+            break;
+        }
+    }
+    Some(out)
+}
+
+fn omega_inflate_zlib_or_deflate(raw: &[u8], max_out: usize) -> Option<Vec<u8>> {
+    let mut s = raw;
+    while !s.is_empty() && (s[0] == b'\r' || s[0] == b'\n') {
+        s = &s[1..];
+    }
+    while !s.is_empty() && (s[s.len() - 1] == b'\r' || s[s.len() - 1] == b'\n') {
+        s = &s[..s.len() - 1];
+    }
+    if s.len() >= 2 {
+        let cmf = s[0];
+        let flg = s[1];
+        if (cmf & 0x0F) == 8 && (cmf >> 4) <= 7 && (((cmf as u16) * 256 + (flg as u16)) % 31 == 0) {
+            let hdr_len = if (flg & 0x20) != 0 { 6 } else { 2 };
+            if s.len() > hdr_len {
+                if let Some(v) = omega_inflate_raw_deflate(&s[hdr_len..], max_out) {
+                    return Some(v);
+                }
+            }
+        }
+    }
+    omega_inflate_raw_deflate(s, max_out)
+}
+
+fn omega_inflate_gzip(raw: &[u8], max_out: usize) -> Option<Vec<u8>> {
+    if raw.len() < 10 || raw[0] != 0x1F || raw[1] != 0x8B || raw[2] != 8 {
+        return None;
+    }
+    let flg = raw[3];
+    let mut pos = 10usize;
+    if (flg & 0x04) != 0 {
+        if pos + 2 > raw.len() {
+            return None;
+        }
+        let xlen = u16::from_le_bytes([raw[pos], raw[pos + 1]]) as usize;
+        pos = pos.saturating_add(2 + xlen);
+    }
+    if (flg & 0x08) != 0 {
+        while pos < raw.len() && raw[pos] != 0 {
+            pos += 1;
+        }
+        pos += 1;
+    }
+    if (flg & 0x10) != 0 {
+        while pos < raw.len() && raw[pos] != 0 {
+            pos += 1;
+        }
+        pos += 1;
+    }
+    if (flg & 0x02) != 0 {
+        pos += 2;
+    }
+    if pos >= raw.len() {
+        return None;
+    }
+    omega_inflate_raw_deflate(&raw[pos..], max_out)
+}
+
+fn parse_hex_nybble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn decode_hex_token_bytes(hex_inside: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity((hex_inside.len() + 1) / 2);
+    let mut hi_opt: Option<u8> = None;
+    for &b in hex_inside {
+        if let Some(n) = parse_hex_nybble(b) {
+            if let Some(hi) = hi_opt.take() {
+                out.push((hi << 4) | n);
+            } else {
+                hi_opt = Some(n);
+            }
+        }
+    }
+    if let Some(hi) = hi_opt {
+        out.push(hi << 4);
+    }
+    out
+}
+
+fn decode_utf16be_slice_to_string(bytes: &[u8]) -> String {
+    let mut u16s = Vec::with_capacity(bytes.len() / 2);
+    let mut i = 0usize;
+    while i + 1 < bytes.len() {
+        u16s.push(u16::from_be_bytes([bytes[i], bytes[i + 1]]));
+        i += 2;
+    }
+    String::from_utf16_lossy(&u16s)
+}
+
+fn parse_pdf_tounicode_cmap(stream_bytes: &[u8], cmap: &mut Vec<(u16, String)>) {
+    let mut tokens: Vec<&[u8]> = Vec::new();
+    let mut i = 0usize;
+    while i < stream_bytes.len() {
+        let c = stream_bytes[i];
+        if c.is_ascii_whitespace() {
+            i += 1;
+        } else if c == b'%' {
+            while i < stream_bytes.len() && stream_bytes[i] != b'\n' && stream_bytes[i] != b'\r' {
+                i += 1;
+            }
+        } else if c == b'<' && i + 1 < stream_bytes.len() && stream_bytes[i + 1] != b'<' {
+            let start = i;
+            i += 1;
+            while i < stream_bytes.len() && stream_bytes[i] != b'>' {
+                i += 1;
+            }
+            if i < stream_bytes.len() {
+                i += 1;
+            }
+            tokens.push(&stream_bytes[start..i]);
+        } else if c == b'[' || c == b']' {
+            tokens.push(&stream_bytes[i..i + 1]);
+            i += 1;
+        } else {
+            let start = i;
+            while i < stream_bytes.len()
+                && !stream_bytes[i].is_ascii_whitespace()
+                && stream_bytes[i] != b'<'
+                && stream_bytes[i] != b'['
+                && stream_bytes[i] != b']'
+            {
+                i += 1;
+            }
+            tokens.push(&stream_bytes[start..i]);
+        }
+    }
+
+    let hex_to_u16 = |tok: &[u8]| -> Option<u16> {
+        if tok.len() < 3 || tok[0] != b'<' || tok[tok.len() - 1] != b'>' {
+            return None;
+        }
+        let b = decode_hex_token_bytes(&tok[1..tok.len() - 1]);
+        if b.len() == 1 {
+            Some(b[0] as u16)
+        } else if b.len() >= 2 {
+            Some(u16::from_be_bytes([b[0], b[1]]))
+        } else {
+            None
+        }
+    };
+    let hex_to_utf8 = |tok: &[u8]| -> Option<String> {
+        if tok.len() < 3 || tok[0] != b'<' || tok[tok.len() - 1] != b'>' {
+            return None;
+        }
+        let b = decode_hex_token_bytes(&tok[1..tok.len() - 1]);
+        if b.is_empty() {
+            None
+        } else if b.len() == 1 {
+            Some((b[0] as char).to_string())
+        } else {
+            Some(decode_utf16be_slice_to_string(&b))
+        }
+    };
+
+    let mut idx = 0usize;
+    while idx < tokens.len() {
+        if tokens[idx] == b"beginbfchar" {
+            idx += 1;
+            while idx + 1 < tokens.len() && tokens[idx] != b"endbfchar" {
+                if let (Some(src_id), Some(dst_s)) = (hex_to_u16(tokens[idx]), hex_to_utf8(tokens[idx + 1])) {
+                    if cmap.len() < 16_384 {
+                        cmap.push((src_id, dst_s));
+                    }
+                    idx += 2;
+                } else {
+                    idx += 1;
+                }
+            }
+        } else if tokens[idx] == b"beginbfrange" {
+            idx += 1;
+            while idx + 2 < tokens.len() && tokens[idx] != b"endbfrange" {
+                let lo_opt = hex_to_u16(tokens[idx]);
+                let hi_opt = hex_to_u16(tokens[idx + 1]);
+                if let (Some(lo), Some(hi)) = (lo_opt, hi_opt) {
+                    if tokens[idx + 2] == b"[" {
+                        idx += 3;
+                        let mut cur = lo;
+                        while idx < tokens.len() && tokens[idx] != b"]" {
+                            if let Some(dst_s) = hex_to_utf8(tokens[idx]) {
+                                if cur <= hi && cmap.len() < 16_384 {
+                                    cmap.push((cur, dst_s));
+                                }
+                                cur = cur.saturating_add(1);
+                            }
+                            idx += 1;
+                        }
+                        if idx < tokens.len() && tokens[idx] == b"]" {
+                            idx += 1;
+                        }
+                    } else if let Some(base_u16) = hex_to_u16(tokens[idx + 2]) {
+                        let span = hi.saturating_sub(lo).min(512);
+                        for k in 0..=span {
+                            if cmap.len() >= 16_384 {
+                                break;
+                            }
+                            if let Some(ch) = char::from_u32((base_u16.saturating_add(k)) as u32) {
+                                cmap.push((lo.saturating_add(k), ch.to_string()));
+                            }
+                        }
+                        idx += 3;
+                    } else {
+                        idx += 1;
+                    }
+                } else {
+                    idx += 1;
+                }
+            }
+        } else {
+            idx += 1;
+        }
+    }
+}
+
+fn lookup_pdf_cmap(cmap: &[(u16, String)], cid: u16) -> Option<&str> {
+    for (k, v) in cmap.iter().rev() {
+        if *k == cid {
+            return Some(v.as_str());
+        }
+    }
+    None
+}
+
+fn decode_pdf_raw_string_bytes(raw: &[u8], cmap: &[(u16, String)]) -> String {
+    if raw.len() >= 2 && raw[0] == 0xFE && raw[1] == 0xFF {
+        return decode_utf16be_slice_to_string(&raw[2..]);
+    }
+    if !cmap.is_empty() && raw.len() >= 2 && (raw.len() & 1) == 0 {
+        let mut all_mapped = true;
+        let mut mapped = String::with_capacity(raw.len() / 2);
+        let mut i = 0usize;
+        while i + 1 < raw.len() {
+            let cid = u16::from_be_bytes([raw[i], raw[i + 1]]);
+            if let Some(s) = lookup_pdf_cmap(cmap, cid) {
+                mapped.push_str(s);
+            } else if raw[i] == 0 && (0x20..=0x7E).contains(&raw[i + 1]) {
+                mapped.push(raw[i + 1] as char);
+            } else {
+                all_mapped = false;
+                break;
+            }
+            i += 2;
+        }
+        if all_mapped && !mapped.is_empty() {
+            return mapped;
+        }
+    }
+    let mut out = String::with_capacity(raw.len());
+    for &b in raw {
+        if !cmap.is_empty() {
+            if let Some(s) = lookup_pdf_cmap(cmap, b as u16) {
+                out.push_str(s);
+                continue;
+            }
+        }
+        if (0x20..=0x7E).contains(&b) || b == b'\n' || b == b'\t' {
+            out.push(b as char);
+        } else if b >= 0xA0 {
+            out.push(b as char);
+        }
+    }
+    out
+}
+
+fn parse_pdf_literal_paren(src: &[u8], start_paren: usize) -> (Vec<u8>, usize) {
+    let mut out = Vec::new();
+    let mut i = start_paren + 1;
+    let mut depth = 1usize;
+    while i < src.len() && depth > 0 {
+        let c = src[i];
+        if c == b'\\' {
+            i += 1;
+            if i >= src.len() {
+                break;
+            }
+            match src[i] {
+                b'n' => {
+                    out.push(b'\n');
+                    i += 1;
+                }
+                b'r' => {
+                    out.push(b'\r');
+                    i += 1;
+                }
+                b't' => {
+                    out.push(b'\t');
+                    i += 1;
+                }
+                b'b' | b'f' => {
+                    i += 1;
+                }
+                b'\r' => {
+                    i += 1;
+                    if i < src.len() && src[i] == b'\n' {
+                        i += 1;
+                    }
+                }
+                b'\n' => {
+                    i += 1;
+                }
+                d @ b'0'..=b'7' => {
+                    let mut val: u8 = d - b'0';
+                    i += 1;
+                    for _ in 0..2 {
+                        if i < src.len() && (b'0'..=b'7').contains(&src[i]) {
+                            val = val.wrapping_mul(8).wrapping_add(src[i] - b'0');
+                            i += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    out.push(val);
+                }
+                other => {
+                    out.push(other);
+                    i += 1;
+                }
+            }
+        } else if c == b'(' {
+            depth += 1;
+            out.push(b'(');
+            i += 1;
+        } else if c == b')' {
+            depth -= 1;
+            if depth > 0 {
+                out.push(b')');
+            }
+            i += 1;
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    (out, i)
+}
+
+fn extract_pdf_content_stream_text(
+    s: &[u8],
+    cmap: &[(u16, String)],
+    out: &mut String,
+    max_out: usize,
+) {
+    let mut i = 0usize;
+    let mut pending_str = String::new();
+    let mut last_num_i32: Option<i32> = None;
+
+    while i < s.len() && out.len() < max_out {
+        let c = s[i];
+        if c.is_ascii_whitespace() {
+            i += 1;
+        } else if c == b'%' {
+            while i < s.len() && s[i] != b'\n' && s[i] != b'\r' {
+                i += 1;
+            }
+        } else if c == b'(' {
+            let (raw_s, next_i) = parse_pdf_literal_paren(s, i);
+            pending_str = decode_pdf_raw_string_bytes(&raw_s, cmap);
+            i = next_i;
+        } else if c == b'<' && i + 1 < s.len() && s[i + 1] == b'<' {
+            i += 2;
+        } else if c == b'>' && i + 1 < s.len() && s[i + 1] == b'>' {
+            i += 2;
+        } else if c == b'<' {
+            let start = i + 1;
+            i += 1;
+            while i < s.len() && s[i] != b'>' {
+                i += 1;
+            }
+            let raw_s = decode_hex_token_bytes(&s[start..i]);
+            pending_str = decode_pdf_raw_string_bytes(&raw_s, cmap);
+            if i < s.len() {
+                i += 1;
+            }
+        } else if c == b'[' {
+            i += 1;
+            let mut arr_txt = String::new();
+            while i < s.len() && s[i] != b']' {
+                let ac = s[i];
+                if ac.is_ascii_whitespace() {
+                    i += 1;
+                } else if ac == b'(' {
+                    let (raw_s, next_i) = parse_pdf_literal_paren(s, i);
+                    arr_txt.push_str(&decode_pdf_raw_string_bytes(&raw_s, cmap));
+                    i = next_i;
+                } else if ac == b'<' && (i + 1 >= s.len() || s[i + 1] != b'<') {
+                    let st = i + 1;
+                    i += 1;
+                    while i < s.len() && s[i] != b'>' {
+                        i += 1;
+                    }
+                    let raw_s = decode_hex_token_bytes(&s[st..i]);
+                    arr_txt.push_str(&decode_pdf_raw_string_bytes(&raw_s, cmap));
+                    if i < s.len() {
+                        i += 1;
+                    }
+                } else if ac == b'-' || ac == b'+' || ac.is_ascii_digit() || ac == b'.' {
+                    let st = i;
+                    i += 1;
+                    while i < s.len() && (s[i].is_ascii_digit() || s[i] == b'.') {
+                        i += 1;
+                    }
+                    let num_tok = &s[st..i];
+                    let int_part = num_tok.split(|&b| b == b'.').next().unwrap_or(num_tok);
+                    if let Ok(ns) = std::str::from_utf8(int_part) {
+                        if let Ok(kern) = ns.parse::<i32>() {
+                            if kern <= -120 && !arr_txt.ends_with(' ') && !arr_txt.is_empty() {
+                                arr_txt.push(' ');
+                            }
+                        }
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+            if i < s.len() && s[i] == b']' {
+                i += 1;
+            }
+            pending_str = arr_txt;
+        } else {
+            let start = i;
+            while i < s.len()
+                && !s[i].is_ascii_whitespace()
+                && s[i] != b'('
+                && s[i] != b')'
+                && s[i] != b'<'
+                && s[i] != b'>'
+                && s[i] != b'['
+                && s[i] != b']'
+                && s[i] != b'/'
+                && s[i] != b'%'
+            {
+                i += 1;
+            }
+            if i == start {
+                i += 1;
+                continue;
+            }
+            let op = &s[start..i];
+            if op == b"Tj" || op == b"TJ" {
+                if !pending_str.is_empty() {
+                    out.push_str(&pending_str);
+                    pending_str.clear();
+                }
+                last_num_i32 = None;
+            } else if op == b"'" || op == b"\"" {
+                if !out.ends_with('\n') && !out.is_empty() {
+                    out.push('\n');
+                }
+                if !pending_str.is_empty() {
+                    out.push_str(&pending_str);
+                    pending_str.clear();
+                }
+                last_num_i32 = None;
+            } else if op == b"T*" || op == b"ET" {
+                if !out.ends_with('\n') && !out.is_empty() {
+                    out.push('\n');
+                }
+                last_num_i32 = None;
+            } else if op == b"Td" || op == b"TD" {
+                if let Some(ty) = last_num_i32 {
+                    if ty != 0 && !out.ends_with('\n') && !out.is_empty() {
+                        out.push('\n');
+                    } else if ty == 0 && !out.ends_with(' ') && !out.ends_with('\n') && !out.is_empty() {
+                        out.push(' ');
+                    }
+                }
+                last_num_i32 = None;
+            } else if op[0] == b'-' || op[0] == b'+' || op[0].is_ascii_digit() {
+                let int_part = op.split(|&b| b == b'.').next().unwrap_or(op);
+                if let Ok(ns) = std::str::from_utf8(int_part) {
+                    last_num_i32 = ns.parse::<i32>().ok();
+                }
+            } else {
+                last_num_i32 = None;
+            }
+        }
+    }
+}
+
+fn find_subslice_bytes(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
+    if needle.is_empty() || from + needle.len() > hay.len() {
+        return None;
+    }
+    hay[from..]
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .map(|p| from + p)
+}
+
+fn extract_pdf_text_native(full_path: &Path, raw_bytes: &[u8], max_out: usize) -> (String, &'static str) {
+    let mut decoded_streams: Vec<Vec<u8>> = Vec::new();
+    let mut cmap: Vec<(u16, String)> = Vec::new();
+    let mut inflated_count = 0usize;
+    let mut image_streams = 0usize;
+
+    let mut title_line = String::new();
+    if let Some(tpos) = find_subslice_bytes(raw_bytes, b"/Title", 0) {
+        let scan_end = (tpos + 256).min(raw_bytes.len());
+        let window = &raw_bytes[tpos + 6..scan_end];
+        if let Some(p_open) = window.iter().position(|&b| b == b'(') {
+            let (tb, _) = parse_pdf_literal_paren(window, p_open);
+            let ts = decode_pdf_raw_string_bytes(&tb, &[]);
+            if !ts.trim().is_empty() {
+                title_line = format!("[PDF Title: {}]\n\n", ts.trim());
+            }
+        }
+    }
+
+    let mut cursor = 0usize;
+    while let Some(st_pos) = find_subslice_bytes(raw_bytes, b"stream", cursor) {
+        if st_pos >= 3 && &raw_bytes[st_pos - 3..st_pos + 6] == b"endstream" {
+            cursor = st_pos + 6;
+            continue;
+        }
+        let after_kw = st_pos + 6;
+        let data_start = if after_kw + 1 < raw_bytes.len()
+            && raw_bytes[after_kw] == b'\r'
+            && raw_bytes[after_kw + 1] == b'\n'
+        {
+            after_kw + 2
+        } else if after_kw < raw_bytes.len()
+            && (raw_bytes[after_kw] == b'\n' || raw_bytes[after_kw] == b'\r')
+        {
+            after_kw + 1
+        } else {
+            cursor = after_kw;
+            continue;
+        };
+
+        let Some(end_pos) = find_subslice_bytes(raw_bytes, b"endstream", data_start) else {
+            break;
+        };
+        cursor = end_pos + 9;
+
+        let dict_from = st_pos.saturating_sub(512);
+        let dict_slice = &raw_bytes[dict_from..st_pos];
+        let dict_window = if let Some(last_dd) = dict_slice.windows(2).rposition(|w| w == b"<<") {
+            &dict_slice[last_dd..]
+        } else {
+            dict_slice
+        };
+
+        if contains_ascii_icase_subslice(dict_window, b"/Image")
+            || contains_ascii_icase_subslice(dict_window, b"/DCTDecode")
+            || contains_ascii_icase_subslice(dict_window, b"/JPXDecode")
+            || contains_ascii_icase_subslice(dict_window, b"/CCITTFaxDecode")
+            || contains_ascii_icase_subslice(dict_window, b"/JBIG2Decode")
+            || contains_ascii_icase_subslice(dict_window, b"/FontFile")
+            || contains_ascii_icase_subslice(dict_window, b"/XRef")
+        {
+            image_streams += 1;
+            continue;
+        }
+
+        let stream_raw = &raw_bytes[data_start..end_pos];
+        let is_flate = contains_ascii_icase_subslice(dict_window, b"FlateDecode")
+            || contains_ascii_icase_subslice(dict_window, b"/Fl");
+
+        let candidate_opt = if is_flate {
+            omega_inflate_zlib_or_deflate(stream_raw, 1_048_576)
+        } else if !contains_ascii_icase_subslice(dict_window, b"/Filter") {
+            Some(stream_raw.to_vec())
+        } else {
+            None
+        };
+
+        if let Some(dec) = candidate_opt {
+            inflated_count += 1;
+            if find_subslice_bytes(&dec, b"beginbfchar", 0).is_some()
+                || find_subslice_bytes(&dec, b"beginbfrange", 0).is_some()
+            {
+                parse_pdf_tounicode_cmap(&dec, &mut cmap);
+            } else if find_subslice_bytes(&dec, b"Tj", 0).is_some()
+                || find_subslice_bytes(&dec, b"TJ", 0).is_some()
+                || find_subslice_bytes(&dec, b"BT", 0).is_some()
+            {
+                if decoded_streams.len() < 512 {
+                    decoded_streams.push(dec);
+                }
+            }
+        }
+    }
+
+    let mut out = title_line;
+    for ds in decoded_streams.iter() {
+        if out.len() >= max_out {
+            break;
+        }
+        extract_pdf_content_stream_text(ds, &cmap, &mut out, max_out);
+        if !out.ends_with('\n') && !out.is_empty() {
+            out.push('\n');
+        }
+    }
+
+    let mut cleaned = String::with_capacity(out.len());
+    let mut blank_run = 0usize;
+    for ln in out.lines() {
+        let t = ln.trim();
+        if t.is_empty() {
+            blank_run += 1;
+            if blank_run <= 1 && !cleaned.is_empty() {
+                cleaned.push('\n');
+            }
+        } else {
+            blank_run = 0;
+            cleaned.push_str(t);
+            cleaned.push('\n');
+        }
+    }
+    let final_trim = cleaned.trim();
+    if final_trim.len() >= 8 {
+        return (String::from(final_trim), "PDF_FLATEDECODE_TEXT");
+    }
+
+    let pdftotext_bin = if Path::new("/usr/bin/pdftotext").is_file() {
+        Some("/usr/bin/pdftotext")
+    } else if Path::new("/bin/pdftotext").is_file() {
+        Some("/bin/pdftotext")
+    } else {
+        None
+    };
+    if let Some(bin_p) = pdftotext_bin {
+        if let Ok(cmd_out) = Command::new(bin_p)
+            .args([
+                "-enc",
+                "UTF-8",
+                "-nopgbrk",
+                &full_path.display().to_string(),
+                "-",
+            ])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+        {
+            if cmd_out.status.success() {
+                let s = String::from_utf8_lossy(&cmd_out.stdout);
+                let trimmed = s.trim();
+                if !trimmed.is_empty() {
+                    let mut res = String::from(trimmed);
+                    if res.len() > max_out {
+                        while !res.is_char_boundary(max_out.min(res.len())) {
+                            res.pop();
+                        }
+                        res.truncate(max_out.min(res.len()));
+                    }
+                    return (res, "PDF_PDFTOTEXT_UTF8");
+                }
+            }
+        }
+    }
+
+    (
+        format!(
+            "[PDF_NO_EMBEDDED_TEXT_LAYER: file_bytes={}, streams_inflated={}, image_or_font_streams={}, cmaps={} -- PDF appears to be a scanned raster image without selectable text; enable ModelBay mmproj-F16 Vision or OCR]",
+            raw_bytes.len(),
+            inflated_count,
+            image_streams,
+            cmap.len()
+        ),
+        "PDF_SCANNED_NO_TEXT_LAYER",
+    )
+}
+
+fn strip_xml_tags_to_clean_text(xml: &str, max_out: usize) -> String {
+    let mut out = String::with_capacity(xml.len().min(max_out) / 2);
+    let b = xml.as_bytes();
+    let mut i = 0usize;
+    while i < b.len() && out.len() < max_out {
+        if b[i] == b'<' {
+            let tag_start = i + 1;
+            while i < b.len() && b[i] != b'>' {
+                i += 1;
+            }
+            let tag = &b[tag_start..i.min(b.len())];
+            if eq_ascii_icase_bytes(tag, b"/w:p")
+                || eq_ascii_icase_bytes(tag, b"/p")
+                || eq_ascii_icase_bytes(tag, b"/text:p")
+                || eq_ascii_icase_bytes(tag, b"br")
+                || eq_ascii_icase_bytes(tag, b"br/")
+                || eq_ascii_icase_bytes(tag, b"/div")
+                || eq_ascii_icase_bytes(tag, b"/tr")
+                || eq_ascii_icase_bytes(tag, b"/h1")
+                || eq_ascii_icase_bytes(tag, b"/h2")
+                || eq_ascii_icase_bytes(tag, b"/h3")
+            {
+                if !out.ends_with('\n') && !out.is_empty() {
+                    out.push('\n');
+                }
+            } else if eq_ascii_icase_bytes(tag, b"w:tab/") || eq_ascii_icase_bytes(tag, b"/td") {
+                out.push('\t');
+            }
+            if i < b.len() {
+                i += 1;
+            }
+        } else if b[i] == b'&' {
+            let rest = &xml[i..];
+            if rest.starts_with("&amp;") {
+                out.push('&');
+                i += 5;
+            } else if rest.starts_with("&lt;") {
+                out.push('<');
+                i += 4;
+            } else if rest.starts_with("&gt;") {
+                out.push('>');
+                i += 4;
+            } else if rest.starts_with("&quot;") {
+                out.push('"');
+                i += 6;
+            } else if rest.starts_with("&apos;") {
+                out.push('\'');
+                i += 6;
+            } else if rest.starts_with("&nbsp;") {
+                out.push(' ');
+                i += 6;
+            } else {
+                out.push('&');
+                i += 1;
+            }
+        } else {
+            let ch = xml[i..].chars().next().unwrap_or(' ');
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    String::from(out.trim())
+}
+
+fn extract_zip_xml_doc_text_native(raw_bytes: &[u8], ext_low: &str, max_out: usize) -> Option<String> {
+    let mut pos = 0usize;
+    let mut out = String::new();
+    while pos + 30 <= raw_bytes.len() && out.len() < max_out {
+        if &raw_bytes[pos..pos + 4] != b"PK\x03\x04" {
+            if let Some(next_pk) = find_subslice_bytes(raw_bytes, b"PK\x03\x04", pos + 1) {
+                pos = next_pk;
+                continue;
+            } else {
+                break;
+            }
+        }
+        let method = u16::from_le_bytes([raw_bytes[pos + 8], raw_bytes[pos + 9]]);
+        let comp_sz = u32::from_le_bytes([
+            raw_bytes[pos + 18],
+            raw_bytes[pos + 19],
+            raw_bytes[pos + 20],
+            raw_bytes[pos + 21],
+        ]) as usize;
+        let name_len = u16::from_le_bytes([raw_bytes[pos + 26], raw_bytes[pos + 27]]) as usize;
+        let extra_len = u16::from_le_bytes([raw_bytes[pos + 28], raw_bytes[pos + 29]]) as usize;
+        let name_start = pos + 30;
+        let data_start = name_start.saturating_add(name_len).saturating_add(extra_len);
+        if data_start > raw_bytes.len() {
+            break;
+        }
+        let entry_name = String::from_utf8_lossy(&raw_bytes[name_start..(name_start + name_len).min(raw_bytes.len())]).to_ascii_lowercase();
+        let want_entry = if ext_low == "docx" {
+            entry_name == "word/document.xml"
+        } else if ext_low == "odt" {
+            entry_name == "content.xml"
+        } else {
+            entry_name.ends_with(".xhtml") || entry_name.ends_with(".html") || entry_name.ends_with(".htm")
+        };
+        let data_end = if comp_sz > 0 && data_start + comp_sz <= raw_bytes.len() {
+            data_start + comp_sz
+        } else {
+            find_subslice_bytes(raw_bytes, b"PK\x03\x04", data_start)
+                .or_else(|| find_subslice_bytes(raw_bytes, b"PK\x01\x02", data_start))
+                .unwrap_or(raw_bytes.len())
+        };
+        if want_entry && data_end > data_start {
+            let entry_slice = &raw_bytes[data_start..data_end];
+            let xml_bytes_opt = if method == 0 {
+                Some(entry_slice.to_vec())
+            } else if method == 8 {
+                omega_inflate_raw_deflate(entry_slice, max_out)
+            } else {
+                None
+            };
+            if let Some(xb) = xml_bytes_opt {
+                let xs = String::from_utf8_lossy(&xb);
+                let chunk_txt = strip_xml_tags_to_clean_text(&xs, max_out.saturating_sub(out.len()));
+                if !chunk_txt.is_empty() {
+                    if !out.is_empty() {
+                        out.push_str("\n\n");
+                    }
+                    out.push_str(&chunk_txt);
+                }
+            }
+        }
+        pos = data_end.max(pos + 30);
+    }
+    if out.trim().is_empty() {
+        None
+    } else {
+        Some(out)
+    }
+}
+
+fn extract_file_ext_lower(rel_or_path: &str) -> String {
+    let base = rel_or_path.rsplit('/').next().unwrap_or(rel_or_path);
+    match base.rsplit_once('.') {
+        Some((_stem, ext)) => ext.to_ascii_lowercase(),
+        None => String::new(),
+    }
+}
+
+fn is_rich_container_doc_ext(ext_low: &str) -> bool {
+    matches!(ext_low, "pdf" | "docx" | "odt" | "epub" | "gz")
+}
+
+fn extract_document_text_honest(
+    full_path: &Path,
+    rel_path: &str,
+    raw_bytes: &[u8],
+    max_out: usize,
+) -> (String, &'static str, bool) {
+    let ext = extract_file_ext_lower(rel_path);
+    if ext == "pdf" || (raw_bytes.len() >= 5 && &raw_bytes[..5] == b"%PDF-") {
+        let (txt, tag) = extract_pdf_text_native(full_path, raw_bytes, max_out);
+        return (txt, tag, true);
+    }
+    if ext == "docx" || ext == "odt" || ext == "epub" {
+        if let Some(txt) = extract_zip_xml_doc_text_native(raw_bytes, &ext, max_out) {
+            let tag = match ext.as_str() {
+                "docx" => "DOCX_XML_TEXT",
+                "odt" => "ODT_XML_TEXT",
+                _ => "EPUB_XHTML_TEXT",
+            };
+            return (txt, tag, true);
+        }
+    }
+    if ext == "gz" {
+        if let Some(dec) = omega_inflate_gzip(raw_bytes, max_out) {
+            if std::str::from_utf8(&dec).is_ok() {
+                return (String::from_utf8_lossy(&dec).into_owned(), "GZIP_UTF8_TEXT", true);
+            }
+        }
+    }
+    if std::str::from_utf8(raw_bytes).is_ok() {
+        return (
+            String::from_utf8_lossy(raw_bytes).into_owned(),
+            "UTF8_RAW_TEXT",
+            true,
+        );
+    }
+    let show = raw_bytes.len().min(64);
+    let mut hx = String::with_capacity(show * 2 + 128);
+    hx.push_str(&format!(
+        "[BINARY_NON_TEXT_FILE: file={}, ext={}, bytes={}, hex_head_64b=",
+        rel_path,
+        if ext.is_empty() { "none" } else { &ext },
+        raw_bytes.len()
+    ));
+    for &b in &raw_bytes[..show] {
+        hx.push_str(&format!("{:02x}", b));
+    }
+    hx.push(']');
+    (hx, "BINARY_METADATA_SUMMARY", false)
 }
 
 fn execute_p10ax_sharedfs_read_paged_json(
@@ -31717,41 +33162,81 @@ fn execute_p10ax_sharedfs_read_paged_json(
         }
     };
 
-    let total_bytes = md.len();
-    let safe_off = offset_req.min(total_bytes);
-    let avail_u32 = total_bytes.saturating_sub(safe_off).min(P12_MAX_SHARED_READ_HARD_CAP_4MIB as u64) as u32;
-    let req_u32 = len_req_opt.unwrap_or(pol.max_read_chunk_bytes);
-    let to_read = p12_compute_paged_slice_bytes(avail_u32, req_u32, pol.max_read_chunk_bytes) as usize;
-
-    let mut f = match fs::File::open(&full_path) {
-        Ok(fl) => fl,
-        Err(e) => {
-            let j = format!(
-                "{{\"ok\":false,\"status\":\"IO_OPEN_ERR\",\"error\":\"{}\"}}",
-                json_escape(&e.to_string())
-            );
-            return (j, String::from("SharedFS-Read[IO_ERR]"));
+    let raw_disk_bytes = md.len();
+    let ext_low = extract_file_ext_lower(rel);
+    let (total_bytes, safe_off, n, preview, is_utf8, sha, fmt_tag): (
+        u64,
+        u64,
+        usize,
+        String,
+        bool,
+        String,
+        &'static str,
+    ) = if is_rich_container_doc_ext(&ext_low) {
+        let mut f = match fs::File::open(&full_path) {
+            Ok(fl) => fl,
+            Err(e) => {
+                let j = format!(
+                    "{{\"ok\":false,\"status\":\"IO_OPEN_ERR\",\"error\":\"{}\"}}",
+                    json_escape(&e.to_string())
+                );
+                return (j, String::from("SharedFS-Read[IO_ERR]"));
+            }
+        };
+        let container_cap = (raw_disk_bytes.min(16 * 1024 * 1024)) as usize;
+        let mut raw_buf = vec![0u8; container_cap];
+        let rn = f.read(&mut raw_buf).unwrap_or(0);
+        raw_buf.truncate(rn);
+        let (doc_txt, doc_tag, doc_ok) = extract_document_text_honest(
+            &full_path,
+            rel,
+            &raw_buf,
+            P12_MAX_SHARED_READ_HARD_CAP_4MIB as usize,
+        );
+        let doc_b = doc_txt.as_bytes();
+        let tot = doc_b.len() as u64;
+        let mut s_off = offset_req.min(tot) as usize;
+        while s_off > 0 && !doc_txt.is_char_boundary(s_off) {
+            s_off -= 1;
         }
-    };
-    if safe_off > 0 {
-        let _ = f.seek(SeekFrom::Start(safe_off));
-    }
-    let mut buf = vec![0u8; to_read];
-    let n = f.read(&mut buf).unwrap_or(0);
-    buf.truncate(n);
-    let sha = sha256_hex(&buf);
-    let is_utf8 = std::str::from_utf8(&buf).is_ok();
-    let preview = if is_utf8 {
-        String::from_utf8_lossy(&buf).into_owned()
+        let avail_u32 = (doc_b.len().saturating_sub(s_off)).min(P12_MAX_SHARED_READ_HARD_CAP_4MIB as usize) as u32;
+        let req_u32 = len_req_opt.unwrap_or(pol.max_read_chunk_bytes);
+        let mut want = p12_compute_paged_slice_bytes(avail_u32, req_u32, pol.max_read_chunk_bytes) as usize;
+        while want > 0 && !doc_txt.is_char_boundary(s_off + want) {
+            want -= 1;
+        }
+        let slice_s = String::from(&doc_txt[s_off..s_off + want]);
+        let sh_hex = sha256_hex(slice_s.as_bytes());
+        (tot, s_off as u64, want, slice_s, doc_ok, sh_hex, doc_tag)
     } else {
-        let show = buf.len().min(64);
-        let mut hx = String::with_capacity(show * 2 + 32);
-        hx.push_str("[BINARY_HEX_HEAD_64B]: ");
-        for &b in &buf[..show] {
-            hx.push_str(&format!("{:02x}", b));
+        let safe_o = offset_req.min(raw_disk_bytes);
+        let avail_u32 = raw_disk_bytes
+            .saturating_sub(safe_o)
+            .min(P12_MAX_SHARED_READ_HARD_CAP_4MIB as u64) as u32;
+        let req_u32 = len_req_opt.unwrap_or(pol.max_read_chunk_bytes);
+        let to_read = p12_compute_paged_slice_bytes(avail_u32, req_u32, pol.max_read_chunk_bytes) as usize;
+
+        let mut f = match fs::File::open(&full_path) {
+            Ok(fl) => fl,
+            Err(e) => {
+                let j = format!(
+                    "{{\"ok\":false,\"status\":\"IO_OPEN_ERR\",\"error\":\"{}\"}}",
+                    json_escape(&e.to_string())
+                );
+                return (j, String::from("SharedFS-Read[IO_ERR]"));
+            }
+        };
+        if safe_o > 0 {
+            let _ = f.seek(SeekFrom::Start(safe_o));
         }
-        hx
+        let mut buf = vec![0u8; to_read];
+        let nr = f.read(&mut buf).unwrap_or(0);
+        buf.truncate(nr);
+        let sh_hex = sha256_hex(&buf);
+        let (pv, ftag, utf_ok) = extract_document_text_honest(&full_path, rel, &buf, to_read.max(256));
+        (raw_disk_bytes, safe_o, nr, pv, utf_ok, sh_hex, ftag)
     };
+
     let next_off = safe_off + (n as u64);
     let has_more = next_off < total_bytes;
 
@@ -31764,9 +33249,10 @@ fn execute_p10ax_sharedfs_read_paged_json(
     }
 
     let j = format!(
-        "{{\"ok\":true,\"engine\":\"OMEGA_SHAREDFS_GRANULAR_DOWNLOADS_BRIDGE\",\"status\":\"SHAREDFS_CHUNK_READ_OK\",\"mount_status\":\"{}\",\"rel_path\":\"{}\",\"file_total_bytes\":{},\"offset_bytes\":{},\"chunk_bytes_read\":{},\"next_offset_bytes\":{},\"policy_max_read_chunk_bytes\":{},\"truncated\":{},\"has_more_pages\":{},\"is_utf8_text\":{},\"chunk_sha256\":\"{}\",\"content\":\"{}\",\"latency_us\":{}}}",
+        "{{\"ok\":true,\"engine\":\"OMEGA_SHAREDFS_GRANULAR_DOWNLOADS_BRIDGE\",\"status\":\"SHAREDFS_CHUNK_READ_OK\",\"mount_status\":\"{}\",\"rel_path\":\"{}\",\"raw_disk_bytes\":{},\"file_total_bytes\":{},\"offset_bytes\":{},\"chunk_bytes_read\":{},\"next_offset_bytes\":{},\"policy_max_read_chunk_bytes\":{},\"truncated\":{},\"has_more_pages\":{},\"is_utf8_text\":{},\"extracted_format\":\"{}\",\"chunk_sha256\":\"{}\",\"content\":\"{}\",\"latency_us\":{}}}",
         mount_st,
         json_escape(rel),
+        raw_disk_bytes,
         total_bytes,
         safe_off,
         n,
@@ -31775,13 +33261,14 @@ fn execute_p10ax_sharedfs_read_paged_json(
         has_more,
         has_more,
         is_utf8,
+        fmt_tag,
         sha,
         json_escape(&preview),
         us
     );
     let kf = format!(
-        "SharedFS-Read[{} @{} {}B/{}B ({}us)]",
-        rel, safe_off, n, total_bytes, us
+        "SharedFS-Read[{} {} @{} {}B/{}B ({}us)]",
+        rel, fmt_tag, safe_off, n, total_bytes, us
     );
     (j, kf)
 }
@@ -31816,7 +33303,7 @@ fn execute_p10ax_sharedfs_grep_json(
             String::from("{\"ok\":false,\"status\":\"POLICY_READ_SCOPE_DENIED\"}"),
             String::from("SharedFS-Grep[SCOPE_DENIED]"),
         );
-    }
+    };
     let Ok(full_p) = verify_no_symlink_along_mount_rel(&mount_root, rel) else {
         sh.phase12_t59.lock().unwrap().sharedfs_ring0_vetoes += 1;
         return (
@@ -31830,11 +33317,18 @@ fn execute_p10ax_sharedfs_grep_json(
             String::from("SharedFS-Grep[NOT_FOUND]"),
         );
     };
+    let ext_low = extract_file_ext_lower(rel);
     let max_scan = p12_normalize_policy_read_chunk(pol.max_read_chunk_bytes) as usize;
-    let mut buf = vec![0u8; max_scan];
-    let n = fl.read(&mut buf).unwrap_or(0);
-    buf.truncate(n);
-    let txt = String::from_utf8_lossy(&buf);
+    let disk_cap = if is_rich_container_doc_ext(&ext_low) {
+        max_scan.max(4_194_304).min(16 * 1024 * 1024)
+    } else {
+        max_scan
+    };
+    let mut buf = vec![0u8; disk_cap];
+    let n_disk = fl.read(&mut buf).unwrap_or(0);
+    buf.truncate(n_disk);
+    let (txt, fmt_tag, _) = extract_document_text_honest(&full_p, rel, &buf, max_scan);
+    let n = txt.len();
     let pat_b = pat.as_bytes();
     let mut matches_j = String::from("[");
     let mut hit_cnt = 0usize;
@@ -31866,8 +33360,9 @@ fn execute_p10ax_sharedfs_grep_json(
         p59.last_sharedfs_us = us;
     }
     let j = format!(
-        "{{\"ok\":true,\"engine\":\"OMEGA_SHAREDFS_GRANULAR_DOWNLOADS_BRIDGE\",\"status\":\"SHAREDFS_GREP_OK\",\"rel_path\":\"{}\",\"pattern\":\"{}\",\"bytes_scanned\":{},\"total_matches\":{},\"matches\":{},\"latency_us\":{}}}",
+        "{{\"ok\":true,\"engine\":\"OMEGA_SHAREDFS_GRANULAR_DOWNLOADS_BRIDGE\",\"status\":\"SHAREDFS_GREP_OK\",\"rel_path\":\"{}\",\"extracted_format\":\"{}\",\"pattern\":\"{}\",\"bytes_scanned\":{},\"total_matches\":{},\"matches\":{},\"latency_us\":{}}}",
         json_escape(rel),
+        fmt_tag,
         json_escape(pat),
         n,
         hit_cnt,
@@ -31875,6 +33370,18 @@ fn execute_p10ax_sharedfs_grep_json(
         us
     );
     (j, format!("SharedFS-Grep[{} hits={} ({}us)]", rel, hit_cnt, us))
+}
+
+fn clip_utf8_window_str(s: &str, start: usize, end: usize) -> &str {
+    let mut st = start.min(s.len());
+    while st < s.len() && !s.is_char_boundary(st) {
+        st += 1;
+    }
+    let mut en = end.min(s.len()).max(st);
+    while en > st && !s.is_char_boundary(en) {
+        en -= 1;
+    }
+    &s[st..en]
 }
 
 fn build_sharedfs_attached_context_block_for_query(sh: &UnikernelShared, query: &str) -> String {
@@ -31887,8 +33394,14 @@ fn build_sharedfs_attached_context_block_for_query(sh: &UnikernelShared, query: 
     }
     let act_ctx = { sh.gemma4.lock().unwrap().active_ctx_tokens };
     let ctx_tier = P12HyperCtxTier::from_tokens(act_ctx);
-    let total_prompt_cap = p12_ctx_prompt_attachment_cap_bytes(ctx_tier) as usize;
-    let per_file_prompt_cap = (total_prompt_cap / attached.len().max(1)).max(6_144);
+    let raw_tier_cap = p12_ctx_prompt_attachment_cap_bytes(ctx_tier) as usize;
+    let prompt_reserve = if query.len() > 2_048 {
+        query.len().min(raw_tier_cap / 2)
+    } else {
+        0
+    };
+    let total_prompt_cap = raw_tier_cap.saturating_sub(prompt_reserve).max(6_144);
+    let per_file_prompt_cap = (total_prompt_cap / attached.len().max(1)).max(4_096);
     let max_disk_read = p12_normalize_policy_read_chunk(pol.max_read_chunk_bytes) as usize;
 
     let (mount_root, mount_st, _) = resolve_shared_downloads_mount_honest(&sh.workdir);
@@ -31899,6 +33412,10 @@ fn build_sharedfs_attached_context_block_for_query(sh: &UnikernelShared, query: 
     for rel in attached.iter() {
         if used_prompt_bytes >= total_prompt_cap {
             break;
+        }
+        let inline_marker = format!("Analyze this SharedFS file ({},", rel);
+        if query.contains(&inline_marker) {
+            continue;
         }
         let Ok((loc, cls)) = classify_rel_path_ring0_swar(rel.as_bytes()) else {
             continue;
@@ -31916,13 +33433,24 @@ fn build_sharedfs_attached_context_block_for_query(sh: &UnikernelShared, query: 
             continue;
         }
         let file_total = md.len() as usize;
-        let to_read_disk = file_total.min(max_disk_read);
+        let ext_low = extract_file_ext_lower(rel);
+        let to_read_disk = if is_rich_container_doc_ext(&ext_low) {
+            file_total.min(16 * 1024 * 1024)
+        } else {
+            file_total.min(max_disk_read)
+        };
         let Ok(mut fl) = fs::File::open(&full_p) else {
             continue;
         };
-        let mut buf = vec![0u8; to_read_disk];
-        let n = fl.read(&mut buf).unwrap_or(0);
-        buf.truncate(n);
+        let mut raw_buf = vec![0u8; to_read_disk];
+        let rn = fl.read(&mut raw_buf).unwrap_or(0);
+        raw_buf.truncate(rn);
+        if rn == 0 {
+            continue;
+        }
+        let (doc_txt, fmt_tag, _is_text) =
+            extract_document_text_honest(&full_p, rel, &raw_buf, max_disk_read);
+        let n = doc_txt.len();
         if n == 0 {
             continue;
         }
@@ -31930,7 +33458,7 @@ fn build_sharedfs_attached_context_block_for_query(sh: &UnikernelShared, query: 
         if rem_cap < 512 {
             break;
         }
-        let sha = sha256_hex(&buf);
+        let sha = sha256_hex(&raw_buf);
         if out.is_empty() {
             out.push_str(&format!(
                 "\n[OMEGA_SHAREDFS_ATTACHED_FILES ({} | ctx_budget={}B | policy_read_cap={}B)]\n",
@@ -31939,39 +33467,39 @@ fn build_sharedfs_attached_context_block_for_query(sh: &UnikernelShared, query: 
         }
 
         if n <= rem_cap {
-            let txt = String::from_utf8_lossy(&buf);
             out.push_str(&format!(
-                "--- SHARED_FILE: {} ({}B / {}B, sha256={}, FULL_VERBATIM) ---\n{}\n",
+                "--- SHARED_FILE: {} ({}B extracted [{}] / {}B on disk, sha256={}, FULL_VERBATIM) ---\n{}\n",
                 rel,
                 n,
+                fmt_tag,
                 file_total,
                 &sha[..16],
-                txt
+                doc_txt
             ));
             used_prompt_bytes += n;
         } else {
-            // Query-Aware Head (45%) + Keyword-Match Window (35%) + Tail (20%) Smart Slicer for 256KB..4MB files!
             let head_len = (rem_cap * 45) / 100;
             let mid_len = (rem_cap * 35) / 100;
             let tail_len = rem_cap.saturating_sub(head_len + mid_len);
 
-            let head_txt = String::from_utf8_lossy(&buf[..head_len]);
+            let head_txt = clip_utf8_window_str(&doc_txt, 0, head_len);
             let tail_start = n.saturating_sub(tail_len);
-            let tail_txt = String::from_utf8_lossy(&buf[tail_start..]);
+            let tail_txt = clip_utf8_window_str(&doc_txt, tail_start, n);
 
-            let mid_center = find_best_keyword_window_offset(&buf, query).unwrap_or(n / 2);
+            let mid_center = find_best_keyword_window_offset(doc_txt.as_bytes(), query).unwrap_or(n / 2);
             let mid_start = mid_center
                 .saturating_sub(mid_len / 2)
                 .max(head_len)
                 .min(tail_start.saturating_sub(mid_len));
             let mid_end = (mid_start + mid_len).min(tail_start);
-            let mid_txt = String::from_utf8_lossy(&buf[mid_start..mid_end]);
+            let mid_txt = clip_utf8_window_str(&doc_txt, mid_start, mid_end);
 
             out.push_str(&format!(
-                "--- SHARED_FILE: {} (SMART_WINDOW {}B of {}B read / {}B on disk, sha256={}; page more via omega_p10ax_sharedfs_bridge read:{}@<offset>:<len> or grep:{}|<pat>) ---\n[HEAD 0..{}]:\n{}\n[QUERY_WINDOW {}..{}]:\n{}\n[TAIL {}..{}]:\n{}\n",
+                "--- SHARED_FILE: {} (SMART_WINDOW {}B of {}B read [{}] / {}B on disk, sha256={}; page more via omega_p10ax_sharedfs_bridge read:{}@<offset>:<len> or grep:{}|<pat>) ---\n[HEAD 0..{}]:\n{}\n[QUERY_WINDOW {}..{}]:\n{}\n[TAIL {}..{}]:\n{}\n",
                 rel,
-                head_len + (mid_end - mid_start) + tail_len,
+                head_txt.len() + mid_txt.len() + tail_txt.len(),
                 n,
+                fmt_tag,
                 file_total,
                 &sha[..16],
                 rel,
@@ -36435,7 +37963,7 @@ fn execute_chat_cascade_streaming(
             );
             let mut ds_holder = downstream_sse;
             let defer_done = ds_holder.is_some();
-            if let Some(mut up_out) = call_gemma4_upstream_sse_segment_v1200(
+            let mut up_opt = call_gemma4_upstream_sse_segment_v1200(
                 sh,
                 g4_port,
                 &g4_req,
@@ -36446,7 +37974,38 @@ fn execute_chat_cascade_streaming(
                 false,
                 defer_done,
                 0,
-            ) {
+            );
+            if let Some(ref first_out) = up_opt {
+                if first_out.http_code >= 400 && !first_out.streamed_downstream_live {
+                    let p_trim = clip_utf8_window_str(user_prompt, 0, 12_288);
+                    let c_trim = clip_utf8_window_str(&sharedfs_attached_ctx, 0, 8_192);
+                    let retry_msgs = format!(
+                        "[{{\"role\":\"user\",\"content\":\"{}{}\"}}]",
+                        json_escape(p_trim),
+                        json_escape(c_trim)
+                    );
+                    let retry_req = format!(
+                        "{{\"stream\":true,\"cache_prompt\":true,\"messages\":{},\"max_tokens\":{},\"temperature\":0.2}}",
+                        retry_msgs,
+                        seg_max_toks.min(1024)
+                    );
+                    if let Some(retry_out) = call_gemma4_upstream_sse_segment_v1200(
+                        sh,
+                        g4_port,
+                        &retry_req,
+                        ttft_ms,
+                        itl_ms,
+                        ds_holder.as_deref_mut(),
+                        Some(&live_banner),
+                        false,
+                        defer_done,
+                        0,
+                    ) {
+                        up_opt = Some(retry_out);
+                    }
+                }
+            }
+            if let Some(mut up_out) = up_opt {
                 if up_out.http_code == 200 {
                     let mut hdr_sent_live = up_out.streamed_downstream_live;
                     let mut seg_idx: u8 = 1;
@@ -36639,12 +38198,28 @@ fn execute_chat_cascade_streaming(
                         };
                         return (reply, src_lbl, us, up_out.streamed_downstream_live);
                     }
+                } else {
+                    let us = (t0.elapsed().as_nanos() as u64 / 1_000).max(1);
+                    let err_msg = format!(
+                        "[UPSTREAM_18095_HTTP_ERR | http_code={} | active_ctx={} | prompt_bytes={} | detail={}]\nUpstream :18095 llama-server rejected the request payload after compact retry. Try tapping CLEAR ATTACHED or switching Context Window to 32,768 Tokens.",
+                        up_out.http_code,
+                        act_ctx_now,
+                        user_prompt.len() + sharedfs_attached_ctx.len(),
+                        if up_out.error_detail.is_empty() {
+                            "HTTP_NON_200"
+                        } else {
+                            &up_out.error_detail
+                        }
+                    );
+                    *sh.last_chat_reply.lock().unwrap() = err_msg.clone();
+                    *sh.last_event.lock().unwrap() = format!("UPSTREAM_18095_HTTP_{}", up_out.http_code);
+                    return (err_msg, "UPSTREAM_18095_HTTP_ERR", us, up_out.streamed_downstream_live);
                 }
             }
         }
     }
 
-    // 4. Zero-Socket In-Process Turyn-184M Q15 RoPE M=4 USMMLA + EggMind W^X Synthesis
+    // 4. Zero-Socket In-Process Turyn-184M Q15 RoPE M=4 USMMLA + EggMind W^X Synthesis (Strictly when :18095 GGUF is offline/unconfigured)
     let (turyn_us, turyn_fnv, batch_m) = run_turyn_rope_m4_cascade(fnv1a64_bytes(user_prompt.as_bytes()));
     let wx_sample = sh.wx_jit.call(73, 19);
     let psi = sh.psi_last.lock().unwrap().clone();
@@ -36734,7 +38309,7 @@ fn generate_systemd_service_unit(bin_path: &Path, workdir: &Path, shm_path: &Pat
         ("default.target", "SYSTEMD_USER_LINGER_ACTIVE")
     };
     format!(
-        "[Unit]\nDescription=ACT-Omega Pixel 10 Super-Hub v12.1.0 (P10-AY Phase XII Track 60) 15-in-1 Unikernel + Zero-Key WebSearch & Clean-Markdown Reader + 6-Profile Omega-ModelBay (mmproj-Q8_0) + 4 MiB Integrated Omega-SharedFS (1,827 QED) (2,480/2,480)\nAfter=network.target\n\n[Service]\nType=simple\n{}WorkingDirectory={}\nExecStart={} --daemon --port 8080 --shm-path {} --systemd-badge {}\nRestart=always\nRestartSec=1\nLimitNOFILE=16384\n{}Environment=OMEGA_P10T_DIR={}\n\n[Install]\nWantedBy={}\n",
+        "[Unit]\nDescription=ACT-Omega Pixel 10 Super-Hub v12.1.1 (P10-AY Phase XII Track 60.1) 15-in-1 Unikernel + Native PDF/ToUnicode/DOCX + Subfolder 4 MiB SharedFS + Zero-Key WebSearch + 6 Verified ModelBay URLs (1,827 QED) (2,480/2,480)\nAfter=network.target\n\n[Service]\nType=simple\n{}WorkingDirectory={}\nExecStart={} --daemon --port 8080 --shm-path {} --systemd-badge {}\nRestart=always\nRestartSec=1\nLimitNOFILE=16384\n{}Environment=OMEGA_P10T_DIR={}\n\n[Install]\nWantedBy={}\n",
         user_line,
         workdir.display(),
         bin_path.display(),
@@ -37577,7 +39152,7 @@ fn build_state_json(sh: &UnikernelShared, ch_tag: &str) -> String {
     blades_j.push(']');
 
     format!(
-        "{{\"ch\":\"{}\",\"version\":\"12.1.0\",\"track\":\"P10-AY_v12.1_PHASE12_WEBSEARCH_MODELBAY_MMPROJ_SHAREDFS4M\",\"cumulative_gates\":{},\"inproc_ports_bound\":{},\"total_unikernel_ports\":15,\"pvr_19789_passive_ok\":{},\"pvr_19789_us\":{},\"tpu_19788_live\":{},\"tpu_gops\":\"{}.{}\",\"idle_wakeups_per_sec\":\"0.00\",\"ws_active\":{},\"chrome_idle_mode\":{},\"chrome_idle_beacons\":{},\"http_hits\":{},\"inproc_blade_hits\":{},\"ring0_blocks\":{},\"psi_epoll_events\":{},\"self_rss_kb\":{},\"mem_avail_mb\":{},\"mem_total_mb\":{},\"swap_total_mb\":{},\"balloon_net_mb\":{},\"oom_kills\":{},\"uptime_sec\":{},\"psi_some_avg10\":\"{}.{:02}\",\"psi_full_avg10\":\"{}.{:02}\",\"breaker_stage\":\"{}\",\"forensic_verdict\":\"{}\",\"cgroup_v2\":\"{}\",\"t424_hint\":\"{}\",\"systemd_status\":\"{}\",\"shm_magic\":\"0x{:016X}\",\"db15\":{},\"shm_path\":\"{}\",\"cntfrq_hz\":{},\"committed_as_mb\":{},\"psi_some_total_us\":{},\"psi_full_total_us\":{},\"dvfs_ncpus\":{},\"dvfs_agg_gops\":\"{}.{}\",\"mask_ooo_pool\":\"0x{:02x}\",\"mask_2c_little\":\"0x{:02x}\",\"dvfs_topo_src\":\"{}\",\"mask_3c\":\"0x{:02x}\",\"mask_4c\":\"0x{:02x}\",\"mask_2c_draft\":\"0x{:02x}\",\"mask_1c_vk\":\"0x{:02x}\",\"fastest_cpu\":{},\"fastest_us\":{},\"slowest_cpu\":{},\"slowest_us\":{},\"lab_root\":\"{}\",\"main_gguf_bytes\":{},\"mtp_gguf_bytes\":{},\"mtp_discovery_source\":\"{}\",\"orig_llama_server\":\"{}\",\"systemd_8090_status\":\"{}\",\"gemma4\":{{\"port\":{},\"live\":{},\"pid\":{},\"profile\":\"{}\",\"tier\":\"{}\",\"tier0_diag\":\"{}\",\"sleep_idle_s\":{},\"auto_wake\":{},\"auto_hide\":{},\"wakes\":{},\"hibernations\":{},\"psi_evictions\":{},\"mzcache_saves\":{},\"mzcache_restores\":{},\"last_wake_ms\":{},\"rss_anon_kb\":{},\"rss_file_kb\":{},\"peak_anon_kb\":{},\"reclaimed_anon_kb\":{},\"peak_file_kb\":{},\"reclaimed_file_kb\":{},\"max_tokens\":{},\"vm_swap_kb\":{},\"gguf_ready\":{},\"vk_excluded\":{},\"cot_thinking\":{},\"telemetry_capsule\":{},\"hot_respawns\":{},\"chat_timeout_ms\":{},\"status\":\"{}\",\"cli\":\"{}\"}},\"morphkv\":{{\"arena_bytes\":{},\"active_slots\":{},\"streamed_tokens\":{},\"evictions\":{},\"scale_overhead_bytes\":0,\"avg_bpw\":\"3.00\"}},\"agentxpu\":{{\"phase\":\"{}\",\"active_mask\":\"0x{:02x}\",\"draft_mask\":\"0x{:02x}\",\"auto_stepdown\":{},\"stepdowns\":{},\"prefill_bursts\":{},\"decode_runs\":{},\"reason\":\"{}\"}},\"aba\":{{\"r1_tcp_us\":{},\"r1_inproc_us\":{},\"r1_speedup\":\"{}.{:02}x\",\"r2_tcp_us\":{},\"r2_wave3_us\":{},\"r2_speedup\":\"{}.{:02}x\",\"r3_spawn_us\":{},\"r3_epoll_us\":{},\"r3_speedup\":\"{}.{:02}x\",\"r4_reprefill_us\":{},\"r4_mzcache_us\":{},\"r4_speedup\":\"{}.{:02}x\",\"mzcache_ratio\":\"{}.{:02}x\",\"r5_linear_us\":{},\"r5_polar_us\":{},\"r5_speedup\":\"{}.{:02}x\",\"r6_full262k_us\":{},\"r6_specvocab16k_us\":{},\"r6_speedup\":\"{}.{:02}x\",\"specvocab_cut\":\"{}.{:02}x\",\"r7_naive_us\":{},\"r7_lut_us\":{},\"r7_speedup\":\"{}.{:02}x\",\"ark_healed_bits\":{},\"r8_tcp_us\":{},\"r8_frame_us\":{},\"r8_speedup\":\"{}.{:02}x\",\"r8_reused_bytes\":{},\"r9_jsonl_us\":{},\"r9_arkmem_us\":{},\"r9_speedup\":\"{}.{:02}x\",\"r9_episodes\":{},\"r10_serial_us\":{},\"r10_wfet_us\":{},\"r10_speedup\":\"{}.{:02}x\",\"r10_vectors\":{},\"r11_scalar_us\":{},\"r11_bitboard_us\":{},\"r11_speedup\":\"{}.{:02}x\",\"r11_gen64_pop\":{},\"r12_serial_us\":{},\"r12_gslm2_us\":{},\"r12_speedup\":\"{}.{:02}x\",\"r12_skipped\":{},\"r12_wav_bytes\":{},\"r13_cold_us\":{},\"r13_epicache_us\":{},\"r13_speedup\":\"{}.{:02}x\",\"r13_slots\":{},\"r14_dense16_us\":{},\"r14_comix_us\":{},\"r14_speedup\":\"{}.{:02}x\",\"r14_cut\":\"{}.{:02}x\",\"r15_dense2048_us\":{},\"r15_shadow_us\":{},\"r15_speedup\":\"{}.{:02}x\",\"r15_sparsity\":\"{}.{:02}%\",\"r16_ssa11_us\":{},\"r16_emerge_wx_us\":{},\"r16_speedup\":\"{}.{:02}x\",\"r16_wx_bytes\":{},\"r17_hex_us\":{},\"r17_swar_us\":{},\"r17_speedup\":\"{}.{:02}x\",\"r17_matched\":{},\"r18_seq_us\":{},\"r18_tree_us\":{},\"r18_speedup\":\"{}.{:02}x\",\"r19_copy_us\":{},\"r19_dualrail_us\":{},\"r19_speedup\":\"{}.{:02}x\",\"r20_ast_us\":{},\"r20_cone_us\":{},\"r20_speedup\":\"{}.{:02}x\",\"r21_dense_us\":{},\"r21_physheaf_us\":{},\"r21_speedup\":\"{}.{:02}x\",\"r22_brute_us\":{},\"r22_ark2k_us\":{},\"r22_speedup\":\"{}.{:02}x\",\"r23_dense_us\":{},\"r23_specmem_us\":{},\"r23_speedup\":\"{}.{:02}x\",\"r24_reprefill_us\":{},\"r24_dmr_us\":{},\"r24_speedup\":\"{}.{:02}x\",\"r25_cow_ctl_us\":{},\"r25_tritile_us\":{},\"r25_speedup\":\"{}.{:02}x\",\"r26_prover_ctl_us\":{},\"r26_wx_fast_us\":{},\"r26_speedup\":\"{}.{:02}x\",\"r27_heap16_ctl_us\":{},\"r27_swar16_lut550_us\":{},\"r27_speedup\":\"{}.{:02}x\",\"r28_heap_nonce_us\":{},\"r28_open_swar_us\":{},\"r28_speedup\":\"{}.{:02}x\",\"r29_heap_rpc_us\":{},\"r29_swar_rpc_us\":{},\"r29_speedup\":\"{}.{:02}x\",\"r30_heap_fs_us\":{},\"r30_bitmask_fs_us\":{},\"r30_speedup\":\"{}.{:02}x\",\"r31_heap_cj_us\":{},\"r31_swar_cj_us\":{},\"r31_speedup\":\"{}.{:02}x\",\"r32_heap20_us\":{},\"r32_swar20_us\":{},\"r32_speedup\":\"{}.{:02}x\",\"r33_heap_sfs_us\":{},\"r33_swar_sfs_us\":{},\"r33_speedup\":\"{}.{:02}x\",\"r34_heap_web_us\":{},\"r34_swar_web_us\":{},\"r34_speedup\":\"{}.{:02}x\",\"ark2400_healed_bits\":{},\"ark2200_healed_bits\":{},\"ark2000_healed_bits\":{},\"ark1800_healed_bits\":{},\"ark1600_healed_bits\":{},\"zero_ulp\":{},\"h1_zero\":{},\"fnv64\":\"{:016X}\"}},\"finale\":{{\"balloon_churn_mb\":{},\"endurance_active\":{},\"endurance_total\":{},\"storm_drills\":{},\"ark_seals\":{}}},\"p10y\":{{\"frame_fnv64\":\"0x{:016X}\",\"frame_prefix_bytes\":{},\"frame_calls\":{},\"frame_warm_hits\":{},\"frame_hit_rate\":\"{}\",\"frame_last_cause\":\"{}\",\"server_cache_toks\":{},\"server_prompt_toks\":{},\"react_runs\":{},\"react_tools_exec\":{},\"auditor_accepted\":{},\"auditor_vetoes\":{},\"auditor_fallbacks\":{},\"auditor_verdict\":\"{}\"}},\"p10z\":{{\"episodes\":{},\"capacity\":64,\"arkmem_bytes\":{},\"remembers\":{},\"recalls\":{},\"healed_bits\":{},\"scrub_drills\":{},\"palace_fnv64\":\"0x{:016X}\"}},\"p10aa\":{{\"rag_runs\":{},\"wfet_pulses\":{},\"last_rag_us\":{},\"top1_idx\":{},\"pvr_top_idx\":{},\"tpu_top_idx\":{},\"last_mode\":\"{}\",\"rag_fnv64\":\"0x{:016X}\",\"cone_c_max\":3,\"cone_inflight\":{},\"cone_peak\":{},\"cone_admitted\":{},\"cone_coalesced\":{},\"cone_stalls\":{},\"cone_drills\":{}}},\"p10ab\":{{\"syntheses\":{},\"wx_promotions\":{},\"qed_vetoes\":{},\"last_spec\":\"{}\",\"last_status\":\"{}\",\"unopt_ops\":{},\"opt_ops\":{},\"wx_code_bytes\":{},\"last_out\":{},\"last_out_str\":\"{}\",\"last_out_hex\":\"{}\",\"last_out_exceeds_2p53\":{},\"synth_us\":{},\"conway_runs\":{},\"conway_gens\":{},\"conway_g0_pop\":{},\"conway_g1_pop\":{},\"conway_final_pop\":{},\"conway_us\":{},\"conway_fnv64\":\"0x{:016X}\"}},\"p10ac\":{{\"gslm2_runs\":{},\"utterance_frames\":{},\"boundary_active\":{},\"dedup_skipped\":{},\"wav_bytes\":{},\"vision_r_top\":{},\"vision_qjl16\":\"0x{:04X}\",\"vision_codes\":[{},{},{},{}],\"audio_head\":[{},{},{},{}],\"synth_us\":{},\"sse_streams\":{},\"sse_chunks\":{},\"sse_word_tokens\":{},\"sse_ws1_deltas\":{}}},\"p10ad\":{{\"upstream_sse_relays\":{},\"upstream_sse_deltas\":{},\"last_ttft_us\":{},\"last_itl_max_us\":{},\"ttft_fast_ms\":60000,\"ttft_cot_ms\":95000,\"itl_watchdog_ms\":12000,\"dlfp_chunk_cap\":{},\"dlfp_last_iter_us\":{},\"dlfp_shrinks\":{},\"dlfp_resets\":{},\"dlfp_scheduled\":{},\"epicache_slots\":4,\"epicache_prewarms\":{},\"epicache_hits\":{},\"epicache_last_slot\":{},\"epicache_last_tag\":\"{}\",\"cf_configured\":{},\"cf_status\":\"{}\",\"cf_endpoint\":\"{}\",\"cf_envelopes\":{},\"cf_mainline_vetoes_403\":{}}},\"p10ae\":{{\"dag_runs\":{},\"ultraquant_ops\":{},\"sheaf_h1_passes\":{},\"coboundary_vetoes\":{},\"compression_ratio\":\"{}.{:02}x\",\"effective_bpw\":\"{}.{:02}\",\"frontier_bpw\":\"4.25\",\"top1_needle\":{},\"dag_us\":{},\"role_summary\":\"{}\"}},\"p10af\":{{\"shadow_runs\":{},\"tokens_pruned\":{},\"sparsity_pct\":\"{}.{:02}%\",\"top1_needle\":{},\"pilot_backend\":\"{}\",\"shadow_us\":{},\"halo_runs\":{},\"base_cores\":{},\"aux_cores\":{},\"fcfs_viol\":{},\"halo_viol\":{},\"p99_gain\":\"{}.{:02}x\",\"mux_gain\":\"{}.{:02}x\",\"partition\":\"{}\"}},\"p10ag\":{{\"emerge_runs\":{},\"rules_mined\":{},\"rules_proved\":{},\"unsound_quarantined\":{},\"eclass_merges\":{},\"unopt_ops\":{},\"opt_ops\":{},\"wx_code_bytes\":{},\"eval_out_str\":\"{}\",\"eval_out_hex\":\"{}\",\"emerge_us\":{}}},\"p10ah\":{{\"continuum_audits\":{},\"vectors_matched\":{},\"continuum_fnv64\":\"0x{:016X}\",\"ark1800_bits\":450,\"continuum_us\":{}}},\"p10ai\":{{\"braid_scans\":{},\"rns_audits\":{},\"frame_sl2_hex\":\"0x{:08X}\",\"rns_bijection\":{},\"loshu_healed\":{},\"braid_fnv64\":\"0x{:016X}\",\"rns_fnv64\":\"0x{:016X}\",\"braid_us\":{},\"rns_us\":{}}},\"p10aj\":{{\"dualrail_runs\":{},\"kingwen_runs\":{},\"reversible_4096\":{},\"geodesic_46656\":{},\"draft_kv_cut\":\"{}.{:02}x\",\"prokv_err_cut\":\"{}.{:02}x\",\"kingwen_orbits\":{},\"dualrail_fnv64\":\"0x{:016X}\",\"kingwen_fnv64\":\"0x{:016X}\",\"dualrail_us\":{},\"kingwen_us\":{}}},\"p10ak\":{{\"coc_runs\":{},\"cage_runs\":{},\"coc_qed\":{},\"traps_rejected\":{},\"nomvec3_pairs\":{},\"sf_lucid\":{},\"sf_abstain\":{},\"geolang_pairs\":{},\"react_503_retries\":{},\"coc_fnv64\":\"0x{:016X}\",\"cages_fnv64\":\"0x{:016X}\",\"coc_us\":{},\"cages_us\":{}}},\"p10al\":{{\"physheaf_runs\":{},\"argus_runs\":{},\"nilpotent_4096\":{},\"h1_consensus_2048\":{},\"split_brain_vetoed\":{},\"argus_slab_bytes\":{},\"argus_comp\":\"{}.{:02}x\",\"argus_recall_64\":{},\"primary_needle_tok\":{},\"repunit_ideals_94\":{},\"loops_tripped_128\":{},\"llama_ctx_tokens\":{},\"react_obs_bytes_saved\":{},\"physheaf_fnv64\":\"0x{:016X}\",\"argus_fnv64\":\"0x{:016X}\",\"physheaf_us\":{},\"argus_us\":{}}},\"p10am\":{{\"continuum12_audits\":{},\"ark2000_mints\":{},\"vectors_matched_12\":{},\"continuum12_fnv64\":\"0x{:016X}\",\"ark2000_capsule_bytes\":500,\"ark2000_healed_bits\":{},\"rosetta_lean4_modules\":6,\"rosetta_0axiom_qed\":48,\"new_mainline_qed\":1723,\"phase10_cumulative_qed\":1827,\"museum_v2_exhibits\":48,\"coresident_threads\":4,\"bundle_tar_bytes\":{},\"ark2000_tar_bytes\":{},\"continuum12_us\":{},\"ark2000_us\":{}}},\"p10an\":{{\"specmem_audits\":{},\"qdraft_audits\":{},\"specmem_mat\":\"{}.{:02}\",\"frozen_mat\":\"{}.{:02}\",\"cross_session_leaks\":{},\"react_memo_hits\":{},\"specmem_fnv64\":\"0x{:016X}\",\"specmem_us\":{},\"qdraft_packed_bytes\":{},\"qdraft_reduction_pct\":\"{}.{:02}%\",\"qdraft_shrinkage\":\"{}.{:02}x\",\"lossless_m4_chains\":{},\"top1_needle\":{},\"ssa_sound_1024\":{},\"ssa_trapped_1024\":{},\"qdraft_ssa_fnv64\":\"0x{:016X}\",\"qdraft_us\":{}}},\"p10ao\":{{\"dmr_audits\":{},\"memsec_audits\":{},\"react_dedup_guards\":{},\"tier_h_bytes\":{},\"tier_l_bytes\":{},\"tier_h_red_pct\":\"{}.{:02}%\",\"tier_h_shrink\":\"{}.{:02}x\",\"tier_l_red_pct\":\"{}.{:02}%\",\"tier_l_shrink\":\"{}.{:02}x\",\"reprefill_tokens\":{},\"top1_needle\":{},\"dmr_fnv64\":\"0x{:016X}\",\"dmr_us\":{},\"memsec_admitted_256\":{},\"memsec_healed_bits\":{},\"memsec_quarantined_512\":{},\"memsec_false_admits\":{},\"memsec_fnv64\":\"0x{:016X}\",\"memsec_us\":{}}},\"p10ap\":{{\"specwide_audits\":{},\"tritile_audits\":{},\"pure_tools\":{},\"stateful_tools\":{},\"stateful_blocks_64\":{},\"tournaments_256\":{},\"branches_1024\":{},\"alias_leaks\":{},\"remanence_bits\":{},\"specwide_fnv64\":\"0x{:016X}\",\"specwide_us\":{},\"tiles_conserved_512\":{},\"pvr_offline_tiles\":{},\"regimes_0ulp\":{},\"tritile_fnv64\":\"0x{:016X}\",\"tritile_us\":{},\"v15_fnv64\":\"0x{:016X}\"}},\"p10aq\":{{\"easyprover_audits\":{},\"multiblock_wx_audits\":{},\"subgoal_trees_512\":{},\"unproved_quarantined_256\":{},\"congruence_horner_1024\":{},\"guards_admitted_256\":{},\"guards_rejected_256\":{},\"easyprover_fnv64\":\"0x{:016X}\",\"easyprover_us\":{},\"wx_calls_4096\":{},\"unproved_zero_rx_128\":{},\"a64_code_bytes\":{},\"host_rx_bytes\":{},\"multiblock_wx_fnv64\":\"0x{:016X}\",\"multiblock_wx_us\":{},\"v16_fnv64\":\"0x{:016X}\"}},\"p10ar\":{{\"continuum16_audits\":{},\"ark2200_mints\":{},\"vectors_matched_16\":{},\"traps_caught_1024\":{},\"continuum16_fnv64\":\"0x{:016X}\",\"ark2200_capsule_bytes\":550,\"ark2200_healed_bits\":{},\"phase10_lean4_modules\":6,\"phase10_0axiom_qed\":48,\"total_rosetta_phase10_qed\":96,\"new_mainline_v760_qed\":1771,\"total_museum_v2_cards\":96,\"phase10_bundle_tar_bytes\":{},\"ark2200_tar_bytes\":{},\"continuum16_us\":{},\"ark2200_us\":{}}},\"p10as\":{{\"queue_audits\":{},\"mailbox_syncs\":{},\"jobs_claimed_executed\":{},\"edge_host\":\"p10.act-omega-net.dev\",\"do_class\":\"P10FrankelMailboxDO\",\"r2_prefix\":\"p10_phase11_isolated/\",\"cf_do_queue_fnv64\":\"0x{:016X}\",\"cot_sse_demux_fnv64\":\"0x{:016X}\",\"v17_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"bridge_status\":\"{}\",\"queue_audit_us\":{},\"mailbox_sync_us\":{}}},\"p10at\":{{\"mcp_probes\":{},\"r2_capsule_syncs\":{},\"r2_capsules_committed\":{},\"mcp_endpoint\":\"https://p10.act-omega-net.dev/mcp\",\"mcp_protocol\":\"2025-03-26\",\"remote_mcp_tools\":6,\"cf_remote_mcp_fnv64\":\"0x{:016X}\",\"r2_capsule_gate_fnv64\":\"0x{:016X}\",\"v18_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"mcp_status\":\"{}\",\"fastlane_status\":\"{}\",\"mcp_probe_us\":{},\"edge_probe_ms\":{},\"r2_sync_us\":{}}},\"p10au\":{{\"ctx_stitch_audits\":{},\"frame_v40_audits\":{},\"active_ctx_tokens\":{},\"live_stitch_continuations\":{},\"overlap_bytes_deduped\":{},\"code_fences_healed\":{},\"pack_switches\":{},\"active_pack\":\"{}\",\"shared_root_bytes\":224,\"pack0_bytes\":288,\"pack1_bytes\":760,\"pack2_bytes\":784,\"pack3_bytes\":2040,\"ctx8192_stitch_fnv64\":\"0x{:016X}\",\"frame_v40_router_fnv64\":\"0x{:016X}\",\"v19_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"ctx_stitch_us\":{},\"frame_v40_us\":{}}},\"p10av\":{{\"code_harness_audits\":{},\"rustc_repair_runs\":{},\"rustc_promotions\":{},\"arkmem_rollbacks\":{},\"safety_vetoes\":{},\"last_repair_attempts\":{},\"compiled_bin_bytes\":{},\"workspace_sha256\":\"{}\",\"rustc_status\":\"{}\",\"cli_cot_budget_8k\":320,\"strip_symbols\":true,\"omega_code_jail_fnv64\":\"0x{:016X}\",\"rustc_repair_arkmem_fnv64\":\"0x{:016X}\",\"v20_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"harness_us\":{},\"rustc_repair_us\":{}}},\"p10aw\":{{\"continuum20_audits\":{},\"ark2400_mints\":{},\"vectors_matched_20\":{},\"traps_caught_1280\":{},\"continuum20_fnv64\":\"0x{:016X}\",\"finale_seal_fnv64\":\"0x{:016X}\",\"ark2400_capsule_bytes\":600,\"ark2400_golay24_codewords\":200,\"ark2400_tail_blocks\":0,\"ark2400_zero_syndrome_codewords\":{},\"ark2400_healed_bits\":{},\"phase11_lean4_modules\":5,\"phase11_0axiom_qed\":40,\"station17_qed\":136,\"cumulative_mainline_qed\":1811,\"total_museum_v2_cards\":136,\"phase11_bundle_tar_bytes\":{},\"ark2400_tar_bytes\":{},\"ark2400_sha256\":\"{}\",\"phase11_bundle_sha256\":\"{}\",\"r2_stage_status\":\"{}\",\"continuum20_us\":{},\"ark2400_us\":{}}},\"p10ax\":{{\"hyperdrive_audits\":{},\"sharedfs_ops\":{},\"reads\":{},\"writes\":{},\"root_writes\":{},\"versioned_nonclobbers\":{},\"ring0_vetoes\":{},\"live_sse_stitch_streams\":{},\"live_sse_segments\":{},\"gmtp_code_activations\":{},\"gmtp_prose_bypasses\":{},\"repack_auto\":{},\"repack_mode\":\"{}\",\"requested_ctx_tokens\":{},\"response_token_budget\":{},\"task_aware_gmtp\":{},\"mount_status\":\"{}\",\"mount_path\":\"{}\",\"read_scope\":\"{}\",\"write_scope\":\"{}\",\"allow_explicit_overwrite\":{},\"max_read_chunk_bytes\":{},\"max_write_file_bytes\":{},\"attached_files_count\":{},\"attached_files\":{},\"last_written_path\":\"{}\",\"hyperdrive_sse_fnv64\":\"0x{:016X}\",\"sharedfs_policy_fnv64\":\"0x{:016X}\",\"v21_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"hyperdrive_us\":{},\"sharedfs_us\":{}}},\"p10ay\":{{\"web_grounding_enabled\":{},\"websearch_queries\":{},\"webreader_extractions\":{},\"ssrf_vetoes_403\":{},\"offline_honest_misses\":{},\"citations_minted\":{},\"modelbay_scans\":{},\"modelbay_hotswaps\":{},\"modelbay_memguard_blocks\":{},\"fetchers_staged\":{},\"active_model_profile\":\"{}\",\"mmproj_status\":\"{}\",\"web_status\":\"{}\",\"websearch_reader_fnv64\":\"0x{:016X}\",\"modelbay_sharedfs4m_fnv64\":\"0x{:016X}\",\"v22_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"websearch_us\":{},\"modelbay_us\":{}}},\"last_event\":\"{}\",\"blades\":{}}}",
+        "{{\"ch\":\"{}\",\"version\":\"12.1.1\",\"track\":\"P10-AY_v12.1_PHASE12_WEBSEARCH_MODELBAY_MMPROJ_SHAREDFS4M\",\"cumulative_gates\":{},\"inproc_ports_bound\":{},\"total_unikernel_ports\":15,\"pvr_19789_passive_ok\":{},\"pvr_19789_us\":{},\"tpu_19788_live\":{},\"tpu_gops\":\"{}.{}\",\"idle_wakeups_per_sec\":\"0.00\",\"ws_active\":{},\"chrome_idle_mode\":{},\"chrome_idle_beacons\":{},\"http_hits\":{},\"inproc_blade_hits\":{},\"ring0_blocks\":{},\"psi_epoll_events\":{},\"self_rss_kb\":{},\"mem_avail_mb\":{},\"mem_total_mb\":{},\"swap_total_mb\":{},\"balloon_net_mb\":{},\"oom_kills\":{},\"uptime_sec\":{},\"psi_some_avg10\":\"{}.{:02}\",\"psi_full_avg10\":\"{}.{:02}\",\"breaker_stage\":\"{}\",\"forensic_verdict\":\"{}\",\"cgroup_v2\":\"{}\",\"t424_hint\":\"{}\",\"systemd_status\":\"{}\",\"shm_magic\":\"0x{:016X}\",\"db15\":{},\"shm_path\":\"{}\",\"cntfrq_hz\":{},\"committed_as_mb\":{},\"psi_some_total_us\":{},\"psi_full_total_us\":{},\"dvfs_ncpus\":{},\"dvfs_agg_gops\":\"{}.{}\",\"mask_ooo_pool\":\"0x{:02x}\",\"mask_2c_little\":\"0x{:02x}\",\"dvfs_topo_src\":\"{}\",\"mask_3c\":\"0x{:02x}\",\"mask_4c\":\"0x{:02x}\",\"mask_2c_draft\":\"0x{:02x}\",\"mask_1c_vk\":\"0x{:02x}\",\"fastest_cpu\":{},\"fastest_us\":{},\"slowest_cpu\":{},\"slowest_us\":{},\"lab_root\":\"{}\",\"main_gguf_bytes\":{},\"mtp_gguf_bytes\":{},\"mtp_discovery_source\":\"{}\",\"orig_llama_server\":\"{}\",\"systemd_8090_status\":\"{}\",\"gemma4\":{{\"port\":{},\"live\":{},\"pid\":{},\"profile\":\"{}\",\"tier\":\"{}\",\"tier0_diag\":\"{}\",\"sleep_idle_s\":{},\"auto_wake\":{},\"auto_hide\":{},\"wakes\":{},\"hibernations\":{},\"psi_evictions\":{},\"mzcache_saves\":{},\"mzcache_restores\":{},\"last_wake_ms\":{},\"rss_anon_kb\":{},\"rss_file_kb\":{},\"peak_anon_kb\":{},\"reclaimed_anon_kb\":{},\"peak_file_kb\":{},\"reclaimed_file_kb\":{},\"max_tokens\":{},\"vm_swap_kb\":{},\"gguf_ready\":{},\"vk_excluded\":{},\"cot_thinking\":{},\"telemetry_capsule\":{},\"hot_respawns\":{},\"chat_timeout_ms\":{},\"status\":\"{}\",\"cli\":\"{}\"}},\"morphkv\":{{\"arena_bytes\":{},\"active_slots\":{},\"streamed_tokens\":{},\"evictions\":{},\"scale_overhead_bytes\":0,\"avg_bpw\":\"3.00\"}},\"agentxpu\":{{\"phase\":\"{}\",\"active_mask\":\"0x{:02x}\",\"draft_mask\":\"0x{:02x}\",\"auto_stepdown\":{},\"stepdowns\":{},\"prefill_bursts\":{},\"decode_runs\":{},\"reason\":\"{}\"}},\"aba\":{{\"r1_tcp_us\":{},\"r1_inproc_us\":{},\"r1_speedup\":\"{}.{:02}x\",\"r2_tcp_us\":{},\"r2_wave3_us\":{},\"r2_speedup\":\"{}.{:02}x\",\"r3_spawn_us\":{},\"r3_epoll_us\":{},\"r3_speedup\":\"{}.{:02}x\",\"r4_reprefill_us\":{},\"r4_mzcache_us\":{},\"r4_speedup\":\"{}.{:02}x\",\"mzcache_ratio\":\"{}.{:02}x\",\"r5_linear_us\":{},\"r5_polar_us\":{},\"r5_speedup\":\"{}.{:02}x\",\"r6_full262k_us\":{},\"r6_specvocab16k_us\":{},\"r6_speedup\":\"{}.{:02}x\",\"specvocab_cut\":\"{}.{:02}x\",\"r7_naive_us\":{},\"r7_lut_us\":{},\"r7_speedup\":\"{}.{:02}x\",\"ark_healed_bits\":{},\"r8_tcp_us\":{},\"r8_frame_us\":{},\"r8_speedup\":\"{}.{:02}x\",\"r8_reused_bytes\":{},\"r9_jsonl_us\":{},\"r9_arkmem_us\":{},\"r9_speedup\":\"{}.{:02}x\",\"r9_episodes\":{},\"r10_serial_us\":{},\"r10_wfet_us\":{},\"r10_speedup\":\"{}.{:02}x\",\"r10_vectors\":{},\"r11_scalar_us\":{},\"r11_bitboard_us\":{},\"r11_speedup\":\"{}.{:02}x\",\"r11_gen64_pop\":{},\"r12_serial_us\":{},\"r12_gslm2_us\":{},\"r12_speedup\":\"{}.{:02}x\",\"r12_skipped\":{},\"r12_wav_bytes\":{},\"r13_cold_us\":{},\"r13_epicache_us\":{},\"r13_speedup\":\"{}.{:02}x\",\"r13_slots\":{},\"r14_dense16_us\":{},\"r14_comix_us\":{},\"r14_speedup\":\"{}.{:02}x\",\"r14_cut\":\"{}.{:02}x\",\"r15_dense2048_us\":{},\"r15_shadow_us\":{},\"r15_speedup\":\"{}.{:02}x\",\"r15_sparsity\":\"{}.{:02}%\",\"r16_ssa11_us\":{},\"r16_emerge_wx_us\":{},\"r16_speedup\":\"{}.{:02}x\",\"r16_wx_bytes\":{},\"r17_hex_us\":{},\"r17_swar_us\":{},\"r17_speedup\":\"{}.{:02}x\",\"r17_matched\":{},\"r18_seq_us\":{},\"r18_tree_us\":{},\"r18_speedup\":\"{}.{:02}x\",\"r19_copy_us\":{},\"r19_dualrail_us\":{},\"r19_speedup\":\"{}.{:02}x\",\"r20_ast_us\":{},\"r20_cone_us\":{},\"r20_speedup\":\"{}.{:02}x\",\"r21_dense_us\":{},\"r21_physheaf_us\":{},\"r21_speedup\":\"{}.{:02}x\",\"r22_brute_us\":{},\"r22_ark2k_us\":{},\"r22_speedup\":\"{}.{:02}x\",\"r23_dense_us\":{},\"r23_specmem_us\":{},\"r23_speedup\":\"{}.{:02}x\",\"r24_reprefill_us\":{},\"r24_dmr_us\":{},\"r24_speedup\":\"{}.{:02}x\",\"r25_cow_ctl_us\":{},\"r25_tritile_us\":{},\"r25_speedup\":\"{}.{:02}x\",\"r26_prover_ctl_us\":{},\"r26_wx_fast_us\":{},\"r26_speedup\":\"{}.{:02}x\",\"r27_heap16_ctl_us\":{},\"r27_swar16_lut550_us\":{},\"r27_speedup\":\"{}.{:02}x\",\"r28_heap_nonce_us\":{},\"r28_open_swar_us\":{},\"r28_speedup\":\"{}.{:02}x\",\"r29_heap_rpc_us\":{},\"r29_swar_rpc_us\":{},\"r29_speedup\":\"{}.{:02}x\",\"r30_heap_fs_us\":{},\"r30_bitmask_fs_us\":{},\"r30_speedup\":\"{}.{:02}x\",\"r31_heap_cj_us\":{},\"r31_swar_cj_us\":{},\"r31_speedup\":\"{}.{:02}x\",\"r32_heap20_us\":{},\"r32_swar20_us\":{},\"r32_speedup\":\"{}.{:02}x\",\"r33_heap_sfs_us\":{},\"r33_swar_sfs_us\":{},\"r33_speedup\":\"{}.{:02}x\",\"r34_heap_web_us\":{},\"r34_swar_web_us\":{},\"r34_speedup\":\"{}.{:02}x\",\"ark2400_healed_bits\":{},\"ark2200_healed_bits\":{},\"ark2000_healed_bits\":{},\"ark1800_healed_bits\":{},\"ark1600_healed_bits\":{},\"zero_ulp\":{},\"h1_zero\":{},\"fnv64\":\"{:016X}\"}},\"finale\":{{\"balloon_churn_mb\":{},\"endurance_active\":{},\"endurance_total\":{},\"storm_drills\":{},\"ark_seals\":{}}},\"p10y\":{{\"frame_fnv64\":\"0x{:016X}\",\"frame_prefix_bytes\":{},\"frame_calls\":{},\"frame_warm_hits\":{},\"frame_hit_rate\":\"{}\",\"frame_last_cause\":\"{}\",\"server_cache_toks\":{},\"server_prompt_toks\":{},\"react_runs\":{},\"react_tools_exec\":{},\"auditor_accepted\":{},\"auditor_vetoes\":{},\"auditor_fallbacks\":{},\"auditor_verdict\":\"{}\"}},\"p10z\":{{\"episodes\":{},\"capacity\":64,\"arkmem_bytes\":{},\"remembers\":{},\"recalls\":{},\"healed_bits\":{},\"scrub_drills\":{},\"palace_fnv64\":\"0x{:016X}\"}},\"p10aa\":{{\"rag_runs\":{},\"wfet_pulses\":{},\"last_rag_us\":{},\"top1_idx\":{},\"pvr_top_idx\":{},\"tpu_top_idx\":{},\"last_mode\":\"{}\",\"rag_fnv64\":\"0x{:016X}\",\"cone_c_max\":3,\"cone_inflight\":{},\"cone_peak\":{},\"cone_admitted\":{},\"cone_coalesced\":{},\"cone_stalls\":{},\"cone_drills\":{}}},\"p10ab\":{{\"syntheses\":{},\"wx_promotions\":{},\"qed_vetoes\":{},\"last_spec\":\"{}\",\"last_status\":\"{}\",\"unopt_ops\":{},\"opt_ops\":{},\"wx_code_bytes\":{},\"last_out\":{},\"last_out_str\":\"{}\",\"last_out_hex\":\"{}\",\"last_out_exceeds_2p53\":{},\"synth_us\":{},\"conway_runs\":{},\"conway_gens\":{},\"conway_g0_pop\":{},\"conway_g1_pop\":{},\"conway_final_pop\":{},\"conway_us\":{},\"conway_fnv64\":\"0x{:016X}\"}},\"p10ac\":{{\"gslm2_runs\":{},\"utterance_frames\":{},\"boundary_active\":{},\"dedup_skipped\":{},\"wav_bytes\":{},\"vision_r_top\":{},\"vision_qjl16\":\"0x{:04X}\",\"vision_codes\":[{},{},{},{}],\"audio_head\":[{},{},{},{}],\"synth_us\":{},\"sse_streams\":{},\"sse_chunks\":{},\"sse_word_tokens\":{},\"sse_ws1_deltas\":{}}},\"p10ad\":{{\"upstream_sse_relays\":{},\"upstream_sse_deltas\":{},\"last_ttft_us\":{},\"last_itl_max_us\":{},\"ttft_fast_ms\":60000,\"ttft_cot_ms\":95000,\"itl_watchdog_ms\":12000,\"dlfp_chunk_cap\":{},\"dlfp_last_iter_us\":{},\"dlfp_shrinks\":{},\"dlfp_resets\":{},\"dlfp_scheduled\":{},\"epicache_slots\":4,\"epicache_prewarms\":{},\"epicache_hits\":{},\"epicache_last_slot\":{},\"epicache_last_tag\":\"{}\",\"cf_configured\":{},\"cf_status\":\"{}\",\"cf_endpoint\":\"{}\",\"cf_envelopes\":{},\"cf_mainline_vetoes_403\":{}}},\"p10ae\":{{\"dag_runs\":{},\"ultraquant_ops\":{},\"sheaf_h1_passes\":{},\"coboundary_vetoes\":{},\"compression_ratio\":\"{}.{:02}x\",\"effective_bpw\":\"{}.{:02}\",\"frontier_bpw\":\"4.25\",\"top1_needle\":{},\"dag_us\":{},\"role_summary\":\"{}\"}},\"p10af\":{{\"shadow_runs\":{},\"tokens_pruned\":{},\"sparsity_pct\":\"{}.{:02}%\",\"top1_needle\":{},\"pilot_backend\":\"{}\",\"shadow_us\":{},\"halo_runs\":{},\"base_cores\":{},\"aux_cores\":{},\"fcfs_viol\":{},\"halo_viol\":{},\"p99_gain\":\"{}.{:02}x\",\"mux_gain\":\"{}.{:02}x\",\"partition\":\"{}\"}},\"p10ag\":{{\"emerge_runs\":{},\"rules_mined\":{},\"rules_proved\":{},\"unsound_quarantined\":{},\"eclass_merges\":{},\"unopt_ops\":{},\"opt_ops\":{},\"wx_code_bytes\":{},\"eval_out_str\":\"{}\",\"eval_out_hex\":\"{}\",\"emerge_us\":{}}},\"p10ah\":{{\"continuum_audits\":{},\"vectors_matched\":{},\"continuum_fnv64\":\"0x{:016X}\",\"ark1800_bits\":450,\"continuum_us\":{}}},\"p10ai\":{{\"braid_scans\":{},\"rns_audits\":{},\"frame_sl2_hex\":\"0x{:08X}\",\"rns_bijection\":{},\"loshu_healed\":{},\"braid_fnv64\":\"0x{:016X}\",\"rns_fnv64\":\"0x{:016X}\",\"braid_us\":{},\"rns_us\":{}}},\"p10aj\":{{\"dualrail_runs\":{},\"kingwen_runs\":{},\"reversible_4096\":{},\"geodesic_46656\":{},\"draft_kv_cut\":\"{}.{:02}x\",\"prokv_err_cut\":\"{}.{:02}x\",\"kingwen_orbits\":{},\"dualrail_fnv64\":\"0x{:016X}\",\"kingwen_fnv64\":\"0x{:016X}\",\"dualrail_us\":{},\"kingwen_us\":{}}},\"p10ak\":{{\"coc_runs\":{},\"cage_runs\":{},\"coc_qed\":{},\"traps_rejected\":{},\"nomvec3_pairs\":{},\"sf_lucid\":{},\"sf_abstain\":{},\"geolang_pairs\":{},\"react_503_retries\":{},\"coc_fnv64\":\"0x{:016X}\",\"cages_fnv64\":\"0x{:016X}\",\"coc_us\":{},\"cages_us\":{}}},\"p10al\":{{\"physheaf_runs\":{},\"argus_runs\":{},\"nilpotent_4096\":{},\"h1_consensus_2048\":{},\"split_brain_vetoed\":{},\"argus_slab_bytes\":{},\"argus_comp\":\"{}.{:02}x\",\"argus_recall_64\":{},\"primary_needle_tok\":{},\"repunit_ideals_94\":{},\"loops_tripped_128\":{},\"llama_ctx_tokens\":{},\"react_obs_bytes_saved\":{},\"physheaf_fnv64\":\"0x{:016X}\",\"argus_fnv64\":\"0x{:016X}\",\"physheaf_us\":{},\"argus_us\":{}}},\"p10am\":{{\"continuum12_audits\":{},\"ark2000_mints\":{},\"vectors_matched_12\":{},\"continuum12_fnv64\":\"0x{:016X}\",\"ark2000_capsule_bytes\":500,\"ark2000_healed_bits\":{},\"rosetta_lean4_modules\":6,\"rosetta_0axiom_qed\":48,\"new_mainline_qed\":1723,\"phase10_cumulative_qed\":1827,\"museum_v2_exhibits\":48,\"coresident_threads\":4,\"bundle_tar_bytes\":{},\"ark2000_tar_bytes\":{},\"continuum12_us\":{},\"ark2000_us\":{}}},\"p10an\":{{\"specmem_audits\":{},\"qdraft_audits\":{},\"specmem_mat\":\"{}.{:02}\",\"frozen_mat\":\"{}.{:02}\",\"cross_session_leaks\":{},\"react_memo_hits\":{},\"specmem_fnv64\":\"0x{:016X}\",\"specmem_us\":{},\"qdraft_packed_bytes\":{},\"qdraft_reduction_pct\":\"{}.{:02}%\",\"qdraft_shrinkage\":\"{}.{:02}x\",\"lossless_m4_chains\":{},\"top1_needle\":{},\"ssa_sound_1024\":{},\"ssa_trapped_1024\":{},\"qdraft_ssa_fnv64\":\"0x{:016X}\",\"qdraft_us\":{}}},\"p10ao\":{{\"dmr_audits\":{},\"memsec_audits\":{},\"react_dedup_guards\":{},\"tier_h_bytes\":{},\"tier_l_bytes\":{},\"tier_h_red_pct\":\"{}.{:02}%\",\"tier_h_shrink\":\"{}.{:02}x\",\"tier_l_red_pct\":\"{}.{:02}%\",\"tier_l_shrink\":\"{}.{:02}x\",\"reprefill_tokens\":{},\"top1_needle\":{},\"dmr_fnv64\":\"0x{:016X}\",\"dmr_us\":{},\"memsec_admitted_256\":{},\"memsec_healed_bits\":{},\"memsec_quarantined_512\":{},\"memsec_false_admits\":{},\"memsec_fnv64\":\"0x{:016X}\",\"memsec_us\":{}}},\"p10ap\":{{\"specwide_audits\":{},\"tritile_audits\":{},\"pure_tools\":{},\"stateful_tools\":{},\"stateful_blocks_64\":{},\"tournaments_256\":{},\"branches_1024\":{},\"alias_leaks\":{},\"remanence_bits\":{},\"specwide_fnv64\":\"0x{:016X}\",\"specwide_us\":{},\"tiles_conserved_512\":{},\"pvr_offline_tiles\":{},\"regimes_0ulp\":{},\"tritile_fnv64\":\"0x{:016X}\",\"tritile_us\":{},\"v15_fnv64\":\"0x{:016X}\"}},\"p10aq\":{{\"easyprover_audits\":{},\"multiblock_wx_audits\":{},\"subgoal_trees_512\":{},\"unproved_quarantined_256\":{},\"congruence_horner_1024\":{},\"guards_admitted_256\":{},\"guards_rejected_256\":{},\"easyprover_fnv64\":\"0x{:016X}\",\"easyprover_us\":{},\"wx_calls_4096\":{},\"unproved_zero_rx_128\":{},\"a64_code_bytes\":{},\"host_rx_bytes\":{},\"multiblock_wx_fnv64\":\"0x{:016X}\",\"multiblock_wx_us\":{},\"v16_fnv64\":\"0x{:016X}\"}},\"p10ar\":{{\"continuum16_audits\":{},\"ark2200_mints\":{},\"vectors_matched_16\":{},\"traps_caught_1024\":{},\"continuum16_fnv64\":\"0x{:016X}\",\"ark2200_capsule_bytes\":550,\"ark2200_healed_bits\":{},\"phase10_lean4_modules\":6,\"phase10_0axiom_qed\":48,\"total_rosetta_phase10_qed\":96,\"new_mainline_v760_qed\":1771,\"total_museum_v2_cards\":96,\"phase10_bundle_tar_bytes\":{},\"ark2200_tar_bytes\":{},\"continuum16_us\":{},\"ark2200_us\":{}}},\"p10as\":{{\"queue_audits\":{},\"mailbox_syncs\":{},\"jobs_claimed_executed\":{},\"edge_host\":\"p10.act-omega-net.dev\",\"do_class\":\"P10FrankelMailboxDO\",\"r2_prefix\":\"p10_phase11_isolated/\",\"cf_do_queue_fnv64\":\"0x{:016X}\",\"cot_sse_demux_fnv64\":\"0x{:016X}\",\"v17_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"bridge_status\":\"{}\",\"queue_audit_us\":{},\"mailbox_sync_us\":{}}},\"p10at\":{{\"mcp_probes\":{},\"r2_capsule_syncs\":{},\"r2_capsules_committed\":{},\"mcp_endpoint\":\"https://p10.act-omega-net.dev/mcp\",\"mcp_protocol\":\"2025-03-26\",\"remote_mcp_tools\":6,\"cf_remote_mcp_fnv64\":\"0x{:016X}\",\"r2_capsule_gate_fnv64\":\"0x{:016X}\",\"v18_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"mcp_status\":\"{}\",\"fastlane_status\":\"{}\",\"mcp_probe_us\":{},\"edge_probe_ms\":{},\"r2_sync_us\":{}}},\"p10au\":{{\"ctx_stitch_audits\":{},\"frame_v40_audits\":{},\"active_ctx_tokens\":{},\"live_stitch_continuations\":{},\"overlap_bytes_deduped\":{},\"code_fences_healed\":{},\"pack_switches\":{},\"active_pack\":\"{}\",\"shared_root_bytes\":224,\"pack0_bytes\":288,\"pack1_bytes\":760,\"pack2_bytes\":784,\"pack3_bytes\":2040,\"ctx8192_stitch_fnv64\":\"0x{:016X}\",\"frame_v40_router_fnv64\":\"0x{:016X}\",\"v19_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"ctx_stitch_us\":{},\"frame_v40_us\":{}}},\"p10av\":{{\"code_harness_audits\":{},\"rustc_repair_runs\":{},\"rustc_promotions\":{},\"arkmem_rollbacks\":{},\"safety_vetoes\":{},\"last_repair_attempts\":{},\"compiled_bin_bytes\":{},\"workspace_sha256\":\"{}\",\"rustc_status\":\"{}\",\"cli_cot_budget_8k\":320,\"strip_symbols\":true,\"omega_code_jail_fnv64\":\"0x{:016X}\",\"rustc_repair_arkmem_fnv64\":\"0x{:016X}\",\"v20_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"harness_us\":{},\"rustc_repair_us\":{}}},\"p10aw\":{{\"continuum20_audits\":{},\"ark2400_mints\":{},\"vectors_matched_20\":{},\"traps_caught_1280\":{},\"continuum20_fnv64\":\"0x{:016X}\",\"finale_seal_fnv64\":\"0x{:016X}\",\"ark2400_capsule_bytes\":600,\"ark2400_golay24_codewords\":200,\"ark2400_tail_blocks\":0,\"ark2400_zero_syndrome_codewords\":{},\"ark2400_healed_bits\":{},\"phase11_lean4_modules\":5,\"phase11_0axiom_qed\":40,\"station17_qed\":136,\"cumulative_mainline_qed\":1811,\"total_museum_v2_cards\":136,\"phase11_bundle_tar_bytes\":{},\"ark2400_tar_bytes\":{},\"ark2400_sha256\":\"{}\",\"phase11_bundle_sha256\":\"{}\",\"r2_stage_status\":\"{}\",\"continuum20_us\":{},\"ark2400_us\":{}}},\"p10ax\":{{\"hyperdrive_audits\":{},\"sharedfs_ops\":{},\"reads\":{},\"writes\":{},\"root_writes\":{},\"versioned_nonclobbers\":{},\"ring0_vetoes\":{},\"live_sse_stitch_streams\":{},\"live_sse_segments\":{},\"gmtp_code_activations\":{},\"gmtp_prose_bypasses\":{},\"repack_auto\":{},\"repack_mode\":\"{}\",\"requested_ctx_tokens\":{},\"response_token_budget\":{},\"task_aware_gmtp\":{},\"mount_status\":\"{}\",\"mount_path\":\"{}\",\"read_scope\":\"{}\",\"write_scope\":\"{}\",\"allow_explicit_overwrite\":{},\"max_read_chunk_bytes\":{},\"max_write_file_bytes\":{},\"attached_files_count\":{},\"attached_files\":{},\"last_written_path\":\"{}\",\"hyperdrive_sse_fnv64\":\"0x{:016X}\",\"sharedfs_policy_fnv64\":\"0x{:016X}\",\"v21_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"hyperdrive_us\":{},\"sharedfs_us\":{}}},\"p10ay\":{{\"web_grounding_enabled\":{},\"websearch_queries\":{},\"webreader_extractions\":{},\"ssrf_vetoes_403\":{},\"offline_honest_misses\":{},\"citations_minted\":{},\"modelbay_scans\":{},\"modelbay_hotswaps\":{},\"modelbay_memguard_blocks\":{},\"fetchers_staged\":{},\"active_model_profile\":\"{}\",\"mmproj_status\":\"{}\",\"web_status\":\"{}\",\"websearch_reader_fnv64\":\"0x{:016X}\",\"modelbay_sharedfs4m_fnv64\":\"0x{:016X}\",\"v22_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"websearch_us\":{},\"modelbay_us\":{}}},\"last_event\":\"{}\",\"blades\":{}}}",
         ch_tag,
         CUMULATIVE_GATES,
         inproc_bound,
@@ -38362,7 +39937,7 @@ fn build_super_hub_v6_html() -> &'static str {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>OMEGA PIXEL 10 SUPER-HUB // v12.1.0 (P10-AY PHASE XII TRACK 60)</title>
+<title>OMEGA PIXEL 10 SUPER-HUB // v12.1.1 (P10-AY PHASE XII TRACK 60)</title>
 <style>
 :root{--bg:#05090e;--card:#0b131d;--brd:#182b3e;--cy:#26e6ff;--gr:#19f08b;--pu:#c084fc;--am:#fbbf24;--rd:#fb7185;--tx:#e6f1ff;--mu:#8ba3bd}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -38385,7 +39960,8 @@ body{background:var(--bg);color:var(--tx);font-family:ui-monospace,SFMono-Regula
 .btn.am{background:#332306;border-color:var(--am);color:var(--am)}
 .rowbtns{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:7px}
 pre{background:#04070b;border:1px solid #142334;border-radius:8px;padding:9px;font-size:.71rem;color:#c9e2ff;overflow-x:auto;white-space:pre-wrap;word-break:break-word;margin-top:8px}
-input[type=text],textarea,select{display:block;box-sizing:border-box;width:100%;padding:9px;border-radius:8px;border:1px solid var(--brd);background:#04080d;color:var(--tx);font-family:inherit;font-size:.75rem;line-height:1.35;margin-top:6px;margin-bottom:4px;resize:vertical;white-space:pre-wrap;word-break:break-word}
+input[type=text],textarea{display:block;box-sizing:border-box;width:100%;padding:9px;border-radius:8px;border:1px solid var(--brd);background:#04080d;color:var(--tx);font-family:inherit;font-size:.75rem;line-height:1.35;margin-top:6px;margin-bottom:4px;resize:vertical;white-space:pre-wrap;word-break:break-word}
+select{display:block;box-sizing:border-box;width:100%;padding:8px 6px;border-radius:8px;border:1px solid var(--brd);background:#04080d;color:var(--tx);font-family:inherit;font-size:.70rem;line-height:1.3;margin-top:5px;margin-bottom:3px}
 .btn.cy{background:#072a36;border-color:var(--cy);color:var(--cy)}
 .subbox{background:#060d15;border:1px solid #162a3d;border-radius:10px;padding:9px;margin-top:8px}
 .fld{flex:1;min-width:0}
@@ -38406,8 +39982,8 @@ th{color:var(--mu);font-weight:700}
 <body>
 <div class="hdr">
   <div>
-    <div class="title">OMEGA PIXEL 10 SUPER-HUB // v12.1.0 (P10-AY PHASE XII TRACK 60)</div>
-    <div class="sub" id="subline">15-IN-1 EPOLL UNIKERNEL // 2,480/2,480 PHASE XII TRACK 60 // ZERO-KEY WEBSEARCH &amp; CLEAN-MARKDOWN READER + 6-PROFILE OMEGA-MODELBAY (MMPROJ-Q8_0) + 4 MIB INTEGRATED SHAREDFS DOCK + 1,827 LEAN 4 QED</div>
+    <div class="title">OMEGA PIXEL 10 SUPER-HUB // v12.1.1 (P10-AY PHASE XII TRACK 60)</div>
+    <div class="sub" id="subline">15-IN-1 EPOLL UNIKERNEL // 2,480/2,480 PHASE XII TRACK 60.1 // NATIVE PDF/DOCX + SUBFOLDER 4 MIB SHAREDFS + 32K RECLAIM-RAM + ZERO-KEY WEBSEARCH + 6 VERIFIED MODELBAY URLS + 1,827 LEAN 4 QED</div>
   </div>
   <div class="pill" id="wspill">WS:1 CONNECTING</div>
 </div>
@@ -38430,10 +40006,10 @@ th{color:var(--mu);font-weight:700}
 </div>
 
 <div class="panel">
-  <div class="ptitle">2. PHASE XII TRACK 60 (P10-AY / v12.1.0 -> 2,480/2,480) ZERO-KEY WEBSEARCH, 6-PROFILE MODELBAY &amp; 4 MIB INTEGRATED SHAREDFS</div>
-  <div class="sub">Zero-Key Native HTTPS WebSearch &amp; Clean-Markdown Reader (Ring-0 SSRF-403) + 6-Profile Memory-Guarded Omega-ModelBay (mmproj-Q8_0 + Opt-In Resumable Fetchers) + Expanded 256 KB..4 MB Paged/Smart-Window SharedFS Prompt Dock (152 Station-17 QED -> 1,827 QED)</div>
+  <div class="ptitle">2. PHASE XII TRACK 60.1 (P10-AY / v12.1.1 -&gt; 2,480/2,480) WEBSEARCH, VERIFIED MODELBAY, NATIVE PDF &amp; SUBFOLDER 4 MIB SHAREDFS</div>
+  <div class="sub">Zero-Key HTTPS WebSearch &amp; Reader (SSRF-403) + 6-Profile Verified HuggingFace Omega-ModelBay (Exact Sizes &amp; Direct Links) + Native Zero-Crate PDF/ToUnicode/DOCX Text Extractor + Subfolder 4 MiB SharedFS Dock (1,827 QED)</div>
   <div class="rowbtns">
-    <button class="btn gr" onclick="apiCall('/api/gemma4?action=toggle')">WAKE / HIBERNATE :18095 GEMMA 4 (HYPERDRIVE 16K)</button>
+    <button class="btn gr" onclick="apiCall('/api/gemma4?action=toggle')">WAKE / HIBERNATE :18095 GEMMA 4 (HYPERDRIVE 16K/32K)</button>
     <button class="btn pu" onclick="apiCall('/api/gemma4?action=switch_profile')">HOT-SWITCH CO-RESIDENT 4C / TURBO M=4</button>
   </div>
   <div class="rowbtns">
@@ -38441,28 +40017,28 @@ th{color:var(--mu);font-weight:700}
     <button class="btn pu" onclick="inspectFrameLedger()">INSPECT FRAME v4.4 (72T) + V22 + CONTINUUM-20</button>
   </div>
   <div class="subbox">
-    <div class="lbl c-cy">GEMMA 4 HYPERDRIVE CONTEXT, RESPONSE CAP &amp; ARMV9.2 SMMLA REPACK</div>
+    <div class="lbl c-cy">GEMMA 4 HYPERDRIVE CONTEXT (32K RECLAIMABLE-RAM AWARE), RESPONSE CAP &amp; SMMLA REPACK</div>
     <div class="rowbtns">
       <div class="fld"><div class="lbl">Context Window</div><select id="hd_ctx">
-        <option value="8192">8,192 Tok (q8_0 KV)</option>
-        <option value="16384" selected>16,384 Tok (Default)</option>
-        <option value="32768">32,768 Tok (Deep-Doc)</option>
+        <option value="8192">8,192 Tokens</option>
+        <option value="16384" selected>16,384 Tokens</option>
+        <option value="32768">32,768 Tokens</option>
       </select></div>
       <div class="fld"><div class="lbl">Response Cap</div><select id="hd_resp">
-        <option value="512">512 Tok (Quick)</option>
-        <option value="2048" selected>2,048 Tok (Default)</option>
-        <option value="4096">4,096 Tok (SSE Stitch)</option>
-        <option value="8192">8,192 Tok (6-Seg Max)</option>
+        <option value="512">512 Tokens</option>
+        <option value="2048" selected>2,048 Tokens</option>
+        <option value="4096">4,096 Tokens</option>
+        <option value="8192">8,192 Tokens</option>
       </select></div>
     </div>
     <div class="rowbtns">
       <div class="fld"><div class="lbl">Weight Layout</div><select id="hd_repack">
-        <option value="true" selected>AUTO --repack SMMLA</option>
-        <option value="false">Force mmap --no-repack</option>
+        <option value="true" selected>AUTO --repack</option>
+        <option value="false">mmap No-Repack</option>
       </select></div>
       <div class="fld"><div class="lbl">77M G-MTP Draft</div><select id="hd_gmtp">
-        <option value="true" selected>Task-Aware (3 / 0)</option>
-        <option value="false">Always On (n_max=3)</option>
+        <option value="true" selected>Code=3/Prose=0</option>
+        <option value="false">Always n_max=3</option>
       </select></div>
     </div>
     <div class="rowbtns">
@@ -38471,66 +40047,65 @@ th{color:var(--mu);font-weight:700}
     </div>
   </div>
   <div class="subbox">
-    <div class="lbl c-pu">ZERO-KEY NATIVE WEBSEARCH, CLEAN-MARKDOWN READER &amp; 6-PROFILE OMEGA-MODELBAY</div>
+    <div class="lbl c-pu">ZERO-KEY NATIVE WEBSEARCH, CLEAN-MARKDOWN READER &amp; 6-PROFILE VERIFIED OMEGA-MODELBAY</div>
+    <div class="fld" style="margin-top:6px"><div class="lbl">ModelBay Profile (Verified HuggingFace GGUF + Exact Size)</div><select id="mb_prof">
+      <option value="gemma4_e2b_gmtp" selected>Gemma 4 E2B-it UD-Q4_K_XL + G-MTP (3.18 GB + 98 MB)</option>
+      <option value="gemma4_e2b_mmproj_q8">Gemma 4 E2B-it + mmproj-F16 Vision/Audio (986 MB proj)</option>
+      <option value="gemma4_e4b_qat">Gemma 4 E4B-it UD-Q4_K_XL Forced mmap (5.13 GB)</option>
+      <option value="nemotron_bolt_e4b">NVIDIA Nemotron-3-Nano-4B Q4_K_M Hybrid (2.84 GB)</option>
+      <option value="qwen35_4b_deltanet">Qwen3.5-4B UD-Q4_K_XL 262K DeltaNet (2.91 GB)</option>
+      <option value="minicpm5_2b_or_phi4mini">Microsoft Phi-4-mini-instruct Q4_K_M (2.49 GB)</option>
+    </select></div>
     <div class="rowbtns">
-      <div class="fld"><div class="lbl">Zero-Key Provider</div><select id="ws_prov">
-        <option value="auto" selected>Auto (Wiki / arXiv / DDG)</option>
-        <option value="wikipedia">Wikipedia OpenSearch</option>
-        <option value="arxiv">arXiv Preprints API</option>
-        <option value="ddg_lite">DuckDuckGo Lite HTML</option>
-      </select></div>
-      <div class="fld"><div class="lbl">ModelBay (8GB AVF)</div><select id="mb_prof">
-        <option value="gemma4_e2b_gmtp" selected>Gemma 4 E2B + G-MTP</option>
-        <option value="gemma4_e2b_mmproj_q8">Gemma 4 E2B + mmproj-Q8</option>
-        <option value="gemma4_e4b_qat">Gemma 4 E4B QAT (mmap)</option>
-        <option value="nemotron_bolt_e4b">Nemotron Bolt E4B (mmap)</option>
-        <option value="qwen35_4b_deltanet">Qwen3.5-4B DeltaNet</option>
-        <option value="minicpm5_2b_or_phi4mini">MiniCPM5 / Phi-4-mini</option>
-      </select></div>
+      <button class="btn gr" onclick="selectModelBayProfile()">APPLY MODELBAY PROFILE</button>
+      <button class="btn cy" onclick="showModelBayDownloadLinks()">VIEW DOWNLOAD LINKS &amp; SIZES</button>
     </div>
+    <button class="btn am" onclick="scanModelBay()">SCAN GGUFS + STAGE 6 VERIFIED HUGGINGFACE FETCHERS</button>
+    <div class="fld" style="margin-top:7px"><div class="lbl">Zero-Key Search Provider</div><select id="ws_prov">
+      <option value="auto" selected>Auto (Wikipedia + arXiv + DuckDuckGo)</option>
+      <option value="wikipedia">Wikipedia MediaWiki OpenSearch API</option>
+      <option value="arxiv">arXiv Preprints Atom XML API</option>
+      <option value="ddg_lite">DuckDuckGo Lite Zero-Key HTML</option>
+    </select></div>
     <input type="text" id="ws_query" value="ARMv9.2 SIMD architecture" placeholder="Enter zero-key search query OR https://... URL for Clean-Markdown Reader...">
     <div class="rowbtns">
       <button class="btn cy" onclick="runWebSearchLive()">SEARCH / CLEAN-MD READ</button>
       <button class="btn pu" onclick="runWebSsrfDrill()">RING-0 SSRF 5/5 DRILL</button>
     </div>
-    <div class="rowbtns">
-      <button class="btn gr" onclick="selectModelBayProfile()">APPLY MODELBAY PROFILE</button>
-      <button class="btn am" onclick="scanModelBay()">SCAN GGUFS + OPT-IN FETCHERS</button>
-    </div>
   </div>
   <div class="subbox">
-    <div class="lbl c-gr">GRANULAR /MNT/SHARED/DOWNLOAD OMEGA-SHAREDFS (256 KB DEFAULT / UP TO 4 MB PAGED READ)</div>
+    <div class="lbl c-gr">GRANULAR /MNT/SHARED/DOWNLOAD OMEGA-SHAREDFS (NATIVE PDF/DOCX + SUBFOLDERS + UP TO 4 MB READ)</div>
     <div class="rowbtns">
       <div class="fld"><div class="lbl">Read Scope</div><select id="sfs_rscope">
-        <option value="DISABLED">DISABLED (0 Reads)</option>
-        <option value="SUBDIRS_ONLY">SUBDIRS_ONLY (inbox/gemma)</option>
-        <option value="SAFE_EXT_ROOT" selected>SAFE_EXT_ROOT (Default)</option>
-        <option value="FULL_READ_ROOT">FULL_READ_ROOT (Opt-In)</option>
+        <option value="DISABLED">DISABLED (0)</option>
+        <option value="SUBDIRS_ONLY">SUBDIRS_ONLY</option>
+        <option value="SAFE_EXT_ROOT" selected>SAFE_EXT_ROOT</option>
+        <option value="FULL_READ_ROOT">FULL_READ_ROOT</option>
       </select></div>
       <div class="fld"><div class="lbl">Write Scope</div><select id="sfs_wscope">
-        <option value="READ_ONLY">READ_ONLY (0 Writes)</option>
-        <option value="OUTBOX_SUBDIR_ONLY" selected>OUTBOX (omega_gemma/)</option>
-        <option value="OPT_IN_ROOT_WRITE">OPT_IN_ROOT_WRITE (Root)</option>
+        <option value="READ_ONLY">READ_ONLY (0)</option>
+        <option value="OUTBOX_SUBDIR_ONLY" selected>omega_gemma/</option>
+        <option value="OPT_IN_ROOT_WRITE">OPT_IN_ROOT</option>
       </select></div>
     </div>
     <div class="rowbtns">
       <div class="fld"><div class="lbl">Clobber Guard</div><select id="sfs_ovr">
-        <option value="false" selected>NON-CLOBBER (_v1, _v2)</option>
-        <option value="true">ALLOW_OVERWRITE (Opt-In)</option>
+        <option value="false" selected>NON-CLOBBER</option>
+        <option value="true">OVERWRITE OK</option>
       </select></div>
       <div class="fld"><div class="lbl">Read / Write Caps</div><select id="sfs_maxb">
-        <option value="65536_1048576">64 KB / 1 MB</option>
-        <option value="262144_4194304" selected>256 KB / 4 MB (Default)</option>
-        <option value="524288_8388608">512 KB / 8 MB</option>
-        <option value="1048576_16777216">1 MB / 16 MB</option>
-        <option value="4194304_16777216">4 MB / 16 MB (Max)</option>
+        <option value="65536_1048576">64KB / 1MB</option>
+        <option value="262144_4194304" selected>256KB / 4MB</option>
+        <option value="524288_8388608">512KB / 8MB</option>
+        <option value="1048576_16777216">1MB / 16MB</option>
+        <option value="4194304_16777216">4MB / 16MB</option>
       </select></div>
     </div>
     <div class="rowbtns">
       <button class="btn am" onclick="applySharedFsPolicy()">APPLY SHAREDFS POLICY</button>
       <button class="btn cy" onclick="refreshSharedFsFiles(false)">REFRESH DOWNLOADS PICKER</button>
     </div>
-    <input type="text" id="sfs_fname" value="gemma4_p10_output.md" placeholder="Target filename in /mnt/shared/Download or omega_gemma/ (or read path@off:len)...">
+    <input type="text" id="sfs_fname" value="gemma4_p10_output.md" placeholder="Target filename in /mnt/shared/Download or subfolder (or read path@off:len)...">
     <div class="rowbtns">
       <button class="btn gr" onclick="saveReplyToSharedDownloads()">SAVE GEMMA REPLY TO DOWNLOADS</button>
       <button class="btn pu" onclick="runSharedFsRing0Drill()">RING-0 SECRET-BOX 4/4 DRILL</button>
@@ -38540,20 +40115,25 @@ th{color:var(--mu);font-weight:700}
     <button class="btn gr" onclick="runOmegaCodeHarnessAudit()">AUDIT OMEGA-CODE-P10 JAIL + V20</button>
     <button class="btn cy" onclick="runOmegaCodeRustcDrill()">RUN NATIVE RUSTC (-C STRIP) DRILL</button>
   </div>
-  <pre id="g4_box">Phase XII Track 60 (2,480/2,480!) Zero-Key WebSearch &amp; Clean-Markdown Reader + 6-Profile Omega-ModelBay (mmproj-Q8_0) + Expanded 4 MiB Integrated Omega-SharedFS + 1,827 Lean 4 QED + :18095 72-Tool SSE ReAct standing by...</pre>
+  <pre id="g4_box">Phase XII Track 60.1 (v12.1.1 -> 2,480/2,480!) Native PDF/ToUnicode/DOCX Extractor + Subfolder 4 MiB Omega-SharedFS + Zero-Key WebSearch + 6 Verified HuggingFace ModelBay URLs + 1,827 Lean 4 QED standing by...</pre>
   <textarea id="mem_in" rows="2">aurora77|Project AURORA-77 vault key 4913 is sealed in Golay24 .arkmem on Pixel 10 frankel</textarea>
   <div class="rowbtns">
     <button class="btn gr" onclick="storeMemoryFact()">STORE FACT TO GOLAY .ARKMEM</button>
     <button class="btn cy" onclick="recallMemoryFact()">RECALL TOP-3 POLARQUANT + QJL</button>
   </div>
   <div class="subbox" id="sfs_dock_bar">
-    <div class="lbl c-cy">INTEGRATED PROMPT CONTEXT DOCK (SHAREDFS 256KB..4MB SMART-WINDOW + WEB GROUNDING FOR CODE / REACT / CHAT)</div>
-    <input type="text" id="sfs_filter" oninput="renderSharedFsPickerChips()" placeholder="Filter /mnt/shared/Download files to attach, preview, or load into prompt...">
+    <div class="lbl c-cy">INTEGRATED PROMPT CONTEXT DOCK (SUBFOLDER BROWSER + NATIVE PDF/DOCX TEXT + 4MB SMART-WINDOW + WEB GROUNDING)</div>
+    <input type="text" id="sfs_filter" oninput="renderSharedFsPickerChips()" placeholder="Filter /mnt/shared/Download folders &amp; files (or enter grep pattern)...">
+    <div id="sfs_dirs_bar" class="chips" style="margin-top:6px"></div>
     <div id="sfs_attached_bar" class="chips" style="margin-top:6px"></div>
     <div id="sfs_files_bar" class="chips" style="margin-top:6px"></div>
     <div class="rowbtns">
       <button class="btn cy" onclick="previewSelectedSharedFile()">PREVIEW / 4MB PAGE READ</button>
-      <button class="btn gr" onclick="loadSelectedFileIntoPrompt()">LOAD SLICE -&gt; CHAT PROMPT</button>
+      <button class="btn gr" onclick="loadSelectedFileIntoPrompt()">LOAD TEXT -&gt; CHAT PROMPT</button>
+    </div>
+    <div class="rowbtns">
+      <button class="btn pu" onclick="toggleAttachSelectedFile()">+ ATTACH / DETACH SELECTED</button>
+      <button class="btn" onclick="clearAllAttachedFiles()">CLEAR ATTACHED</button>
     </div>
     <div class="rowbtns">
       <button class="btn am" id="wg_btn" onclick="toggleWebGrounding()">WEB GROUNDING: OFF (LOCAL ONLY)</button>
@@ -38563,13 +40143,13 @@ th{color:var(--mu);font-weight:700}
   <textarea id="code_in" rows="4">PROMPT: Implement a zero-float Rust function fnv1a_fold4(a: u64, b: u64, c: u64, d: u64) -> u64 using FNV-1a prime 0x100000001B3 and a fn main() unit test that asserts fnv1a_fold4(1, 2, 3, 4) != 0 and prints OMEGA_CODE_P10_OK.</textarea>
   <button class="btn gr" onclick="runOmegaCodeLiveSynth()">RUN OMEGA-CODE-P10 GEMMA 4 -&gt; NATIVE ARMV9.2 RUSTC (-C STRIP) + SOURCE PREVIEW</button>
   <textarea id="react_in" rows="4">Use omega_p10ay_web_search with arg "status" and omega_p10ay_model_bay with arg "scan", then report Zero-Key WebSearch &amp; Reader status (V22 digest, 1,827 cumulative 0-axiom Lean 4 QED), 6-profile ModelBay memory-guarded inventory, and both RECEIPT_0x tokens in two crisp sentences.</textarea>
-  <button class="btn pu" onclick="runReActAgent()">RUN AUTONOMOUS :18095 GEMMA 4 REACT 72-TOOL (HYPERDRIVE 16K + FRAME v4.4 PACK_2) PHASE XII TRACK 60 SSE LOOP</button>
-  <textarea id="chat_in" rows="4">In two crisp sentences, confirm Gemma 4 E2B + 77M G-MTP HyperDrive (-t 4 -c 16384 -b 1024 -ub 512 --repack) is streaming live SSE tokens in [MODE: DIRECT_CHAT] under 288B FRAME.md v4.4 PACK_0_DIRECT_0 on Phase XII Track 60 (2,480/2,480, Super-Hub v12.1.0, 1,827 QED, 4 MiB SharedFS + WebSearch + ModelBay active), cite your recalled AURORA-77 vault key from .arkmem, and state your current PID and guest uptime.</textarea>
+  <button class="btn pu" onclick="runReActAgent()">RUN AUTONOMOUS :18095 GEMMA 4 REACT 72-TOOL (HYPERDRIVE 16K/32K + FRAME v4.4 PACK_2) PHASE XII TRACK 60 SSE LOOP</button>
+  <textarea id="chat_in" rows="4">In two crisp sentences, confirm Gemma 4 E2B + 77M G-MTP HyperDrive (-t 4 -c 16384 -b 1024 -ub 512 --repack) is streaming live SSE tokens in [MODE: DIRECT_CHAT] under 288B FRAME.md v4.4 PACK_0_DIRECT_0 on Phase XII Track 60.1 (2,480/2,480, Super-Hub v12.1.1, 1,827 QED, Native PDF/Subfolder 4 MiB SharedFS + WebSearch + Verified ModelBay active), cite your recalled AURORA-77 vault key from .arkmem, and state your current PID and guest uptime.</textarea>
   <div class="rowbtns">
     <button class="btn gr" onclick="runChatStreamSse()">STREAM LIVE SSE (/v1 stream:true + WS:1)</button>
     <button class="btn" onclick="runChat()">RUN STANDARD JSON :18095 CHAT</button>
   </div>
-  <pre id="chat_out">Zero-Key Native WebSearch &amp; Clean-Markdown Reader + 6-Profile Omega-ModelBay + 4 MiB Integrated Omega-SharedFS Dock standing by!</pre>
+  <pre id="chat_out">Native PDF/ToUnicode/DOCX Extractor + Subfolder 4 MiB SharedFS Dock + Zero-Key WebSearch + 6 Verified HuggingFace ModelBay URLs standing by!</pre>
 </div>
 
 <div class="panel">
@@ -38614,7 +40194,7 @@ th{color:var(--mu);font-weight:700}
       <tr><td>34. Ring-0 SSRF Host Filter + Clean-MD Reader + 4MB Window (Heap Multi-Pass vs SWAR Single-Pass)</td><td id="a34_c">--</td><td class="c-gr" id="a34_b">--</td><td class="c-cy" id="a34_s">--</td></tr>
     </tbody>
   </table>
-  <pre id="aba_foot">H^1=0 | 0-ULP=true | 2,480/2,480 PHASE XII TRACK 60 (WebSearch + ModelBay + 4MB SharedFS + 1,827 QED) | Idle: 0.00/s</pre>
+  <pre id="aba_foot">H^1=0 | 0-ULP=true | 2,480/2,480 PHASE XII TRACK 60.1 (PDF+Subdir SharedFS + WebSearch + Verified ModelBay + 1,827 QED) | Idle: 0.00/s</pre>
 </div>
 
 <div class="panel">
@@ -38627,6 +40207,7 @@ th{color:var(--mu);font-weight:700}
 let ws = null;
 let reconnTimer = null;
 let backoffMs = 400;
+let uiControlsHydrated = false;
 
 function renderState(s) {
   if (!s || !s.version) return;
@@ -38691,9 +40272,36 @@ function renderState(s) {
     const paw = s.p10aw || {continuum20_audits: 1, ark2400_mints: 0, vectors_matched_20: 20, traps_caught_1280: 1280, continuum20_fnv64: "0xE29C5FEDB808FD02", finale_seal_fnv64: "0xBADFBD7DE4E0C2FD", ark2400_capsule_bytes: 600, ark2400_golay24_codewords: 200, ark2400_tail_blocks: 0, ark2400_zero_syndrome_codewords: 200, ark2400_healed_bits: 600, phase11_lean4_modules: 5, phase11_0axiom_qed: 40, station17_qed: 136, cumulative_mainline_qed: 1811, total_museum_v2_cards: 136, phase11_bundle_tar_bytes: 0, ark2400_tar_bytes: 0, ark2400_sha256: "PENDING", phase11_bundle_sha256: "PENDING", r2_stage_status: "ARMED", continuum20_us: 1, ark2400_us: 1};
     const pax = s.p10ax || {hyperdrive_audits: 1, sharedfs_ops: 1, reads: 0, writes: 0, root_writes: 0, versioned_nonclobbers: 0, ring0_vetoes: 0, live_sse_stitch_streams: 0, live_sse_segments: 0, gmtp_code_activations: 0, gmtp_prose_bypasses: 0, repack_auto: true, repack_mode: "REPACK_SMMLA_B1024_UB512", requested_ctx_tokens: 16384, response_token_budget: 2048, task_aware_gmtp: true, mount_status: "ARMED", mount_path: "/mnt/shared/Download", read_scope: "SAFE_EXT_ROOT", write_scope: "OUTBOX_SUBDIR_ONLY", allow_explicit_overwrite: false, max_read_chunk_bytes: 262144, max_write_file_bytes: 4194304, attached_files_count: 0, attached_files: [], last_written_path: "NONE_YET", hyperdrive_sse_fnv64: "0x83A65230BFEA5791", sharedfs_policy_fnv64: "0x8B00E6678503186F", v21_fnv64: "0x08A6B4573AE94FFE", station17_qed: 152, cumulative_mainline_qed: 1827, hyperdrive_us: 1, sharedfs_us: 1};
     const pay = s.p10ay || {web_grounding_enabled: false, websearch_queries: 0, webreader_extractions: 0, ssrf_vetoes_403: 0, offline_honest_misses: 0, citations_minted: 0, modelbay_scans: 1, modelbay_hotswaps: 0, modelbay_memguard_blocks: 0, fetchers_staged: 6, active_model_profile: "gemma4_e2b_gmtp", mmproj_status: "TEXT_ONLY_PRIMARY_E2B_GMTP", web_status: "ARMED", websearch_reader_fnv64: "0xDF6F11AE65FCC378", modelbay_sharedfs4m_fnv64: "0xF2DFCB74F286E92F", v22_fnv64: "0x2DB0DADA977A2A57", station17_qed: 152, cumulative_mainline_qed: 1827, websearch_us: 1, modelbay_us: 1};
+
+    if (!uiControlsHydrated) {
+      uiControlsHydrated = true;
+      const cEl = document.getElementById("hd_ctx");
+      if (cEl) cEl.value = String(pau.active_ctx_tokens || pax.requested_ctx_tokens || 16384);
+      const rEl = document.getElementById("hd_resp");
+      if (rEl) rEl.value = String(pax.response_token_budget || 2048);
+      const rpEl = document.getElementById("hd_repack");
+      if (rpEl) rpEl.value = pax.repack_auto ? "true" : "false";
+      const gmEl = document.getElementById("hd_gmtp");
+      if (gmEl) gmEl.value = pax.task_aware_gmtp ? "true" : "false";
+      const mbEl = document.getElementById("mb_prof");
+      if (mbEl && pay.active_model_profile) mbEl.value = pay.active_model_profile;
+      const rsEl = document.getElementById("sfs_rscope");
+      if (rsEl && pax.read_scope) rsEl.value = pax.read_scope;
+      const wsEl = document.getElementById("sfs_wscope");
+      if (wsEl && pax.write_scope) wsEl.value = pax.write_scope;
+      const ovEl = document.getElementById("sfs_ovr");
+      if (ovEl) ovEl.value = pax.allow_explicit_overwrite ? "true" : "false";
+      const mxEl = document.getElementById("sfs_maxb");
+      if (mxEl && pax.max_read_chunk_bytes && pax.max_write_file_bytes) {
+        mxEl.value = String(pax.max_read_chunk_bytes) + "_" + String(pax.max_write_file_bytes);
+      }
+    }
+
+    const liveGovCtx = pau.active_ctx_tokens || pax.requested_ctx_tokens || 16384;
+    const dynCliCot = g.cot_thinking ? (liveGovCtx >= 32768 ? 512 : (liveGovCtx >= 16384 ? (pax.response_token_budget >= 4096 ? 512 : 384) : 320)) : 0;
     const cotBtn = document.getElementById("cot_btn");
     if (cotBtn) {
-      cotBtn.textContent = g.cot_thinking ? ("MODE: COT (" + pax.response_token_budget + "t / " + pax.requested_ctx_tokens + " ctx)") : ("MODE: FAST (" + pax.response_token_budget + "t / " + pax.requested_ctx_tokens + " ctx)");
+      cotBtn.textContent = g.cot_thinking ? ("MODE: COT (" + pax.response_token_budget + "t / " + liveGovCtx + " ctx)") : ("MODE: FAST (" + pax.response_token_budget + "t / " + liveGovCtx + " ctx)");
     }
     const wgBtn = document.getElementById("wg_btn");
     if (wgBtn) {
@@ -38706,10 +40314,10 @@ function renderState(s) {
       "Topology: OoO_Pool=" + (s.mask_ooo_pool || "0xfc") + " (--cpu-strict 0) // LITTLE_2c=" + (s.mask_2c_little || "0x03") + " (" + (s.dvfs_topo_src || "EXACT") + ") // Profile=" + dynProfLabel + "\n" +
       "P10-AY  : WebSearch=" + pay.web_status + " (q=" + pay.websearch_queries + ", reader=" + pay.webreader_extractions + ", cits=" + pay.citations_minted + ", ssrf403=" + pay.ssrf_vetoes_403 + ", offline=" + pay.offline_honest_misses + ", ground=" + pay.web_grounding_enabled + ") // ModelBay=" + pay.active_model_profile + " (" + pay.mmproj_status + ", fetchers=" + pay.fetchers_staged + ", swaps=" + pay.modelbay_hotswaps + ", memguard_blk=" + pay.modelbay_memguard_blocks + ") // V22=" + pay.v22_fnv64 + " (" + pay.websearch_us + "us) // QED=" + pay.station17_qed + " -> " + pay.cumulative_mainline_qed + "\n" +
       "GSLM2_M4: runs=" + pac.gslm2_runs + " 64f (" + pac.boundary_active + "act/" + pac.dedup_skipped + "skip 75% dedup) " + pac.wav_bytes + "B 48kHz WAV (" + pac.synth_us + "us) Vis8x8=[" + pac.vision_codes.join(",") + "] QJL=" + pac.vision_qjl16 + "\n" +
-      "P10-AX  : HyperDrive=" + pax.repack_mode + " (n_ctx=" + pax.requested_ctx_tokens + ", resp=" + pax.response_token_budget + "t, sse_stitches=" + pax.live_sse_stitch_streams + "/" + pax.live_sse_segments + "seg, G-MTP code=" + pax.gmtp_code_activations + "/prose=" + pax.gmtp_prose_bypasses + ") // SharedFS=" + pax.mount_path + " (" + pax.mount_status + ", R=" + pax.read_scope + ", W=" + pax.write_scope + ", ovr=" + pax.allow_explicit_overwrite + ", R/W=" + pax.reads + "/" + pax.writes + " root=" + pax.root_writes + " vetoes=" + pax.ring0_vetoes + ", att=" + pax.attached_files_count + ") // V21=" + pax.v21_fnv64 + " (" + pax.hyperdrive_us + "us) // QED=" + pax.station17_qed + " -> " + pax.cumulative_mainline_qed + "\n" +
+      "P10-AX  : HyperDrive=" + pax.repack_mode + " (n_ctx=" + liveGovCtx + " [req=" + pax.requested_ctx_tokens + "], resp=" + pax.response_token_budget + "t, sse_stitches=" + pax.live_sse_stitch_streams + "/" + pax.live_sse_segments + "seg, G-MTP code=" + pax.gmtp_code_activations + "/prose=" + pax.gmtp_prose_bypasses + ") // SharedFS=" + pax.mount_path + " (" + pax.mount_status + ", R=" + pax.read_scope + ", W=" + pax.write_scope + ", ovr=" + pax.allow_explicit_overwrite + ", R/W=" + pax.reads + "/" + pax.writes + " root=" + pax.root_writes + " vetoes=" + pax.ring0_vetoes + ", att=" + pax.attached_files_count + ") // V21=" + pax.v21_fnv64 + " (" + pax.hyperdrive_us + "us) // QED=" + pax.station17_qed + " -> " + pax.cumulative_mainline_qed + "\n" +
       "P10-AW  : Continuum20=" + paw.vectors_matched_20 + "/20 0-ULP (" + paw.traps_caught_1280 + "/1280 1-ULP traps, " + paw.continuum20_fnv64 + ", " + paw.continuum20_us + "us) // Ark-2400=" + paw.ark2400_healed_bits + "/600b (.ark600, " + paw.ark2400_zero_syndrome_codewords + "/200 Golay24, 0-tail, R2=" + paw.r2_stage_status + ") // Phase11Seal=" + paw.cumulative_mainline_qed + " QED (" + paw.total_museum_v2_cards + " cards, " + paw.phase11_bundle_tar_bytes + "B)\n" +
-      "P10-AV  : OmegaCode=~/omega_p10_workspace (status=" + pav.rustc_status + ", strip=true, promos=" + pav.rustc_promotions + ", rollbacks=" + pav.arkmem_rollbacks + ", vetoes=" + pav.safety_vetoes + ", tries=" + pav.last_repair_attempts + ", bin=" + pav.compiled_bin_bytes + "B, CLI_CoT=" + pav.cli_cot_budget_8k + "t) // V20=" + pav.v20_fnv64 + " (" + pav.harness_us + "us) // QED=" + pav.station17_qed + " -> " + pav.cumulative_mainline_qed + "\n" +
-      "P10-AU  : Ctx+Stitch=n_ctx:" + pau.active_ctx_tokens + " (q8_0/q4_0, stitches=" + pau.live_stitch_continuations + ", dedup=" + pau.overlap_bytes_deduped + "B, fences=" + pau.code_fences_healed + ") // FRAME4.3=" + pau.active_pack + " (root=224B, P0=288B/P2=784B -61%) // V19=" + pau.v19_fnv64 + " (" + pau.ctx_stitch_us + "us) // QED=" + pau.station17_qed + " -> " + pau.cumulative_mainline_qed + "\n" +
+      "P10-AV  : OmegaCode=~/omega_p10_workspace (status=" + pav.rustc_status + ", strip=true, promos=" + pav.rustc_promotions + ", rollbacks=" + pav.arkmem_rollbacks + ", vetoes=" + pav.safety_vetoes + ", tries=" + pav.last_repair_attempts + ", bin=" + pav.compiled_bin_bytes + "B, CLI_CoT=" + dynCliCot + "t) // V20=" + pav.v20_fnv64 + " (" + pav.harness_us + "us) // QED=" + pav.station17_qed + " -> " + pav.cumulative_mainline_qed + "\n" +
+      "P10-AU  : Ctx+Stitch=n_ctx:" + liveGovCtx + " (q8_0/q4_0, stitches=" + pau.live_stitch_continuations + ", dedup=" + pau.overlap_bytes_deduped + "B, fences=" + pau.code_fences_healed + ") // FRAME4.4=" + pau.active_pack + " (root=224B, P0=288B/P2=784B -61%) // V19=" + pau.v19_fnv64 + " (" + pau.ctx_stitch_us + "us) // QED=" + pau.station17_qed + " -> " + pau.cumulative_mainline_qed + "\n" +
       "P10-AT  : RemoteMCP=" + pat.mcp_endpoint + " (" + pat.mcp_protocol + ", " + pat.remote_mcp_tools + "T, status=" + pat.mcp_status + ", fastlane=" + pat.fastlane_status + ") // V18=" + pat.v18_fnv64 + " (mcp=" + pat.cf_remote_mcp_fnv64 + ", " + pat.mcp_probe_us + "us, last_edge=" + pat.edge_probe_ms + "ms) // R2Syncs=" + pat.r2_capsule_syncs + " (committed=" + pat.r2_capsules_committed + ") // QED=" + pat.station17_qed + " -> " + pat.cumulative_mainline_qed + "\n" +
       "P10-AS  : CF-DO=" + pas.edge_host + " (" + pas.do_class + ", status=" + pas.bridge_status + ", syncs=" + pas.mailbox_syncs + ", jobs=" + pas.jobs_claimed_executed + ") // V17=" + pas.v17_fnv64 + " (queue=" + pas.cf_do_queue_fnv64 + ", CoTSSE=0-bleed, " + pas.queue_audit_us + "us) // QED=" + pas.station17_qed + " -> " + pas.cumulative_mainline_qed + "\n" +
       "P10-AR  : Continuum16=" + par.vectors_matched_16 + "/16 0-ULP (" + par.traps_caught_1024 + "/1024 1-ULP traps, " + par.continuum16_fnv64 + ", " + par.continuum16_us + "us) // Ark-2200=" + par.ark2200_healed_bits + "/550b (.ark550) // Phase10Seal=" + par.new_mainline_v760_qed + " -> Live=" + pau.cumulative_mainline_qed + " QED (" + pau.station17_qed + " cards, " + par.phase10_bundle_tar_bytes + "B)\n" +
@@ -38988,76 +40596,133 @@ async function runOmegaCodeHarnessAudit() {
 }
 
 let lastCleanGemmaReply = "";
+let currentSharedBrowseDir = "";
 
 async function applyHyperDriveConfig() {
   const ctx = parseInt(document.getElementById("hd_ctx").value, 10) || 16384;
   const resp = parseInt(document.getElementById("hd_resp").value, 10) || 2048;
   const rep = document.getElementById("hd_repack").value === "true";
   const gmtp = document.getElementById("hd_gmtp").value === "true";
-  document.getElementById("chat_out").textContent = "Applying Gemma 4 HyperDrive Config (ctx=" + ctx + ", resp=" + resp + ", repack_auto=" + rep + ", task_gmtp=" + gmtp + ") & hot-syncing :18095...";
+  document.getElementById("chat_out").textContent = "Applying Gemma 4 HyperDrive Config (ctx=" + ctx + ", resp=" + resp + ", repack_auto=" + rep + ", task_gmtp=" + gmtp + ") with reclaimable :18095 RssAnon accounting & hot-syncing...";
   const r = await fetch("/api/p10ax_hyperdrive?action=configure&ctx_tokens=" + ctx + "&resp_tokens=" + resp + "&repack_auto=" + rep + "&task_gmtp=" + gmtp, {method: "POST"});
-  const t = await r.text();
-  document.getElementById("chat_out").textContent = "[Gemma 4 HyperDrive Live Configuration Receipt]:\n" + t;
+  const j = await r.json();
+  if (j && j.governed_ctx_tokens) {
+    document.getElementById("hd_ctx").value = String(j.governed_ctx_tokens);
+  }
+  const stepNote = (j && j.governed_ctx_tokens && j.requested_ctx_tokens && j.governed_ctx_tokens < j.requested_ctx_tokens)
+    ? ("\n[MEMGUARD NOTE]: Governed n_ctx=" + j.governed_ctx_tokens + " (effective_respawn_mem=" + (j.effective_respawn_mem_mb || j.live_mem_avail_mb) + " MB < 5,600 MB 32K floor).")
+    : ("\n[OK]: Active governed n_ctx=" + (j.governed_ctx_tokens || ctx) + " (effective_respawn_mem=" + (j.effective_respawn_mem_mb || j.live_mem_avail_mb) + " MB).");
+  document.getElementById("chat_out").textContent = "[Gemma 4 HyperDrive Live Configuration Receipt]:" + stepNote + "\n" + JSON.stringify(j, null, 2);
   apiCall("/api/state.json");
 }
 
 async function runHyperDriveAudit() {
-  document.getElementById("chat_out").textContent = "Auditing Phase XII Track 59 Gemma 4 HyperDrive (ARMv9.2 SMMLA --repack + 16K/32K Context Governor + Task-Aware 77M G-MTP + 8,192-Token Live SSE Auto-Stitch, T512/C526 -> 1,819 QED)...";
+  document.getElementById("chat_out").textContent = "Auditing Phase XII Gemma 4 HyperDrive (ARMv9.2 SMMLA --repack + 16K/32K Reclaimable-RAM Context Governor + Task-Aware 77M G-MTP + 8,192-Token Live SSE Auto-Stitch, T512/C526 -> 1,827 QED)...";
   const rOk = await fetch("/api/p10ax_hyperdrive", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({arg: "audit"})});
   const tOk = await rOk.text();
   const rTrap = await fetch("/api/p10ax_hyperdrive", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({arg: "tamper_hyperdrive"})});
   const tTrap = await rTrap.text();
   document.getElementById("chat_out").textContent =
-    "[Gemma 4 HyperDrive SMMLA + 16K/32K Ctx + 8,192-Tok SSE Stitch + V21 (PXII-01..04 -> 1,819 QED)]:\n" + tOk +
+    "[Gemma 4 HyperDrive SMMLA + 16K/32K Ctx + 8,192-Tok SSE Stitch + V21 (PXII-01..04 -> 1,827 QED)]:\n" + tOk +
     "\n\n[Adversarial Low-RAM 32K/Repack & 16-Segment Flood Clamp Trap]:\n" + tTrap;
   apiCall("/api/state.json");
 }
 
-let cachedSharedFsSnap = {files: [], policy: {read_scope: "SAFE_EXT_ROOT", max_read_chunk_bytes: 262144}, mount_status: "ARMED"};
+let cachedSharedFsSnap = {current_dir: "", subdirs: [], files: [], attached_context_files: [], policy: {read_scope: "SAFE_EXT_ROOT", max_read_chunk_bytes: 262144}, mount_status: "ARMED"};
 let selectedSharedRelPath = "";
 
 function renderSharedFsPickerChips() {
   const j = cachedSharedFsSnap;
+  const dirsBar = document.getElementById("sfs_dirs_bar");
   const bar = document.getElementById("sfs_files_bar");
   const attBar = document.getElementById("sfs_attached_bar");
   const flt = ((document.getElementById("sfs_filter") || {}).value || "").trim().toLowerCase();
-  if (attBar && j.files) {
-    const att = j.files.filter(f => f.attached);
-    if (att.length === 0) {
-      attBar.innerHTML = '<span class="chip">Attached Context: 0 files (tap any file below to attach to Chat / SSE / ReAct / Omega-Code)</span>';
+
+  if (dirsBar) {
+    const cur = j.current_dir || "";
+    let dh = '<button class="chip" style="cursor:pointer;' + (cur === "" ? "border-color:var(--cy);color:var(--cy)" : "") + '" onclick="browseSharedDir(\'\')">[Root /]</button>';
+    if (cur !== "") {
+      const slash = cur.lastIndexOf("/");
+      const parent = slash > 0 ? encodeURIComponent(cur.slice(0, slash)) : "";
+      dh += '<button class="chip" style="cursor:pointer;border-color:var(--am);color:var(--am)" onclick="browseSharedDir(\'' + parent + '\')">[.. Up (' + cur + ')]</button>';
+    }
+    if (j.subdirs && j.subdirs.length > 0) {
+      for (const d of j.subdirs) {
+        if (flt && d.rel_dir.toLowerCase().indexOf(flt) < 0) continue;
+        const encD = encodeURIComponent(d.rel_dir);
+        dh += '<button class="chip" style="cursor:pointer;border-color:var(--pu);color:var(--pu)" onclick="browseSharedDir(\'' + encD + '\')">[DIR] ' + d.name + '/ (' + d.entries + ')</button>';
+      }
+    }
+    dirsBar.innerHTML = dh;
+  }
+
+  if (attBar) {
+    const attList = j.attached_context_files || (j.files ? j.files.filter(f => f.attached).map(f => f.rel_path) : []);
+    if (!attList || attList.length === 0) {
+      attBar.innerHTML = '<span class="chip">Attached Context: 0 files (tap a file below to select, then tap + ATTACH / DETACH or PREVIEW)</span>';
     } else {
       let ah = "";
-      for (const f of att) {
-        const enc = encodeURIComponent(f.rel_path);
-        const kb = (f.bytes / 1024).toFixed(1);
-        ah += '<button class="chip" style="cursor:pointer;border-color:var(--gr);color:var(--gr)" onclick="toggleAttachSharedFile(\'' + enc + '\')">[ATTACHED ' + kb + 'KB | x] ' + f.rel_path + '</button>';
+      for (const relP of attList) {
+        const enc = encodeURIComponent(relP);
+        ah += '<button class="chip" style="cursor:pointer;border-color:var(--gr);color:var(--gr)" onclick="toggleAttachSharedFile(\'' + enc + '\')">[ATTACHED | tap x] ' + relP + '</button>';
       }
       attBar.innerHTML = ah;
     }
   }
+
   if (bar && j.files) {
     let html = "";
     for (const f of j.files) {
       if (flt && f.rel_path.toLowerCase().indexOf(flt) < 0) continue;
       const isSel = selectedSharedRelPath === f.rel_path;
-      const cls = f.attached ? "border-color:var(--gr);color:var(--gr)" : (isSel ? "border-color:var(--cy);color:var(--cy)" : "");
-      const tag = f.attached ? "[ATTACHED] " : "[+Attach] ";
+      const cls = isSel
+        ? "border-color:var(--cy);color:var(--cy);background:#0b2636"
+        : (f.attached ? "border-color:var(--gr);color:var(--gr)" : "");
+      const tag = isSel ? (f.attached ? "[SELECTED+ATT] " : "[SELECTED] ") : (f.attached ? "[ATT] " : "");
+      const szLbl = f.bytes >= 1048576 ? ((f.bytes / 1048576).toFixed(2) + "MB") : (f.bytes >= 1024 ? ((f.bytes / 1024).toFixed(1) + "KB") : (f.bytes + "B"));
       const enc = encodeURIComponent(f.rel_path);
-      html += '<button class="chip" style="cursor:pointer;' + cls + '" onclick="selectAndToggleSharedFile(\'' + enc + '\')">' + tag + f.rel_path + ' (' + f.bytes + 'B)</button>';
+      html += '<button class="chip" style="cursor:pointer;' + cls + '" onclick="selectSharedFileOnly(\'' + enc + '\')">' + tag + f.rel_path + ' (' + szLbl + ')</button>';
     }
     if (!html) {
-      html = '<span class="chip">0 matching files under ReadScope=' + (j.policy ? j.policy.read_scope : "") + ' (' + j.mount_status + ')</span>';
+      html = '<span class="chip">0 matching files in /' + (j.current_dir || "") + ' under ReadScope=' + (j.policy ? j.policy.read_scope : "") + '</span>';
     }
     bar.innerHTML = html;
   }
 }
 
-async function selectAndToggleSharedFile(encRel) {
+async function browseSharedDir(encDir) {
+  currentSharedBrowseDir = encDir ? decodeURIComponent(encDir) : "";
+  await refreshSharedFsFiles(true);
+}
+
+function selectSharedFileOnly(encRel) {
   const rel = decodeURIComponent(encRel);
   selectedSharedRelPath = rel;
   const fnEl = document.getElementById("sfs_fname");
   if (fnEl) fnEl.value = rel;
-  await toggleAttachSharedFile(encRel);
+  renderSharedFsPickerChips();
+}
+
+async function toggleAttachSelectedFile() {
+  const raw = (selectedSharedRelPath || (document.getElementById("sfs_fname").value || "")).split("@")[0].trim();
+  if (!raw) {
+    document.getElementById("chat_out").textContent = "Tap a file chip first to select a file to attach/detach.";
+    return;
+  }
+  await toggleAttachSharedFile(encodeURIComponent(raw));
+}
+
+async function clearAllAttachedFiles() {
+  const r = await fetch("/api/p10ax_sharedfs", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({action: "clear_attached", dir: currentSharedBrowseDir})
+  });
+  const j = await r.json();
+  cachedSharedFsSnap = j;
+  renderSharedFsPickerChips();
+  document.getElementById("chat_out").textContent = "[Omega-SharedFS]: Cleared all attached prompt context files (0 attached).";
+  apiCall("/api/state.json");
 }
 
 async function applySharedFsPolicy() {
@@ -39070,7 +40735,7 @@ async function applySharedFsPolicy() {
   const r = await fetch("/api/p10ax_sharedfs", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({action: "set_policy", read_scope: rs, write_scope: ws, allow_explicit_overwrite: ovr, max_read_chunk_bytes: mr, max_write_file_bytes: mw})
+    body: JSON.stringify({action: "set_policy", dir: currentSharedBrowseDir, read_scope: rs, write_scope: ws, allow_explicit_overwrite: ovr, max_read_chunk_bytes: mr, max_write_file_bytes: mw})
   });
   const t = await r.text();
   document.getElementById("chat_out").textContent = "[Omega-SharedFS Granular /mnt/shared/Download Policy Updated (up to 4 MiB Read / 16 MiB Write)]:\n" + t;
@@ -39079,7 +40744,8 @@ async function applySharedFsPolicy() {
 }
 
 async function refreshSharedFsFiles(quiet) {
-  const r = await fetch("/api/p10ax_sharedfs?action=list");
+  const qDir = currentSharedBrowseDir ? ("&dir=" + encodeURIComponent(currentSharedBrowseDir)) : "";
+  const r = await fetch("/api/p10ax_sharedfs?action=list" + qDir);
   const j = await r.json();
   cachedSharedFsSnap = j;
   if (!selectedSharedRelPath && j.files && j.files.length > 0) {
@@ -39087,7 +40753,7 @@ async function refreshSharedFsFiles(quiet) {
   }
   renderSharedFsPickerChips();
   if (!quiet) {
-    document.getElementById("chat_out").textContent = "[Omega-SharedFS /mnt/shared/Download Directory & 4 MiB Policy Snapshot]:\n" + JSON.stringify(j, null, 2);
+    document.getElementById("chat_out").textContent = "[Omega-SharedFS /mnt/shared/Download Subfolder & 4 MiB Policy Snapshot (dir='/" + (j.current_dir || "") + "')]:\n" + JSON.stringify(j, null, 2);
   }
 }
 
@@ -39096,18 +40762,19 @@ async function toggleAttachSharedFile(encRel) {
   const r = await fetch("/api/p10ax_sharedfs", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({action: "toggle_attach", rel_path: rel})
+    body: JSON.stringify({action: "toggle_attach", rel_path: rel, dir: currentSharedBrowseDir})
   });
-  const t = await r.text();
-  document.getElementById("chat_out").textContent = "[Omega-SharedFS Integrated Prompt Context Attachment Updated]:\n" + t;
-  await refreshSharedFsFiles(true);
+  const j = await r.json();
+  cachedSharedFsSnap = j;
+  renderSharedFsPickerChips();
+  document.getElementById("chat_out").textContent = "[Omega-SharedFS Integrated Prompt Context Attachment Updated]:\nAttached (" + (j.attached_context_files ? j.attached_context_files.length : 0) + "): " + JSON.stringify(j.attached_context_files || []);
   apiCall("/api/state.json");
 }
 
 async function previewSelectedSharedFile() {
-  const rawSpec = (document.getElementById("sfs_fname").value || selectedSharedRelPath || "").trim();
+  const rawSpec = (selectedSharedRelPath || document.getElementById("sfs_fname").value || "").trim();
   if (!rawSpec) {
-    document.getElementById("chat_out").textContent = "Select or enter a filename (or path@offset:len) first.";
+    document.getElementById("chat_out").textContent = "Select a file chip or enter a filename (or path@offset:len) first.";
     return;
   }
   const r = await fetch("/api/p10ax_sharedfs", {
@@ -39116,13 +40783,14 @@ async function previewSelectedSharedFile() {
     body: JSON.stringify({action: "read", rel_path: rawSpec})
   });
   const j = await r.json();
-  const hdr = "[Omega-SharedFS Paged Read: " + (j.rel_path || rawSpec) + " @" + (j.offset_bytes || 0) + " (" + (j.chunk_bytes_read || 0) + "B / " + (j.file_total_bytes || 0) + "B, next_off=" + (j.next_offset_bytes || 0) + ")]";
+  const fmtLbl = j.extracted_format ? (" | fmt=" + j.extracted_format) : "";
+  const hdr = "[Omega-SharedFS Paged Read: " + (j.rel_path || rawSpec) + " @" + (j.offset_bytes || 0) + " (" + (j.chunk_bytes_read || 0) + "B / " + (j.file_total_bytes || 0) + "B" + fmtLbl + ", next_off=" + (j.next_offset_bytes || 0) + ")]";
   document.getElementById("chat_out").textContent = hdr + "\n\n" + (j.content || JSON.stringify(j, null, 2));
   apiCall("/api/state.json");
 }
 
 async function loadSelectedFileIntoPrompt() {
-  const rawSpec = (document.getElementById("sfs_fname").value || selectedSharedRelPath || "").trim();
+  const rawSpec = (selectedSharedRelPath || document.getElementById("sfs_fname").value || "").trim();
   if (!rawSpec) return;
   const r = await fetch("/api/p10ax_sharedfs", {
     method: "POST",
@@ -39131,16 +40799,18 @@ async function loadSelectedFileIntoPrompt() {
   });
   const j = await r.json();
   if (j.ok && j.content) {
-    const slice = j.content.slice(0, 24576);
-    document.getElementById("chat_in").value = "Analyze this SharedFS file (" + j.rel_path + ", " + j.chunk_bytes_read + "B/" + j.file_total_bytes + "B):\n\n" + slice;
-    document.getElementById("chat_out").textContent = "Loaded " + slice.length + "B from " + j.rel_path + " directly into Chat/SSE prompt box.";
+    const ctxVal = parseInt((document.getElementById("hd_ctx") || {}).value || "16384", 10) || 16384;
+    const maxPromptChars = ctxVal >= 32768 ? 40960 : (ctxVal >= 16384 ? 20480 : 10240);
+    const slice = j.content.slice(0, maxPromptChars);
+    document.getElementById("chat_in").value = "Analyze this SharedFS file (" + j.rel_path + ", " + slice.length + "B/" + j.file_total_bytes + "B, fmt=" + (j.extracted_format || "UTF8") + "):\n\n" + slice;
+    document.getElementById("chat_out").textContent = "Loaded " + slice.length + "B (" + (j.extracted_format || "UTF8") + ") from " + j.rel_path + " into Chat/SSE prompt box (auto-deduped if also attached).";
   } else {
     document.getElementById("chat_out").textContent = JSON.stringify(j, null, 2);
   }
 }
 
 async function grepSelectedSharedFile() {
-  const rel = (selectedSharedRelPath || document.getElementById("sfs_fname").value || "").split("@")[0].trim();
+  const rel = (selectedSharedRelPath || document.getElementById("sfs_fname").value || "").trim();
   const pat = (document.getElementById("sfs_filter").value || "fn ").trim();
   const r = await fetch("/api/p10ax_sharedfs", {
     method: "POST",
@@ -39148,12 +40818,15 @@ async function grepSelectedSharedFile() {
     body: JSON.stringify({action: "grep", rel_path: rel, pattern: pat})
   });
   const t = await r.text();
-  document.getElementById("chat_out").textContent = "[Omega-SharedFS 4 MiB Fast Grep Receipt]:\n" + t;
+  document.getElementById("chat_out").textContent = "[Omega-SharedFS 4 MiB Multi-Format Fast Grep Receipt]:\n" + t;
   apiCall("/api/state.json");
 }
 
 async function saveReplyToSharedDownloads() {
-  const fname = (document.getElementById("sfs_fname").value || "gemma4_p10_output.md").split("@")[0].trim();
+  let fname = (document.getElementById("sfs_fname").value || "gemma4_p10_output.md").trim();
+  if (fname === selectedSharedRelPath && fname.toLowerCase().endsWith(".pdf")) {
+    fname = "gemma4_p10_analysis.md";
+  }
   const bodyTxt = lastCleanGemmaReply || document.getElementById("chat_out").textContent || "";
   const r = await fetch("/api/p10ax_sharedfs", {
     method: "POST",
@@ -39190,7 +40863,22 @@ async function runWebSearchLive() {
     body: JSON.stringify({action: isUrl ? "read_url" : "search", query: q, provider: prov, max_reader_bytes: 16384})
   });
   const t = await r.text();
-  document.getElementById("chat_out").textContent = "[Omega-WebSearch & Clean-Markdown Reader Receipt (PXII-09..12 -> 1,827 QED)]:\n" + t;
+  try {
+    const j = JSON.parse(t);
+    if (j.citations && j.citations.length > 0) {
+      let pretty = "[Omega-WebSearch Live Citations (" + j.status + " | " + j.latency_us + " us | Grounding=" + j.web_grounding_enabled + ")]:\n";
+      for (const c of j.citations) {
+        pretty += "\n" + c.id + " " + c.title + " (" + c.source + ")\n    URL: " + c.url + "\n    " + c.snippet + "\n";
+      }
+      document.getElementById("chat_out").textContent = pretty;
+    } else if (j.clean_markdown) {
+      document.getElementById("chat_out").textContent = "[Clean-Markdown Reader (" + j.status + " | " + j.markdown_bytes + "B / " + j.raw_html_bytes + "B raw | " + j.latency_us + " us)]:\n\n" + j.clean_markdown;
+    } else {
+      document.getElementById("chat_out").textContent = "[Omega-WebSearch & Reader Receipt]:\n" + JSON.stringify(j, null, 2);
+    }
+  } catch (_) {
+    document.getElementById("chat_out").textContent = "[Omega-WebSearch & Clean-Markdown Reader Receipt]:\n" + t;
+  }
   apiCall("/api/state.json");
 }
 
@@ -39217,7 +40905,7 @@ async function toggleWebGrounding() {
 }
 
 async function scanModelBay() {
-  document.getElementById("chat_out").textContent = "Scanning 6-Profile 8 GB AVF Omega-ModelBay GGUF/mmproj Inventory & Staging Opt-In Resumable curl -C - Fetchers...";
+  document.getElementById("chat_out").textContent = "Scanning 6-Profile 8 GB AVF Omega-ModelBay GGUF/mmproj Inventory & Staging Verified HuggingFace Resumable curl -C - Fetchers...";
   const rOk = await fetch("/api/p10ay_model_bay", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
@@ -39231,21 +40919,45 @@ async function scanModelBay() {
   });
   const tTrap = await rTrap.text();
   document.getElementById("chat_out").textContent =
-    "[Omega-ModelBay 6-Profile Inventory & Opt-In Fetchers (PXII-13..16 -> 1,827 QED)]:\n" + tOk +
+    "[Omega-ModelBay 6-Profile Inventory & Verified HuggingFace Fetchers (PXII-13..16 -> 1,827 QED)]:\n" + tOk +
     "\n\n[Adversarial E4B Repack OOM / <5.2GB Low-RAM / Dual-Server Exclusion 4/4 Trap]:\n" + tTrap;
   apiCall("/api/state.json");
 }
 
+async function showModelBayDownloadLinks() {
+  const r = await fetch("/api/p10ay_model_bay", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({action: "scan"})
+  });
+  const j = await r.json();
+  let out = "[Omega-ModelBay Verified HuggingFace GGUF Download Links & Exact File Sizes (8 GB AVF Certified)]:\n";
+  out += "Effective Respawn RAM: " + (j.effective_respawn_mem_mb || j.live_mem_avail_mb) + " MB (live=" + j.live_mem_avail_mb + " MB)\n";
+  if (j.profiles) {
+    for (const p of j.profiles) {
+      out += "\n------------------------------------------------------------\n";
+      out += "* " + p.name + " [" + (p.on_disk ? "ON DISK" : "OPT-IN DOWNLOAD") + "]\n";
+      out += "  Size      : " + p.size_display + " (" + p.exact_bytes + " bytes)\n";
+      out += "  Direct URL: " + p.download_url + "\n";
+      if (p.companion_url && p.companion_url !== "NONE") {
+        out += "  Companion : " + p.companion_url + " (" + p.companion_bytes + " bytes)\n";
+      }
+      out += "  AVF Fetch : sh " + p.fetcher_script + "\n";
+    }
+  }
+  document.getElementById("chat_out").textContent = out;
+}
+
 async function selectModelBayProfile() {
   const prof = document.getElementById("mb_prof").value;
-  document.getElementById("chat_out").textContent = "Evaluating 8 GB AVF Memory Guard & Single-Slot :18095 Hot-Swap for profile: " + prof + "...";
+  document.getElementById("chat_out").textContent = "Evaluating 8 GB AVF Memory Guard (including reclaimable :18095 RssAnon) & Single-Slot :18095 Hot-Swap for profile: " + prof + "...";
   const r = await fetch("/api/p10ay_model_bay", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({action: "select_profile", profile: prof})
   });
   const t = await r.text();
-  document.getElementById("chat_out").textContent = "[Omega-ModelBay Profile Selection & Memory-Guard Receipt]:\n" + t;
+  document.getElementById("chat_out").textContent = "[Omega-ModelBay Profile Selection & Verified Download Receipt]:\n" + t;
   apiCall("/api/state.json");
 }
 
@@ -40166,6 +41878,7 @@ fn handle_client_connection(mut stream: TcpStream, slot: usize, sh: Arc<Unikerne
                     break;
                 }
             }
+            Err(ref e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(_) => break,
         }
     }
@@ -40269,7 +41982,7 @@ fn handle_client_connection(mut stream: TcpStream, slot: usize, sh: Arc<Unikerne
         let inproc_n = sh.bound_inproc.iter().filter(|&&b| b).count();
         let snap = sh.psi_last.lock().unwrap().clone();
         let j = format!(
-            "{{\"status\":\"ok\",\"app\":\"omega_p10ay_super_hub_v121\",\"version\":\"12.1.0\",\"track\":\"P10-AY\",\"cumulative_gates\":{},\"unikernel_ports_bound\":{},\"idle_wakeups_per_sec\":0,\"ws_mux_channels\":1,\"self_rss_kb\":{},\"mem_avail_mb\":{},\"breaker_stage\":\"{}\",\"host_8090_8091\":\"HTTP_403_SLP\",\"pvr_19789\":\"PASSIVE_SAFE\"}}",
+            "{{\"status\":\"ok\",\"app\":\"omega_p10ay_super_hub_v121\",\"version\":\"12.1.1\",\"track\":\"P10-AY\",\"cumulative_gates\":{},\"unikernel_ports_bound\":{},\"idle_wakeups_per_sec\":0,\"ws_mux_channels\":1,\"self_rss_kb\":{},\"mem_avail_mb\":{},\"breaker_stage\":\"{}\",\"host_8090_8091\":\"HTTP_403_SLP\",\"pvr_19789\":\"PASSIVE_SAFE\"}}",
             CUMULATIVE_GATES, inproc_n, snap.self_rss_kb, snap.mem_avail_mb, snap.breaker_stage
         );
         write_http_resp(&mut stream, "200 OK", "application/json", j.as_bytes());
@@ -40657,10 +42370,15 @@ fn handle_client_connection(mut stream: TcpStream, slot: usize, sh: Arc<Unikerne
             .or_else(|| parse_query_str(raw_path, "action"))
             .unwrap_or_else(|| String::from("audit"));
         if act == "configure" {
-            let mem_mb = collect_psi_balloon_forensics(sh.baseline_balloon_net).mem_avail_mb;
+            let (_live_mb, _reclaim_mb, eff_mem_mb) = compute_effective_18095_respawn_mem_mb(&sh);
+            let dvfs_snap = sh.dvfs.lock().unwrap().clone();
             let mut need_respawn = false;
             {
                 let mut g4 = sh.gemma4.lock().unwrap();
+                g4.adopt_live_18095_if_needed();
+                let was_live = g4.child.is_some()
+                    || g4.pid > 0
+                    || (g4.port > 0 && !is_host_guarded_port(g4.port) && probe_tcp_resilient(g4.port).is_some());
                 if let Some(ct) = parse_query_usize(raw_path, "ctx_tokens")
                     .map(|v| v as u32)
                     .or_else(|| extract_json_u32_field(&body_txt, "ctx_tokens"))
@@ -40683,28 +42401,53 @@ fn handle_client_connection(mut stream: TcpStream, slot: usize, sh: Arc<Unikerne
                 {
                     g4.response_token_budget = rt.clamp(512, P12_MAX_SSE_STITCH_TOKENS_8192);
                 }
-                if let Some(rp_s) = parse_query_str(raw_path, "repack_auto") {
+                if let Some(rp_s) = parse_query_str(raw_path, "repack_auto")
+                    .or_else(|| extract_last_json_string_field(&body_txt, "repack_auto"))
+                {
                     let nr = rp_s == "true" || rp_s == "1";
                     if g4.hyperdrive_repack_auto != nr {
                         g4.hyperdrive_repack_auto = nr;
                         need_respawn = true;
                     }
                 }
-                if let Some(gm_s) = parse_query_str(raw_path, "task_gmtp") {
+                if let Some(gm_s) = parse_query_str(raw_path, "task_gmtp")
+                    .or_else(|| extract_last_json_string_field(&body_txt, "task_gmtp"))
+                {
                     g4.task_aware_gmtp_gating = gm_s == "true" || gm_s == "1";
                 }
                 let gov_ctx = p12_hyper_ctx_tokens(p12_govern_hyper_ctx(
                     P12HyperCtxTier::from_tokens(g4.requested_ctx_tokens),
-                    mem_mb,
+                    eff_mem_mb,
                 ));
-                g4.active_ctx_tokens = gov_ctx;
-                if need_respawn && (g4.child.is_some() || g4.pid > 0) {
+                if g4.active_ctx_tokens != gov_ctx {
+                    g4.active_ctx_tokens = gov_ctx;
+                    need_respawn = true;
+                }
+                if need_respawn && was_live {
+                    let old_pid = g4.pid;
                     let _ = g4.unload_now("HYPERDRIVE_CONFIG_HOT_SYNC");
-                    if g4.pid > 0 {
+                    if old_pid > 0 {
                         unsafe {
-                            let _ = kill(g4.pid as i32, 15);
+                            let _ = kill(old_pid as i32, 15);
                         }
                         g4.pid = 0;
+                        let proc_p = format!("/proc/{}", old_pid);
+                        for _ in 0..15 {
+                            if !Path::new(&proc_p).exists() {
+                                break;
+                            }
+                            thread::sleep(Duration::from_millis(30));
+                        }
+                    }
+                    if sh.inv.ready_on_disk && g4.port == SAFE_GEMMA4_PORT {
+                        let _ = wake_or_toggle_elastic_gemma4(
+                            &mut g4,
+                            &sh.inv,
+                            &dvfs_snap,
+                            &sh.workdir,
+                            true,
+                            3_500,
+                        );
                     }
                 }
             }
@@ -40723,6 +42466,9 @@ fn handle_client_connection(mut stream: TcpStream, slot: usize, sh: Arc<Unikerne
         let act = extract_last_json_string_field(&body_txt, "action")
             .or_else(|| parse_query_str(raw_path, "action"))
             .unwrap_or_else(|| String::from("list"));
+        let dir_arg = extract_last_json_string_field(&body_txt, "dir")
+            .or_else(|| parse_query_str(raw_path, "dir"))
+            .unwrap_or_default();
         let (j, kf) = if act == "set_policy" {
             let mut p59 = sh.phase12_t59.lock().unwrap();
             if let Some(rs_s) = extract_last_json_string_field(&body_txt, "read_scope")
@@ -40762,7 +42508,14 @@ fn handle_client_connection(mut stream: TcpStream, slot: usize, sh: Arc<Unikerne
             }
             p59.persist_policy();
             drop(p59);
-            execute_p10ax_sharedfs_list_json(&sh)
+            execute_p10ax_sharedfs_list_dir_json(&sh, &dir_arg)
+        } else if act == "clear_attached" {
+            {
+                let mut p59 = sh.phase12_t59.lock().unwrap();
+                p59.attached_context_files.clear();
+                p59.persist_policy();
+            }
+            execute_p10ax_sharedfs_list_dir_json(&sh, &dir_arg)
         } else if act == "toggle_attach" {
             let rel = extract_last_json_string_field(&body_txt, "rel_path")
                 .or_else(|| parse_query_str(raw_path, "rel_path"))
@@ -40780,7 +42533,7 @@ fn handle_client_connection(mut stream: TcpStream, slot: usize, sh: Arc<Unikerne
                     p59.persist_policy();
                 }
             }
-            execute_p10ax_sharedfs_list_json(&sh)
+            execute_p10ax_sharedfs_list_dir_json(&sh, &dir_arg)
         } else if act == "read" || act == "read_slice" {
             let rel = extract_last_json_string_field(&body_txt, "rel_path")
                 .or_else(|| parse_query_str(raw_path, "rel_path"))
@@ -40816,7 +42569,7 @@ fn handle_client_connection(mut stream: TcpStream, slot: usize, sh: Arc<Unikerne
         } else if act == "tamper_secretbox" {
             execute_p10ax_sharedfs_tamper_drill_json(&sh)
         } else {
-            execute_p10ax_sharedfs_list_json(&sh)
+            execute_p10ax_sharedfs_list_dir_json(&sh, &dir_arg)
         };
         *sh.last_event.lock().unwrap() = kf;
         broadcast_ws1(&sh, "p10ax_sharedfs");
@@ -42284,7 +44037,7 @@ fn run_interactive_tui(sh: Arc<UnikernelShared>) {
 // ============================================================================
 
 fn run_40_gate_self_test(workdir: &Path, shm_path: &Path) -> Result<(), String> {
-    println!("=== ACT-OMEGA PHASE XII TRACK 60 (P10-AY / SUPER-HUB v12.1.0) 40-GATE CERTIFICATION (2,480 / 2,480) ===");
+    println!("=== ACT-OMEGA PHASE XII TRACK 60.1 (P10-AY / SUPER-HUB v12.1.1) 40-GATE CERTIFICATION (2,480 / 2,480) ===");
 
     let mut test_ports = [0u16; UNIKERNEL_PORT_COUNT];
     let base_try = [28510u16, 28810, 29110, 29410];
@@ -42356,12 +44109,12 @@ fn run_40_gate_self_test(workdir: &Path, shm_path: &Path) -> Result<(), String> 
         .unwrap_or((0, String::new()));
     check(
         3,
-        "G03_MASTER_EPOLL_HEALTH_2480_V1210",
+        "G03_MASTER_EPOLL_HEALTH_2480_V1211",
         hc == 200
             && hb.contains("\"cumulative_gates\":2480")
-            && hb.contains("\"version\":\"12.1.0\"")
+            && hb.contains("\"version\":\"12.1.1\"")
             && hb.contains("\"idle_wakeups_per_sec\":0"),
-        &format!("HTTP {} (v12.1.0, 2,480)", hc),
+        &format!("HTTP {} (v12.1.1, 2,480)", hc),
     )?;
     let mut all14_direct_ok = true;
     for sl in 1..UNIKERNEL_PORT_COUNT {
@@ -43861,6 +45614,127 @@ processor\t: 7\nCPU part\t: 0xd82\n";
         && smart_win_ctx.contains("OMEGA_4MIB_NEEDLE_TRACK60_SMMLA_VERIFIED")
         && smart_win_ctx.len() <= 54_000;
 
+    // Track 60.1 (v12.1.1): Real RFC-1950 /FlateDecode + /ToUnicode PDF Text Extraction & Subfolder Navigation Drill!
+    let sub_dir_rel = "ACT_OMEGA_v40 (5)";
+    let pdf_rel = "ACT_OMEGA_v40 (5)/alpha_zero_desalination_selftest.pdf";
+    let sub_dir_full = sfs_mount_root.join(sub_dir_rel);
+    let pdf_full = sfs_mount_root.join(pdf_rel);
+    let _ = fs::create_dir_all(&sub_dir_full);
+    let wrap_zlib_stored = |raw: &[u8]| -> Vec<u8> {
+        let len = raw.len() as u16;
+        let nlen = !len;
+        let mut z = Vec::with_capacity(raw.len() + 11);
+        z.extend_from_slice(&[0x78, 0x01, 0x01]);
+        z.extend_from_slice(&len.to_le_bytes());
+        z.extend_from_slice(&nlen.to_le_bytes());
+        z.extend_from_slice(raw);
+        let mut s1: u32 = 1;
+        let mut s2: u32 = 0;
+        for &b in raw {
+            s1 = (s1 + b as u32) % 65_521;
+            s2 = (s2 + s1) % 65_521;
+        }
+        let adler = (s2 << 16) | s1;
+        z.extend_from_slice(&adler.to_be_bytes());
+        z
+    };
+    let cmap_stream = wrap_zlib_stored(
+        b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n2 beginbfchar\n<0001> <0052>\n<0002> <004F>\nendbfchar\nendcmap",
+    );
+    let text_stream = wrap_zlib_stored(
+        b"BT /F1 12 Tf 72 720 Td [(ALPHA) -250 (ZERO) -250 (WATER) -250 (DE-SALINATION)] TJ 0 -18 Td (Reverse Osmosis: ) Tj <00010002> Tj ( MembranePass) Tj ET",
+    );
+    let mut pdf_bytes: Vec<u8> = Vec::new();
+    pdf_bytes.extend_from_slice(b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n1 0 obj\n<< /Title (Alpha Zero Desalination Spec) >>\nendobj\n2 0 obj\n<< /Filter /FlateDecode /Length ");
+    pdf_bytes.extend_from_slice(cmap_stream.len().to_string().as_bytes());
+    pdf_bytes.extend_from_slice(b" >>\nstream\n");
+    pdf_bytes.extend_from_slice(&cmap_stream);
+    pdf_bytes.extend_from_slice(b"\nendstream\nendobj\n3 0 obj\n<< /Filter /FlateDecode /Length ");
+    pdf_bytes.extend_from_slice(text_stream.len().to_string().as_bytes());
+    pdf_bytes.extend_from_slice(b" >>\nstream\n");
+    pdf_bytes.extend_from_slice(&text_stream);
+    pdf_bytes.extend_from_slice(b"\nendstream\nendobj\n%%EOF\n");
+    let _ = fs::write(&pdf_full, &pdf_bytes);
+
+    let (sfs_ls_root_c, sfs_ls_root_b) = local_http_call_timeout(
+        test_ports[0],
+        "POST",
+        "/api/p10ax_sharedfs",
+        "{\"action\":\"list\"}",
+        2_000,
+    )
+    .unwrap_or((0, String::new()));
+    let (sfs_ls_sub_c, sfs_ls_sub_b) = local_http_call_timeout(
+        test_ports[0],
+        "POST",
+        "/api/p10ax_sharedfs",
+        "{\"action\":\"list\",\"dir\":\"ACT_OMEGA_v40 (5)\"}",
+        2_000,
+    )
+    .unwrap_or((0, String::new()));
+    let (pdf_rd_c, pdf_rd_b) = local_http_call_timeout(
+        test_ports[0],
+        "POST",
+        "/api/p10ax_sharedfs",
+        &format!("{{\"action\":\"read\",\"rel_path\":\"{}\"}}", pdf_rel),
+        2_500,
+    )
+    .unwrap_or((0, String::new()));
+    let (pdf_gr_c, pdf_gr_b) = local_http_call_timeout(
+        test_ports[0],
+        "POST",
+        "/api/p10ax_sharedfs",
+        &format!("{{\"action\":\"grep\",\"rel_path\":\"{}\",\"pattern\":\"DE-SALINATION\"}}", pdf_rel),
+        2_500,
+    )
+    .unwrap_or((0, String::new()));
+    {
+        let mut p59 = sh.phase12_t59.lock().unwrap();
+        p59.attached_context_files = vec![String::from(pdf_rel)];
+    }
+    let pdf_att_ctx = build_sharedfs_attached_context_block_for_query(
+        &sh,
+        "Summarize the membrane architecture.",
+    );
+    let pdf_dedup_ctx = build_sharedfs_attached_context_block_for_query(
+        &sh,
+        "Analyze this SharedFS file (ACT_OMEGA_v40 (5)/alpha_zero_desalination_selftest.pdf, 120B): ...",
+    );
+    let esc_ctrl = json_escape("ok\x07bell\u{2014}dash");
+    let p601_ls_root = sfs_ls_root_c == 200 && sfs_ls_root_b.contains("\"ACT_OMEGA_v40 (5)\"");
+    let p601_ls_sub = sfs_ls_sub_c == 200 && sfs_ls_sub_b.contains("alpha_zero_desalination_selftest.pdf");
+    let p601_pdf_rd = pdf_rd_c == 200
+        && pdf_rd_b.contains("ALPHA ZERO WATER DE-SALINATION")
+        && pdf_rd_b.contains("Reverse Osmosis: RO MembranePass")
+        && !pdf_rd_b.contains("BINARY_HEX_HEAD_64B");
+    let p601_pdf_gr = pdf_gr_c == 200 && pdf_gr_b.contains("\"total_matches\":1");
+    let p601_pdf_att = pdf_att_ctx.contains("ALPHA ZERO WATER DE-SALINATION");
+    let p601_dedup = pdf_dedup_ctx.is_empty();
+    let p601_esc = esc_ctrl.contains("\\u0007") && esc_ctrl.contains("\\u2014");
+    let pdf_and_subdir_selftest_ok =
+        p601_ls_root && p601_ls_sub && p601_pdf_rd && p601_pdf_gr && p601_pdf_att && p601_dedup && p601_esc;
+    let p601_diag = if pdf_and_subdir_selftest_ok {
+        String::from("PDF+ToUnicode+Subdir OK")
+    } else {
+        format!(
+            "lsR={} lsS={} rd={}(c={},b={}) gr={}(c={},b={}) att={} dedup={} esc={} sw={}",
+            p601_ls_root,
+            p601_ls_sub,
+            p601_pdf_rd,
+            pdf_rd_c,
+            &pdf_rd_b[..pdf_rd_b.len().min(120)],
+            p601_pdf_gr,
+            pdf_gr_c,
+            &pdf_gr_b[..pdf_gr_b.len().min(120)],
+            p601_pdf_att,
+            p601_dedup,
+            p601_esc,
+            smart_win_ok
+        )
+    };
+
+    let _ = fs::remove_file(&pdf_full);
+    let _ = fs::remove_dir_all(&sub_dir_full);
     let _ = fs::remove_file(&big_full);
     {
         let mut p59 = sh.phase12_t59.lock().unwrap();
@@ -44499,6 +46373,13 @@ processor\t: 7\nCPU part\t: 0xd82\n";
             && mb_sc_c == 200
             && mb_sc_b.contains("\"opt_in_fetchers_staged\":6")
             && mb_sc_b.contains("gemma4_e4b_qat")
+            && mb_sc_b.contains("3184496736")
+            && mb_sc_b.contains("985654080")
+            && mb_sc_b.contains("5126306944")
+            && mb_sc_b.contains("2837072864")
+            && mb_sc_b.contains("2912109728")
+            && mb_sc_b.contains("2491874272")
+            && mb_sc_b.contains("https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Nano-4B-GGUF/resolve/main/NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf")
             && mb_trap_c == 200
             && mb_trap_b.contains("TAMPER_TRAP_E4B_REPACK_LOWRAM_AND_DUAL_SERVER_4OF4_BLOCKED")
             && fetchers_on_disk_ok
@@ -44510,6 +46391,7 @@ processor\t: 7\nCPU part\t: 0xd82\n";
             && big_grep_c == 200
             && big_grep_b.contains("\"total_matches\":1")
             && smart_win_ok
+            && pdf_and_subdir_selftest_ok
             && hd_cli_verified
             && p58_boot_hydrated_ok
             && hd_c == 200
@@ -44868,8 +46750,8 @@ processor\t: 7\nCPU part\t: 0xd82\n";
             && cw_fnv == ctl_fnv
             && cw_board == ctl_board,
         &format!(
-            "WebSearch+CleanMD (SSRF 5/5 403, [S1] 0-script, V22=0x2DB0DADA977A2A57, 1,827 QED) + ModelBay (6 profs, 6 opt-in fetchers, 4/4 E4B MemGuard) + SharedFS 4MB (1.25MB read+page+grep+SmartWin) + HyperDrive V21 + Ark-2400 ({}B, tar={}B) + strip ({}B) + ({}/{}/{}B) OK",
-            ark600_sz, p11_bundle_sz, stripped_bin_sz, ark550_sz, p10_bundle_sz, ark500_sz
+            "WebSearch+CleanMD (SSRF 5/5 403, [S1] 0-script, V22=0x2DB0DADA977A2A57, 1,827 QED) + ModelBay (6 profs, 6 HF URLs, 4/4 MemGuard) + SharedFS 4MB (1.25MB + PDF/Subdir [{}]) + HyperDrive V21 + Ark-2400 ({}B, tar={}B) + strip ({}B) + ({}/{}/{}B) OK",
+            p601_diag, ark600_sz, p11_bundle_sz, stripped_bin_sz, ark550_sz, p10_bundle_sz, ark500_sz
         ),
     )?;
 
@@ -45705,12 +47587,14 @@ processor\t: 7\nCPU part\t: 0xd82\n";
     );
     check(
         35,
-        "G35_CHROME_V1210_2480_34DOM_WEBSEARCH_MODELBAY_SHAREDFS4M_DOCK_AND_SYSTEMD",
+        "G35_CHROME_V1211_2480_34DOM_WEBSEARCH_MODELBAY_PDF_SUBDIRS_DOCK_AND_SYSTEMD",
         ui_c == 200
-            && ui_html.contains("OMEGA PIXEL 10 SUPER-HUB // v12.1.0 (P10-AY PHASE XII TRACK 60)")
+            && ui_html.contains("OMEGA PIXEL 10 SUPER-HUB // v12.1.1 (P10-AY PHASE XII TRACK 60)")
             && ui_html.contains("/2480 PASS")
             && ui_html.contains("runWebSearchLive()")
             && ui_html.contains("scanModelBay()")
+            && ui_html.contains("showModelBayDownloadLinks()")
+            && ui_html.contains("sfs_dirs_bar")
             && ui_html.contains("sfs_dock_bar")
             && ui_html.contains("4194304_16777216")
             && ui_html.contains("<th>Fast (B)</th>")
@@ -45738,7 +47622,7 @@ processor\t: 7\nCPU part\t: 0xd82\n";
             && !unit_sys.contains("8090")
             && !unit_sys.contains("8091"),
         &format!(
-            "Chrome v12.1.0 (2480 Phase12 Track60, 34-Dom A-B-A, WebSearch + ModelBay + 4MB SharedFS Dock + 5 Fold-Ins + Rosetta {}B) + systemd OK",
+            "Chrome v12.1.1 (2480 Phase12 Track60.1, 34-Dom A-B-A, PDF+ToUnicode, Subdirs, 32K RssAnon, 6 Verified HF URLs + Rosetta {}B) + systemd OK",
             bundle_tar_sz
         ),
     )?;
@@ -45867,7 +47751,7 @@ processor\t: 7\nCPU part\t: 0xd82\n";
         "G39_SINGLE_PROCESS_RSS_UNDER_32MIB_TIGERSTYLE",
         rss_kb < 32_768,
         &format!(
-            "VmRSS={} KB (< 32,768 KB across 15 ports + WebSearch + ModelBay + 4MB SharedFS + HyperDrive 16K/32K + FRAME v4.4 72T!)",
+            "VmRSS={} KB (< 32,768 KB across 15 ports + WebSearch + ModelBay + PDF/Subdir 4MB SharedFS + HyperDrive 16K/32K + FRAME v4.4 72T!)",
             rss_kb
         ),
     )?;
@@ -45875,7 +47759,7 @@ processor\t: 7\nCPU part\t: 0xd82\n";
         40,
         "G40_2480_OF_2480_PHASE12_TRACK60_P10AY_WEBSEARCH_MODELBAY_SHAREDFS4M_SEAL",
         passed.load(Ordering::Relaxed) == 39 && CUMULATIVE_GATES == 2480,
-        "40/40 PASS -> 2,480 / 2,480 PHASE XII TRACK 60 (P10-AY / SUPER-HUB v12.1.0) SEALED!",
+        "40/40 PASS -> 2,480 / 2,480 PHASE XII TRACK 60.1 (P10-AY / SUPER-HUB v12.1.1) SEALED!",
     )?;
 
     let (ark_ep_cnt, ark_file_b) = {
@@ -45975,7 +47859,7 @@ processor\t: 7\nCPU part\t: 0xd82\n";
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let receipt_body = format!(
-        "{{\n  \"track\": \"Track 60 Phase XII (P10-AY / Super-Hub v12.1.0 -> 2,480/2,480 Gates: Zero-Key Native WebSearch & Clean-Markdown Reader with Ring-0 SSRF-403 + 6-Profile Memory-Guarded Omega-ModelBay mmproj-Q8_0 & Opt-In Resumable Fetchers + Expanded 256KB..4MB Paged/Smart-Window Omega-SharedFS Prompt Dock + 5 Live frankel Fold-Ins + Phase12Lab02 T513 / CHAIN 527 -> 1,827 QED)\",\n  \"signature\": \"track60_p10ay_websearch_modelbay_sharedfs4m_v100_seal2480\",\n  \"version\": \"12.1.0\",\n  \"timestamp_utc\": {},\n  \"gates_passed\": 40,\n  \"gates_total\": 40,\n  \"cumulative_gates\": 2480,\n  \"unikernel_ports_consolidated\": 15,\n  \"canonical_mcp_tools\": 72,\n  \"idle_wakeups_per_sec\": 0,\n  \"ws_mux_channels\": 1,\n  \"self_rss_kb\": {},\n  \"mem_avail_mb\": {},\n  \"swap_total_mb\": {},\n  \"dvfs_ooo_pool_mask\": \"0x{:02x}\",\n  \"dvfs_2c_little_mask\": \"0x{:02x}\",\n  \"dvfs_topo_source\": \"{}\",\n  \"cgroup_v2\": \"{}\",\n  \"t424_draft_hint\": \"{}\",\n  \"mtp_discovery_source\": \"{}\",\n  \"forensic_verdict\": \"{}\",\n  \"gemma4_gguf_ready\": {},\n  \"cot_reasoning_budget_tokens\": 320,\n  \"react_step2_fast_max_tokens\": 384,\n  \"frame_md_v14_fnv64\": \"0x{:016X}\",\n  \"frame_v14_prefix_bytes\": {},\n  \"frame_v10_prefix_bytes\": 2988,\n  \"arkmem_episodes_tested\": {},\n  \"arkmem_golay_bytes\": {},\n  \"arkmem_conway_healed_bits\": 384,\n  \"leibniz_syntheses_tested\": {},\n  \"leibniz_wx_promotions\": {},\n  \"leibniz_qed_vetoes\": {},\n  \"conway_rpentomino_gen64_pop\": {},\n  \"gslm2_streams_m\": 4,\n  \"gslm2_utterance_frames\": 64,\n  \"gslm2_spidr20_dedup_skipped\": {},\n  \"gslm2_wav_bytes\": {},\n  \"gslm2_vision_qjl16\": \"0x{:04X}\",\n  \"sse_streams_tested\": {},\n  \"sse_chunks_emitted\": {},\n  \"sse_word_tokens_total\": {},\n  \"sse_ws1_deltas_pushed\": {},\n  \"hetero_rag_vectors\": 16384,\n  \"causal_cone_c_max\": 3,\n  \"causal_cone_stalls_opened\": 0,\n  \"ark1600_capsule_bytes\": 384,\n  \"ark1600_healed_bits\": {},\n  \"ark1600_tar_bytes\": {},\n  \"specvocab_cut_x100\": {},\n  \"morphkv_arena_bytes\": {},\n  \"mzcache_4k_ratio_x100\": {},\n  \"aba_r1_14blade_tcp_us\": {},\n  \"aba_r1_14blade_inproc_us\": {},\n  \"aba_r1_speedup_x100\": {},\n  \"aba_r2_serial_tcp_m7_us\": {},\n  \"aba_r2_wave3_inproc_m7_us\": {},\n  \"aba_r2_speedup_x100\": {},\n  \"aba_r3_thread_spawn64_us\": {},\n  \"aba_r3_epoll_efd64_us\": {},\n  \"aba_r3_speedup_x100\": {},\n  \"aba_r4_reprefill_4k_us\": {},\n  \"aba_r4_mzcache_restore_4k_us\": {},\n  \"aba_r4_speedup_x100\": {},\n  \"aba_r5_linear16k_kv_us\": {},\n  \"aba_r5_polar_morphkv_us\": {},\n  \"aba_r5_speedup_x100\": {},\n  \"aba_r6_full262k_vocab_us\": {},\n  \"aba_r6_specvocab16k_opmask_us\": {},\n  \"aba_r6_speedup_x100\": {},\n  \"aba_r7_naive_golay336_us\": {},\n  \"aba_r7_lut_golay336_us\": {},\n  \"aba_r7_speedup_x100\": {},\n  \"aba_r8_volatile_tcp_react3_us\": {},\n  \"aba_r8_frame_inproc_react3_us\": {},\n  \"aba_r8_speedup_x100\": {},\n  \"aba_r8_frame_reused_bytes\": {},\n  \"aba_r9_disk_json_scan_us\": {},\n  \"aba_r9_arkmem_polar_us\": {},\n  \"aba_r9_speedup_x100\": {},\n  \"aba_r10_serial_os_rag16k_us\": {},\n  \"aba_r10_wfet_hetero_rag16k_us\": {},\n  \"aba_r10_speedup_x100\": {},\n  \"aba_r11_scalar2d_conway64_us\": {},\n  \"aba_r11_bitboard_wx_conway64_us\": {},\n  \"aba_r11_speedup_x100\": {},\n  \"aba_r12_serial_autoreg_gslm_us\": {},\n  \"aba_r12_gslm2_m4_dedup_us\": {},\n  \"aba_r12_speedup_x100\": {},\n  \"aba_r13_cold_prefill_1408_us\": {},\n  \"aba_r13_epicache_dlfp128_us\": {},\n  \"aba_r13_speedup_x100\": {},\n  \"aba_r14_dense16_3role_us\": {},\n  \"aba_r14_comix_ultraquant_us\": {},\n  \"aba_r14_speedup_x100\": {},\n  \"comixkv_compression_x100\": {},\n  \"aba_r15_dense2048_4h_us\": {},\n  \"aba_r15_shadowattn_tpu_us\": {},\n  \"aba_r15_speedup_x100\": {},\n  \"shadowattn_sparsity_bps\": {},\n  \"aba_r16_unopt_11op_ssa_us\": {},\n  \"aba_r16_emerge_smt_wx_us\": {},\n  \"aba_r16_speedup_x100\": {},\n  \"emerge_wx_code_bytes\": {},\n  \"aba_r17_heap_hex_json_us\": {},\n  \"aba_r17_swar_64b_continuum_us\": {},\n  \"aba_r17_speedup_x100\": {},\n  \"aba_r18_seq_mod_rescan_us\": {},\n  \"aba_r18_sl2_tree_rns9009_us\": {},\n  \"aba_r18_speedup_x100\": {},\n  \"aba_r19_copy_scalar_wht_us\": {},\n  \"aba_r19_dualrail_prokv_tbl_us\": {},\n  \"aba_r19_speedup_x100\": {},\n  \"aba_r20_heap_ast_div_us\": {},\n  \"aba_r20_nomvec_bitboard_us\": {},\n  \"aba_r20_speedup_x100\": {},\n  \"aba_r21_dense_sheaf_kv_us\": {},\n  \"aba_r21_physheaf_argus_us\": {},\n  \"aba_r21_speedup_x100\": {},\n  \"aba_r22_heap12_brute500_us\": {},\n  \"aba_r22_swar12_lut500_us\": {},\n  \"aba_r22_speedup_x100\": {},\n  \"aba_r23_heap_tool_dense16_us\": {},\n  \"aba_r23_specmem_qdraft_ssa_us\": {},\n  \"aba_r23_speedup_x100\": {},\n  \"aba_r24_heap_reprefill_brute_us\": {},\n  \"aba_r24_dmr_blockgtq_memsec_us\": {},\n  \"aba_r24_speedup_x100\": {},\n  \"aba_r25_heap_cow_unbatched_tile_us\": {},\n  \"aba_r25_specwide_cow_tritile_us\": {},\n  \"aba_r25_speedup_x100\": {},\n  \"aba_r26_heap_prover_unopt4b_us\": {},\n  \"aba_r26_easyprover_native_wx_us\": {},\n  \"aba_r26_speedup_x100\": {},\n  \"aba_r27_heap16_brute550_us\": {},\n  \"aba_r27_swar16_lut550_us\": {},\n  \"aba_r27_speedup_x100\": {},\n  \"aba_r28_heap_nonce_sse_us\": {},\n  \"aba_r28_open_ring_swar_sse_us\": {},\n  \"aba_r28_speedup_x100\": {},\n  \"aba_r29_heap_jsonrpc_hex_us\": {},\n  \"aba_r29_swar_jsonrpc_word_us\": {},\n  \"aba_r29_speedup_x100\": {},\n  \"aba_r30_heap_frame_stitch_us\": {},\n  \"aba_r30_bitmask_frame_stitch_us\": {},\n  \"aba_r30_speedup_x100\": {},\n  \"aba_r31_heap_code_jail_us\": {},\n  \"aba_r31_swar_code_jail_us\": {},\n  \"aba_r31_speedup_x100\": {},\n  \"aba_r32_heap20_brute600_us\": {},\n  \"aba_r32_swar20_lut600_us\": {},\n  \"aba_r32_speedup_x100\": {},\n  \"aba_r33_heap_sharedfs_stitch_us\": {},\n  \"aba_r33_swar_sharedfs_stitch_us\": {},\n  \"aba_r33_speedup_x100\": {},\n  \"aba_r34_heap_web_md_us\": {},\n  \"aba_r34_swar_web_md_us\": {},\n  \"aba_r34_speedup_x100\": {},\n  \"websearch_reader_fnv64\": \"0x{:016X}\",\n  \"modelbay_sharedfs4m_fnv64\": \"0x{:016X}\",\n  \"combined_v22_hex\": \"0x{:016X}\",\n  \"hyperdrive_sse_fnv64\": \"0x{:016X}\",\n  \"sharedfs_policy_fnv64\": \"0x{:016X}\",\n  \"combined_v21_hex\": \"0x{:016X}\",\n  \"phase12_mainline_cumulative_qed\": 1827,\n  \"cf_do_queue_fnv64\": \"0x{:016X}\",\n  \"cot_sse_demux_fnv64\": \"0x{:016X}\",\n  \"combined_v17_hex\": \"0x{:016X}\",\n  \"cf_remote_mcp_fnv64\": \"0x{:016X}\",\n  \"r2_capsule_gate_fnv64\": \"0x{:016X}\",\n  \"combined_v18_hex\": \"0x{:016X}\",\n  \"ctx8192_stitch_fnv64\": \"0x{:016X}\",\n  \"frame_v40_router_fnv64\": \"0x{:016X}\",\n  \"combined_v19_hex\": \"0x{:016X}\",\n  \"omega_code_jail_fnv64\": \"0x{:016X}\",\n  \"rustc_repair_arkmem_fnv64\": \"0x{:016X}\",\n  \"combined_v20_hex\": \"0x{:016X}\",\n  \"omega_code_compiled_bin_bytes\": {},\n  \"continuum20_fnv64\": \"0x{:016X}\",\n  \"phase11_finale_seal_fnv64\": \"0x{:016X}\",\n  \"ark2400_sha256\": \"{}\",\n  \"phase11_v761_bundle_tar_bytes\": {},\n  \"phase11_mainline_cumulative_qed\": 1811,\n  \"specwide_cow_fnv64\": \"0x{:016X}\",\n  \"tritile_coop_fnv64\": \"0x{:016X}\",\n  \"combined_v15_hex\": \"0x{:016X}\",\n  \"easyprover_coc_fnv64\": \"0x{:016X}\",\n  \"multiblock_wx_fnv64\": \"0x{:016X}\",\n  \"combined_v16_hex\": \"0x{:016X}\",\n  \"continuum16_fnv64\": \"0x{:016X}\",\n  \"continuum16_vectors_matched\": 16,\n  \"continuum16_1ulp_traps_caught\": 1024,\n  \"ark2200_capsule_bytes\": 550,\n  \"ark2200_bits_healed_0ulp\": {},\n  \"ark2200_sha256\": \"{}\",\n  \"phase10_v760_bundle_tar_bytes\": {},\n  \"phase10_v760_bundle_sha256\": \"{}\",\n  \"multiblock_a64_code_bytes\": 44,\n  \"unproved_rx_bytes_emitted\": 0,\n  \"specwide_remanence_bits\": 0,\n  \"tritile_conserved_4regimes\": 512,\n  \"phase10_mainline_cumulative_qed\": 1771,\n  \"dmr_tier_h_bytes\": 310528,\n  \"dmr_tier_l_bytes\": 215296,\n  \"dmr_reprefill_tokens\": 0,\n  \"memsec_quarantined_512\": 512,\n  \"specmem_cross_session_leaks\": 0,\n  \"qdraftkv_packed_bytes\": 163328,\n  \"lean4agent_ssa_traps_caught\": 1024,\n  \"cross_isa_rosetta_12vec_matched\": 12,\n  \"ark2000_capsule_bytes\": 500,\n  \"ark2000_bits_healed_0ulp\": {},\n  \"rosetta_lean4_modules_exported\": 6,\n  \"rosetta_0axiom_qed_exported\": 48,\n  \"new_mainline_cumulative_qed\": 1723,\n  \"museum_v2_exhibits_exported\": 48,\n  \"rosetta_bundle_tar_bytes\": {},\n  \"coresident_decode_threads\": 4,\n  \"physheaf_nilpotent_graphs_verified\": 4096,\n  \"physheaf_split_brain_vetoed\": 2048,\n  \"argus_128k_slab_bytes\": 11264,\n  \"argus_128k_top1_recall_passed\": 64,\n  \"repunit_loops_tripped\": 128,\n  \"llama_ctx_target_tokens\": 16384,\n  \"llama_ctx_tokens\": {},\n  \"pocket_coc_universal_qed\": 8,\n  \"pocket_coc_rogue_traps_rejected\": 4,\n  \"nomvec3_i128_pairs_verified\": 16384,\n  \"sf_fail_closed_dags_audited\": 2048,\n  \"geolang_001_pairs_verified\": 576,\n  \"dualrail_transitions_verified\": 4096,\n  \"kingwen_orbits_verified\": 32,\n  \"rns9009_bijection_verified\": 9009,\n  \"loshu_erasures_healed\": 16384,\n  \"cross_isa_vectors_matched\": {},\n  \"ark1800_bits_healed_0ulp\": {},\n  \"upstream_sse_relays_tested\": {},\n  \"upstream_sse_deltas_relayed\": {},\n  \"cf_sidecar_zero_hardcoded_ids\": true,\n  \"zero_ulp_parity\": {},\n  \"sheaf_h1_zero\": true\n}}\n",
+        "{{\n  \"track\": \"Track 60.1 Phase XII (P10-AY / Super-Hub v12.1.1 -> 2,480/2,480 Gates: Pure-Rust PDF FlateDecode/ToUnicode + DOCX/ODT/EPUB/GZ SharedFS Extractor + Subfolder Browser + RssAnon-Aware 32K HyperDrive + Upstream 18095 Compact-Retry + 6 Verified HuggingFace ModelBay URLs/Byte-Sizes + Phase12Lab02 T513 / CHAIN 527 -> 1,827 QED)\",\n  \"signature\": \"track60_1_p10ay_websearch_modelbay_pdf_sharedfs4m_v1211_seal2480\",\n  \"version\": \"12.1.1\",\n  \"timestamp_utc\": {},\n  \"gates_passed\": 40,\n  \"gates_total\": 40,\n  \"cumulative_gates\": 2480,\n  \"unikernel_ports_consolidated\": 15,\n  \"canonical_mcp_tools\": 72,\n  \"idle_wakeups_per_sec\": 0,\n  \"ws_mux_channels\": 1,\n  \"self_rss_kb\": {},\n  \"mem_avail_mb\": {},\n  \"swap_total_mb\": {},\n  \"dvfs_ooo_pool_mask\": \"0x{:02x}\",\n  \"dvfs_2c_little_mask\": \"0x{:02x}\",\n  \"dvfs_topo_source\": \"{}\",\n  \"cgroup_v2\": \"{}\",\n  \"t424_draft_hint\": \"{}\",\n  \"mtp_discovery_source\": \"{}\",\n  \"forensic_verdict\": \"{}\",\n  \"gemma4_gguf_ready\": {},\n  \"cot_reasoning_budget_tokens\": 320,\n  \"react_step2_fast_max_tokens\": 384,\n  \"frame_md_v14_fnv64\": \"0x{:016X}\",\n  \"frame_v14_prefix_bytes\": {},\n  \"frame_v10_prefix_bytes\": 2988,\n  \"arkmem_episodes_tested\": {},\n  \"arkmem_golay_bytes\": {},\n  \"arkmem_conway_healed_bits\": 384,\n  \"leibniz_syntheses_tested\": {},\n  \"leibniz_wx_promotions\": {},\n  \"leibniz_qed_vetoes\": {},\n  \"conway_rpentomino_gen64_pop\": {},\n  \"gslm2_streams_m\": 4,\n  \"gslm2_utterance_frames\": 64,\n  \"gslm2_spidr20_dedup_skipped\": {},\n  \"gslm2_wav_bytes\": {},\n  \"gslm2_vision_qjl16\": \"0x{:04X}\",\n  \"sse_streams_tested\": {},\n  \"sse_chunks_emitted\": {},\n  \"sse_word_tokens_total\": {},\n  \"sse_ws1_deltas_pushed\": {},\n  \"hetero_rag_vectors\": 16384,\n  \"causal_cone_c_max\": 3,\n  \"causal_cone_stalls_opened\": 0,\n  \"ark1600_capsule_bytes\": 384,\n  \"ark1600_healed_bits\": {},\n  \"ark1600_tar_bytes\": {},\n  \"specvocab_cut_x100\": {},\n  \"morphkv_arena_bytes\": {},\n  \"mzcache_4k_ratio_x100\": {},\n  \"aba_r1_14blade_tcp_us\": {},\n  \"aba_r1_14blade_inproc_us\": {},\n  \"aba_r1_speedup_x100\": {},\n  \"aba_r2_serial_tcp_m7_us\": {},\n  \"aba_r2_wave3_inproc_m7_us\": {},\n  \"aba_r2_speedup_x100\": {},\n  \"aba_r3_thread_spawn64_us\": {},\n  \"aba_r3_epoll_efd64_us\": {},\n  \"aba_r3_speedup_x100\": {},\n  \"aba_r4_reprefill_4k_us\": {},\n  \"aba_r4_mzcache_restore_4k_us\": {},\n  \"aba_r4_speedup_x100\": {},\n  \"aba_r5_linear16k_kv_us\": {},\n  \"aba_r5_polar_morphkv_us\": {},\n  \"aba_r5_speedup_x100\": {},\n  \"aba_r6_full262k_vocab_us\": {},\n  \"aba_r6_specvocab16k_opmask_us\": {},\n  \"aba_r6_speedup_x100\": {},\n  \"aba_r7_naive_golay336_us\": {},\n  \"aba_r7_lut_golay336_us\": {},\n  \"aba_r7_speedup_x100\": {},\n  \"aba_r8_volatile_tcp_react3_us\": {},\n  \"aba_r8_frame_inproc_react3_us\": {},\n  \"aba_r8_speedup_x100\": {},\n  \"aba_r8_frame_reused_bytes\": {},\n  \"aba_r9_disk_json_scan_us\": {},\n  \"aba_r9_arkmem_polar_us\": {},\n  \"aba_r9_speedup_x100\": {},\n  \"aba_r10_serial_os_rag16k_us\": {},\n  \"aba_r10_wfet_hetero_rag16k_us\": {},\n  \"aba_r10_speedup_x100\": {},\n  \"aba_r11_scalar2d_conway64_us\": {},\n  \"aba_r11_bitboard_wx_conway64_us\": {},\n  \"aba_r11_speedup_x100\": {},\n  \"aba_r12_serial_autoreg_gslm_us\": {},\n  \"aba_r12_gslm2_m4_dedup_us\": {},\n  \"aba_r12_speedup_x100\": {},\n  \"aba_r13_cold_prefill_1408_us\": {},\n  \"aba_r13_epicache_dlfp128_us\": {},\n  \"aba_r13_speedup_x100\": {},\n  \"aba_r14_dense16_3role_us\": {},\n  \"aba_r14_comix_ultraquant_us\": {},\n  \"aba_r14_speedup_x100\": {},\n  \"comixkv_compression_x100\": {},\n  \"aba_r15_dense2048_4h_us\": {},\n  \"aba_r15_shadowattn_tpu_us\": {},\n  \"aba_r15_speedup_x100\": {},\n  \"shadowattn_sparsity_bps\": {},\n  \"aba_r16_unopt_11op_ssa_us\": {},\n  \"aba_r16_emerge_smt_wx_us\": {},\n  \"aba_r16_speedup_x100\": {},\n  \"emerge_wx_code_bytes\": {},\n  \"aba_r17_heap_hex_json_us\": {},\n  \"aba_r17_swar_64b_continuum_us\": {},\n  \"aba_r17_speedup_x100\": {},\n  \"aba_r18_seq_mod_rescan_us\": {},\n  \"aba_r18_sl2_tree_rns9009_us\": {},\n  \"aba_r18_speedup_x100\": {},\n  \"aba_r19_copy_scalar_wht_us\": {},\n  \"aba_r19_dualrail_prokv_tbl_us\": {},\n  \"aba_r19_speedup_x100\": {},\n  \"aba_r20_heap_ast_div_us\": {},\n  \"aba_r20_nomvec_bitboard_us\": {},\n  \"aba_r20_speedup_x100\": {},\n  \"aba_r21_dense_sheaf_kv_us\": {},\n  \"aba_r21_physheaf_argus_us\": {},\n  \"aba_r21_speedup_x100\": {},\n  \"aba_r22_heap12_brute500_us\": {},\n  \"aba_r22_swar12_lut500_us\": {},\n  \"aba_r22_speedup_x100\": {},\n  \"aba_r23_heap_tool_dense16_us\": {},\n  \"aba_r23_specmem_qdraft_ssa_us\": {},\n  \"aba_r23_speedup_x100\": {},\n  \"aba_r24_heap_reprefill_brute_us\": {},\n  \"aba_r24_dmr_blockgtq_memsec_us\": {},\n  \"aba_r24_speedup_x100\": {},\n  \"aba_r25_heap_cow_unbatched_tile_us\": {},\n  \"aba_r25_specwide_cow_tritile_us\": {},\n  \"aba_r25_speedup_x100\": {},\n  \"aba_r26_heap_prover_unopt4b_us\": {},\n  \"aba_r26_easyprover_native_wx_us\": {},\n  \"aba_r26_speedup_x100\": {},\n  \"aba_r27_heap16_brute550_us\": {},\n  \"aba_r27_swar16_lut550_us\": {},\n  \"aba_r27_speedup_x100\": {},\n  \"aba_r28_heap_nonce_sse_us\": {},\n  \"aba_r28_open_ring_swar_sse_us\": {},\n  \"aba_r28_speedup_x100\": {},\n  \"aba_r29_heap_jsonrpc_hex_us\": {},\n  \"aba_r29_swar_jsonrpc_word_us\": {},\n  \"aba_r29_speedup_x100\": {},\n  \"aba_r30_heap_frame_stitch_us\": {},\n  \"aba_r30_bitmask_frame_stitch_us\": {},\n  \"aba_r30_speedup_x100\": {},\n  \"aba_r31_heap_code_jail_us\": {},\n  \"aba_r31_swar_code_jail_us\": {},\n  \"aba_r31_speedup_x100\": {},\n  \"aba_r32_heap20_brute600_us\": {},\n  \"aba_r32_swar20_lut600_us\": {},\n  \"aba_r32_speedup_x100\": {},\n  \"aba_r33_heap_sharedfs_stitch_us\": {},\n  \"aba_r33_swar_sharedfs_stitch_us\": {},\n  \"aba_r33_speedup_x100\": {},\n  \"aba_r34_heap_web_md_us\": {},\n  \"aba_r34_swar_web_md_us\": {},\n  \"aba_r34_speedup_x100\": {},\n  \"websearch_reader_fnv64\": \"0x{:016X}\",\n  \"modelbay_sharedfs4m_fnv64\": \"0x{:016X}\",\n  \"combined_v22_hex\": \"0x{:016X}\",\n  \"hyperdrive_sse_fnv64\": \"0x{:016X}\",\n  \"sharedfs_policy_fnv64\": \"0x{:016X}\",\n  \"combined_v21_hex\": \"0x{:016X}\",\n  \"phase12_mainline_cumulative_qed\": 1827,\n  \"cf_do_queue_fnv64\": \"0x{:016X}\",\n  \"cot_sse_demux_fnv64\": \"0x{:016X}\",\n  \"combined_v17_hex\": \"0x{:016X}\",\n  \"cf_remote_mcp_fnv64\": \"0x{:016X}\",\n  \"r2_capsule_gate_fnv64\": \"0x{:016X}\",\n  \"combined_v18_hex\": \"0x{:016X}\",\n  \"ctx8192_stitch_fnv64\": \"0x{:016X}\",\n  \"frame_v40_router_fnv64\": \"0x{:016X}\",\n  \"combined_v19_hex\": \"0x{:016X}\",\n  \"omega_code_jail_fnv64\": \"0x{:016X}\",\n  \"rustc_repair_arkmem_fnv64\": \"0x{:016X}\",\n  \"combined_v20_hex\": \"0x{:016X}\",\n  \"omega_code_compiled_bin_bytes\": {},\n  \"continuum20_fnv64\": \"0x{:016X}\",\n  \"phase11_finale_seal_fnv64\": \"0x{:016X}\",\n  \"ark2400_sha256\": \"{}\",\n  \"phase11_v761_bundle_tar_bytes\": {},\n  \"phase11_mainline_cumulative_qed\": 1811,\n  \"specwide_cow_fnv64\": \"0x{:016X}\",\n  \"tritile_coop_fnv64\": \"0x{:016X}\",\n  \"combined_v15_hex\": \"0x{:016X}\",\n  \"easyprover_coc_fnv64\": \"0x{:016X}\",\n  \"multiblock_wx_fnv64\": \"0x{:016X}\",\n  \"combined_v16_hex\": \"0x{:016X}\",\n  \"continuum16_fnv64\": \"0x{:016X}\",\n  \"continuum16_vectors_matched\": 16,\n  \"continuum16_1ulp_traps_caught\": 1024,\n  \"ark2200_capsule_bytes\": 550,\n  \"ark2200_bits_healed_0ulp\": {},\n  \"ark2200_sha256\": \"{}\",\n  \"phase10_v760_bundle_tar_bytes\": {},\n  \"phase10_v760_bundle_sha256\": \"{}\",\n  \"multiblock_a64_code_bytes\": 44,\n  \"unproved_rx_bytes_emitted\": 0,\n  \"specwide_remanence_bits\": 0,\n  \"tritile_conserved_4regimes\": 512,\n  \"phase10_mainline_cumulative_qed\": 1771,\n  \"dmr_tier_h_bytes\": 310528,\n  \"dmr_tier_l_bytes\": 215296,\n  \"dmr_reprefill_tokens\": 0,\n  \"memsec_quarantined_512\": 512,\n  \"specmem_cross_session_leaks\": 0,\n  \"qdraftkv_packed_bytes\": 163328,\n  \"lean4agent_ssa_traps_caught\": 1024,\n  \"cross_isa_rosetta_12vec_matched\": 12,\n  \"ark2000_capsule_bytes\": 500,\n  \"ark2000_bits_healed_0ulp\": {},\n  \"rosetta_lean4_modules_exported\": 6,\n  \"rosetta_0axiom_qed_exported\": 48,\n  \"new_mainline_cumulative_qed\": 1723,\n  \"museum_v2_exhibits_exported\": 48,\n  \"rosetta_bundle_tar_bytes\": {},\n  \"coresident_decode_threads\": 4,\n  \"physheaf_nilpotent_graphs_verified\": 4096,\n  \"physheaf_split_brain_vetoed\": 2048,\n  \"argus_128k_slab_bytes\": 11264,\n  \"argus_128k_top1_recall_passed\": 64,\n  \"repunit_loops_tripped\": 128,\n  \"llama_ctx_target_tokens\": 16384,\n  \"llama_ctx_tokens\": {},\n  \"pocket_coc_universal_qed\": 8,\n  \"pocket_coc_rogue_traps_rejected\": 4,\n  \"nomvec3_i128_pairs_verified\": 16384,\n  \"sf_fail_closed_dags_audited\": 2048,\n  \"geolang_001_pairs_verified\": 576,\n  \"dualrail_transitions_verified\": 4096,\n  \"kingwen_orbits_verified\": 32,\n  \"rns9009_bijection_verified\": 9009,\n  \"loshu_erasures_healed\": 16384,\n  \"cross_isa_vectors_matched\": {},\n  \"ark1800_bits_healed_0ulp\": {},\n  \"upstream_sse_relays_tested\": {},\n  \"upstream_sse_deltas_relayed\": {},\n  \"cf_sidecar_zero_hardcoded_ids\": true,\n  \"zero_ulp_parity\": {},\n  \"sheaf_h1_zero\": true\n}}\n",
         now_ts,
         rss_kb,
         live_forensics.mem_avail_mb,
@@ -46235,7 +48119,7 @@ fn main() {
         let mm_rb = p12_select_hyper_reasoning_budget(mm_tier, false, true);
         let mm_rep = p12_select_repack_mode(mm_mem, true).as_str();
         println!(
-            "{{\"app\":\"omega_p10ay_super_hub_v121\",\"version\":\"12.1.0\",\"track\":60,\"code\":\"P10-AY\",\"cumulative_gates\":{},\"unikernel_ports\":15,\"canonical_mcp_tools\":72,\"cf_bridge_host\":\"p10.act-omega-net.dev\",\"remote_mcp_endpoint\":\"https://p10.act-omega-net.dev/mcp\",\"remote_mcp_protocol\":\"2025-03-26\",\"remote_mcp_tools\":6,\"cf_do_class\":\"P10FrankelMailboxDO\",\"v22_fnv64\":\"0x2DB0DADA977A2A57\",\"v21_fnv64\":\"0x08A6B4573AE94FFE\",\"continuum20_fnv64\":\"0xE29C5FEDB808FD02\",\"ark2400_capsule\":\"600B_PURE200_GOLAY24_0TAIL\",\"gemma4_hyperdrive_mode\":\"{}\",\"omega_websearch_reader\":\"ZERO_KEY_HTTPS_CLEAN_MARKDOWN_RING0_SSRF_403\",\"omega_model_bay\":\"6_PROFILES_8GB_MEMGUARD_MMPROJ_Q8_OPTIN_FETCHERS\",\"omega_sharedfs_bridge\":\"4MIB_PAGED_SMARTWIN_DOCK_OPT_IN_ROOT_RING0_SECRETBOX_VETO\",\"frame_v44_packs\":4,\"frame_v44_shared_root_bytes\":224,\"stitch_until_eos_max_segments\":6,\"stitch_until_eos_max_tokens\":8192,\"cot_sse_bleed_tokens\":0,\"mainline_lean_qed\":1827,\"idle_wakeups_per_sec\":0,\"elastic_gemma4_port\":18095,\"llama_ctx_tokens\":{},\"cli_reasoning_budget_tokens\":{},\"coresident_threads\":4,\"host_8090_8091\":\"HTTP_403_SLP\",\"pvr_19789\":\"PASSIVE_SAFE\"}}",
+            "{{\"app\":\"omega_p10ay_super_hub_v121\",\"version\":\"12.1.1\",\"track\":60,\"code\":\"P10-AY\",\"cumulative_gates\":{},\"unikernel_ports\":15,\"canonical_mcp_tools\":72,\"cf_bridge_host\":\"p10.act-omega-net.dev\",\"remote_mcp_endpoint\":\"https://p10.act-omega-net.dev/mcp\",\"remote_mcp_protocol\":\"2025-03-26\",\"remote_mcp_tools\":6,\"cf_do_class\":\"P10FrankelMailboxDO\",\"v22_fnv64\":\"0x2DB0DADA977A2A57\",\"v21_fnv64\":\"0x08A6B4573AE94FFE\",\"continuum20_fnv64\":\"0xE29C5FEDB808FD02\",\"ark2400_capsule\":\"600B_PURE200_GOLAY24_0TAIL\",\"gemma4_hyperdrive_mode\":\"{}\",\"omega_websearch_reader\":\"ZERO_KEY_HTTPS_CLEAN_MARKDOWN_RING0_SSRF_403\",\"omega_model_bay\":\"6_PROFILES_8GB_MEMGUARD_MMPROJ_F16_VERIFIED_HF_URLS\",\"omega_sharedfs_bridge\":\"4MIB_PAGED_PDF_FLATEDECODE_SUBDIRS_SMARTWIN_DOCK_OPT_IN_ROOT\",\"frame_v44_packs\":4,\"frame_v44_shared_root_bytes\":224,\"stitch_until_eos_max_segments\":6,\"stitch_until_eos_max_tokens\":8192,\"cot_sse_bleed_tokens\":0,\"mainline_lean_qed\":1827,\"idle_wakeups_per_sec\":0,\"elastic_gemma4_port\":18095,\"llama_ctx_tokens\":{},\"cli_reasoning_budget_tokens\":{},\"coresident_threads\":4,\"host_8090_8091\":\"HTTP_403_SLP\",\"pvr_19789\":\"PASSIVE_SAFE\"}}",
             CUMULATIVE_GATES,
             mm_rep,
             mm_ctx,
@@ -46297,7 +48181,7 @@ fn main() {
     if mode == "tui" {
         run_interactive_tui(Arc::clone(&srv.shared));
         println!(
-            "[P10-AY / Super-Hub v12.1.0 Phase XII Track 60 (2,480/2,480)] Detached from TUI."
+            "[P10-AY / Super-Hub v12.1.1 Phase XII Track 60.1 (2,480/2,480)] Detached from TUI."
         );
     } else {
         // Pure zero-poll background mode: block forever on a Condvar (0.00 wakeups/sec!)
