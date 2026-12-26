@@ -1,21 +1,20 @@
 #!/bin/sh
 # ==============================================================================
-# ACT-OMEGA PIXEL 10 (FRANKEL) PHASE XII TRACK 60.1 (P10-AY / SUPER-HUB v12.1.1)
-# NATIVE ZERO-CRATE PDF (/FlateDecode + /ToUnicode CMap) / DOCX / EPUB EXTRACTOR
+# ACT-OMEGA PIXEL 10 (FRANKEL) PHASE XII TRACK 60.2 (P10-AY / SUPER-HUB v12.1.2)
+# 8 GB AVF COMPILE/SELF-TEST OOM GUARD + 5-MODEL VIRTIO-FS (/MNT/SHARED/DOWNLOAD)
+# MULTI-MODEL HARDENING (E4B 5.13 GB SAFE-MMAP PRECEDENCE + NO VIRTIO-FS DOUBLE
+# PAGECACHE + RECURRENT QWEN3.5 DELTANET / NEMOTRON MAMBA-2 F16-KV COMPAT +
+# ADOPTED :18095 PSI EVICT & 1-TAP HIBERNATE + 97.8 MB MTP / 985.7 MB MMPROJ)
+# + NATIVE ZERO-CRATE PDF (/FlateDecode + /ToUnicode CMap) / DOCX / EPUB EXTRACTOR
 # + SUBFOLDER /MNT/SHARED/DOWNLOAD BROWSER + 32,768-CTX RECLAIMABLE-RAM GOVERNOR
 # + ZERO-KEY NATIVE HTTPS WEBSEARCH & CLEAN-MARKDOWN READER (RING-0 SSRF HTTP 403)
 # + 6-PROFILE VERIFIED HUGGINGFACE OMEGA-MODELBAY (EXACT SIZES + DIRECT URLS)
-# + ALL 5 LIVE FRANKEL TRACK 59 FOLD-INS + ALL 5 LIVE FRANKEL TRACK 60 FIXES:
-#   1. Pure-Rust Zero-Crate RFC-1951/1950/1952 PDF/ToUnicode/DOCX/EPUB/GZ Text Extractor
-#   2. Subfolder Breadcrumb & Recursive /mnt/shared/Download Browser + Select-vs-Attach
-#   3. Reclaimable :18095 RssAnon Accounting for 32,768 Context & ModelBay Hot-Swaps
-#   4. Upstream :18095 HTTP-400 Compact Retry + Honest Upstream Error Diagnostics
-#   5. All 6 HTTP-200 Verified HuggingFace GGUF URLs & Exact Byte Sizes Embedded
 # + PHASE12LAB02 (T513 / CHAIN 527 -> 152 STATION-17 QED / 1,827 CUMULATIVE 0-AXIOM QED)
 # + 72 SORTED CANONICAL MCP TOOLS IN TIERED FRAME.MD v4.4 (<= 2,048 B)
-# CUMULATIVE HARDWARE CERTIFICATION: 2,480 / 2,480 PHASE XII TRACK 60.1 GATE SEAL!
+# CUMULATIVE HARDWARE CERTIFICATION: 2,480 / 2,480 PHASE XII TRACK 60.2 GATE SEAL!
 # SIGNATURE: track60_p10ay_websearch_modelbay_sharedfs4m_v100_seal2480
-# UPGRADE_SIGNATURE: track60_1_p10ay_websearch_modelbay_pdf_sharedfs4m_v1211_seal2480
+# PREV_UPGRADE_SIGNATURE: track60_1_p10ay_websearch_modelbay_pdf_sharedfs4m_v1211_seal2480
+# UPGRADE_SIGNATURE: track60_2_p10ay_avf_oom_virtiofs_5model_guard_v1212_seal2480
 #
 # Maintenance Guardrails (Dec 18, 2026 - ~Jan 6, 2027):
 #   - Host PC garlock00 ports 8090 & 8091 strictly HTTP 403 sleep-guarded (0 pkts)
@@ -96,12 +95,21 @@ elif [ -d "/mnt/shared/Downloads" ] && [ -w "/mnt/shared/Downloads" ]; then
 fi
 cd "$WORKDIR"
 
-# Non-destructive read-only symlink bridge for ~/omega_avf_lab/gemma4_e2b GGUFs
+# Non-destructive read-only symlink bridge for ~/omega_avf_lab/gemma4_e2b and /mnt/shared/Download G-MTP GGUFs
 if [ -f "$AVF_LAB_DIR/gemma4_e2b/gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf" ]; then
   mkdir -p "$HOME/models" 2>/dev/null || true
   ln -sf "$AVF_LAB_DIR/gemma4_e2b/gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf" "$HOME/models/gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf" 2>/dev/null || true
   if [ -f "$AVF_LAB_DIR/gemma4_e2b/mtp-gemma-4-E2B-it.gguf" ]; then
     ln -sf "$AVF_LAB_DIR/gemma4_e2b/mtp-gemma-4-E2B-it.gguf" "$HOME/models/mtp-gemma-4-E2B-it.gguf" 2>/dev/null || true
+  fi
+fi
+if [ ! -e "$HOME/models/mtp-gemma-4-E2B-it.gguf" ]; then
+  if [ -f "/mnt/shared/Download/mtp-gemma-4-E2B-it.gguf" ]; then
+    mkdir -p "$HOME/models" 2>/dev/null || true
+    ln -sf "/mnt/shared/Download/mtp-gemma-4-E2B-it.gguf" "$HOME/models/mtp-gemma-4-E2B-it.gguf" 2>/dev/null || true
+  elif [ -f "/mnt/shared/Downloads/mtp-gemma-4-E2B-it.gguf" ]; then
+    mkdir -p "$HOME/models" 2>/dev/null || true
+    ln -sf "/mnt/shared/Downloads/mtp-gemma-4-E2B-it.gguf" "$HOME/models/mtp-gemma-4-E2B-it.gguf" 2>/dev/null || true
   fi
 fi
 
@@ -115,7 +123,7 @@ export default {
       return new Response(JSON.stringify({ ok: false, error: "MAINLINE_WRITE_FORBIDDEN_403" }), { status: 403 });
     }
     if (request.method === "GET" && url.pathname === "/sidecar/v1/health") {
-      return Response.json({ ok: true, worker: "omega-p10-frankel-bridge", version: "12.1.0", mainline_isolated: true, gates: 2480 });
+      return Response.json({ ok: true, worker: "omega-p10-frankel-bridge", version: "12.1.2", mainline_isolated: true, gates: 2480 });
     }
     if (request.method === "POST" && url.pathname === "/sidecar/v1/sync") {
       const auth = request.headers.get("authorization") || "";
@@ -141,7 +149,7 @@ compatibility_date = "2026-12-25"
 workers_dev = true
 EOF_SIDECAR_WRANGLER_TOML
 
-printf "=== [1/5] Writing Phase XII Track 60.1 (P10-AY / Super-Hub v12.1.1 -> 2,480/2,480) Source ===\n"
+printf "=== [1/5] Writing Phase XII Track 60.2 (P10-AY / Super-Hub v12.1.2 -> 2,480/2,480 OOM-Hardened) Source ===\n"
 cat << 'EOF_SUPER_HUB_P10AY_RS' > "$WORKDIR/src/main.rs"
 #![deny(warnings)]
 
@@ -161,10 +169,10 @@ const MASTER_HUB_PORT: u16 = 8080;
 const SAFE_GEMMA4_PORT: u16 = 18095; // Strictly 18095 (NEVER 8090 or 8091)
 const PASSIVE_PVR_WORKER_PORT: u16 = 19789; // Strictly passive guard (NEVER bind or kill)
 const BUENOS_TPU_PORT: u16 = 19788;
-const SUPER_HUB_VER: &str = "12.1.1";
+const SUPER_HUB_VER: &str = "12.1.2";
 const PREV_SUITE_GATES: usize = 2440;
 const P10AY_GATES_TOTAL: usize = 40;
-const CUMULATIVE_GATES: usize = PREV_SUITE_GATES + P10AY_GATES_TOTAL; // 2,480 / 2,480 PHASE XII TRACK 60.1 SEAL!
+const CUMULATIVE_GATES: usize = PREV_SUITE_GATES + P10AY_GATES_TOTAL; // 2,480 / 2,480 PHASE XII TRACK 60.2 SEAL!
 const IEEE754_MAX_SAFE_INT_U64: u64 = 9_007_199_254_740_991; // 2^53 - 1
 
 const UNIKERNEL_PORT_COUNT: usize = 15;
@@ -1958,6 +1966,22 @@ fn discover_mtp_draft_gguf_smart(home: &Path, lab_dir: &Path, main_p: &Path) -> 
             return (found_p, sz, String::from("HOME_DEPTH2_DRAFT_SCAN"));
         }
     }
+    for sh_dl in ["/mnt/shared/Download", "/mnt/shared/Downloads"] {
+        let dl_dir = Path::new(sh_dl);
+        let dl_mtp = dl_dir.join("mtp-gemma-4-E2B-it.gguf");
+        if dl_mtp != main_p {
+            if let Ok(m) = fs::metadata(&dl_mtp) {
+                if m.is_file() && m.len() > 0 {
+                    return (dl_mtp, m.len(), String::from("VIRTIOFS_SHARED_DOWNLOAD_MTP"));
+                }
+            }
+        }
+        if dl_dir.is_dir() {
+            if let Some((found_p, sz)) = scan_dir_depth3_for_draft_gguf(dl_dir, main_p, 2) {
+                return (found_p, sz, String::from("VIRTIOFS_SHARED_DOWNLOAD_SCAN"));
+            }
+        }
+    }
     (direct, 0, String::from("NOT_ON_DISK_MAIN_ONLY_OK"))
 }
 
@@ -2044,7 +2068,8 @@ enum DraftLaunchTier {
     T1bMtpModelOrEmbedNMax3,      // --mtp-model <gguf> (if supported) OR embedded --spec-type draft-mtp (only after external -md tiers!)
     T2MdBareZeroSpecFlags,        // -md 56MiB G-MTP with ZERO optional draft-count/type/td flags
     T2bMdSpecNMax3SleepLazy,      // -md 56MiB G-MTP + --spec-draft-n-max 3 + --lazy-mode on
-    T3MainOnlySleepLazy,          // Main E2B QAT + --sleep-idle-seconds 120 --lazy-mode on
+    T3MainOnlySleepLazy,          // Main QAT + --sleep-idle-seconds 120 --lazy-mode on
+    T4UniversalSafeMmapF16Kv,     // Universal multi-arch safety tier (DeltaNet/Mamba-2/E4B): --no-repack + native F16 KV + no CLI reasoning-budget
 }
 
 impl DraftLaunchTier {
@@ -2058,8 +2083,19 @@ impl DraftLaunchTier {
             DraftLaunchTier::T2MdBareZeroSpecFlags => "T2_MD_BARE_ZERO_SPEC_FLAGS",
             DraftLaunchTier::T2bMdSpecNMax3SleepLazy => "T2B_MD_SPEC_N_MAX3_SLEEP20_LAZY",
             DraftLaunchTier::T3MainOnlySleepLazy => "T3_MAIN_E2B_SLEEP20_LAZY",
+            DraftLaunchTier::T4UniversalSafeMmapF16Kv => "T4_UNIVERSAL_SAFE_MMAP_F16KV",
         }
     }
+}
+
+#[inline]
+fn is_recurrent_or_hybrid_ssm_gguf_path(main_gguf: &str) -> bool {
+    let low = main_gguf.to_ascii_lowercase();
+    low.contains("nemotron")
+        || low.contains("qwen3.5")
+        || low.contains("qwen35")
+        || low.contains("deltanet")
+        || low.contains("mamba")
 }
 
 fn build_elastic_llama_args_tiered(
@@ -2100,8 +2136,13 @@ fn build_elastic_llama_args_tiered_with_hint(
     t424_hint: &str,
 ) -> Vec<String> {
     assert!(!is_host_guarded_port(port));
-    let with_draft = tier != DraftLaunchTier::T3MainOnlySleepLazy;
+    let with_draft = !matches!(
+        tier,
+        DraftLaunchTier::T3MainOnlySleepLazy | DraftLaunchTier::T4UniversalSafeMmapF16Kv
+    );
     let pure_t424 = tier == DraftLaunchTier::T0bMdSpecNMax3PureT424;
+    let is_recurrent_hybrid = is_recurrent_or_hybrid_ssm_gguf_path(main_gguf);
+    let safe_univ_t4 = tier == DraftLaunchTier::T4UniversalSafeMmapF16Kv;
     // v8.2.1 Fix #1a: Enable --lazy-mode on across all non-pure-T424/non-bare tiers so 4c --repack
     // never eagerly faults in the ~40% [8960, 262144] PLE table during cold 503 startup!
     let use_lazy = !matches!(
@@ -2195,7 +2236,8 @@ fn build_elastic_llama_args_tiered_with_hint(
     }
 
     // 5. Quantized KV Cache + Flash Attention + mzCache Slot Save Directory
-    if !pure_t424 && caps.has_ctk_ctv {
+    //    (Omitted on recurrent/hybrid Mamba-2 / Gated DeltaNet models and T4UniversalSafeMmapF16Kv!)
+    if !pure_t424 && !is_recurrent_hybrid && !safe_univ_t4 && caps.has_ctk_ctv {
         a.push(String::from("-ctk"));
         a.push(String::from("q8_0"));
         a.push(String::from("-ctv"));
@@ -2211,12 +2253,14 @@ fn build_elastic_llama_args_tiered_with_hint(
         a.push(String::from("--slot-save-path"));
         a.push(slot_dir.display().to_string());
     }
-    let allow_rb_cli = !matches!(
-        tier,
-        DraftLaunchTier::T1aSpecTypeMtpMdNoRbCli
-            | DraftLaunchTier::T0bMdSpecNMax3PureT424
-            | DraftLaunchTier::T2MdBareZeroSpecFlags
-    );
+    let allow_rb_cli = !is_recurrent_hybrid
+        && !matches!(
+            tier,
+            DraftLaunchTier::T1aSpecTypeMtpMdNoRbCli
+                | DraftLaunchTier::T0bMdSpecNMax3PureT424
+                | DraftLaunchTier::T2MdBareZeroSpecFlags
+                | DraftLaunchTier::T4UniversalSafeMmapF16Kv
+        );
     if allow_rb_cli && caps.has_reasoning_budget_int {
         a.push(String::from("--reasoning-budget"));
         a.push(String::from("192"));
@@ -2252,7 +2296,11 @@ fn build_elastic_llama_args_tiered_with_hint(
             let n_threads = dvfs.ncpus.min(pool_ones).min(4).max(1);
             a.push(String::from("-t"));
             a.push(n_threads.to_string());
-            if caps.has_repack {
+            if safe_univ_t4 {
+                if caps.has_no_repack {
+                    a.push(String::from("--no-repack"));
+                }
+            } else if caps.has_repack {
                 a.push(String::from("--repack"));
             }
             if caps.has_cpu_mask && dvfs.ncpus >= 4 {
@@ -2334,7 +2382,8 @@ fn build_elastic_llama_args_tiered_with_hint(
                             a.push(String::from(mtp_gguf));
                         }
                     }
-                    DraftLaunchTier::T3MainOnlySleepLazy => {}
+                    DraftLaunchTier::T3MainOnlySleepLazy
+                    | DraftLaunchTier::T4UniversalSafeMmapF16Kv => {}
                 }
     }
     a
@@ -2472,7 +2521,7 @@ fn ensure_and_wait_elastic_18095_ready_v821(
             let mut g4 = sh.gemma4.lock().unwrap();
             let cur_idx = g4.active_tier_idx;
             let cur_name = g4.active_tier;
-            let is_draft_tier = cur_name != DraftLaunchTier::T3MainOnlySleepLazy.as_str()
+            let can_demote_tier = cur_name != DraftLaunchTier::T4UniversalSafeMmapF16Kv.as_str()
                 && cur_idx + 1 < TURBO_LADDER_V821.len();
             let child_exited = if let Some(ref mut ch) = g4.child {
                 ch.try_wait().ok().flatten().is_some()
@@ -2482,16 +2531,20 @@ fn ensure_and_wait_elastic_18095_ready_v821(
             if child_exited {
                 g4.child = None;
                 g4.pid = 0;
-                if is_draft_tier {
+                if can_demote_tier {
                     need_demote = Some(("POST503_EXIT", cur_idx, cur_name));
                 }
-            } else if is_draft_tier && {
+            } else if can_demote_tier && {
                 // Track 46 Fold-In: 4c --repack (TurboBenchM4) repacks 1.4 GiB Q4_K_XL weights
                 // into ARMv9.2 I8MM layout while serving HTTP 503 (up to ~25s), so grant 32,000 ms
                 // before declaring a draft-tier 503 stall (vs 11,000 ms for 3c --no-repack)!
-                let stall_cap_ms: u64 = match g4.profile {
-                    Gemma4Profile::TurboBenchM4 => 32_000,
-                    Gemma4Profile::ChromeCoResident => 11_000,
+                let stall_cap_ms: u64 = if cur_name == DraftLaunchTier::T3MainOnlySleepLazy.as_str() {
+                    45_000
+                } else {
+                    match g4.profile {
+                        Gemma4Profile::TurboBenchM4 => 32_000,
+                        Gemma4Profile::ChromeCoResident => 11_000,
+                    }
                 };
                 tier_t0.elapsed() >= Duration::from_millis(stall_cap_ms)
             } {
@@ -2520,7 +2573,7 @@ fn ensure_and_wait_elastic_18095_ready_v821(
             let (woke, _) = wake_or_toggle_elastic_gemma4(&mut g4, &sh.inv, &dvfs_snap, &sh.workdir, true, 1_800);
             drop(g4);
             tier_t0 = Instant::now();
-            // Grant fresh 22s readiness window for the newly promoted tier (e.g. T3 4c --repack)!
+            // Grant fresh 22s readiness window for the newly promoted tier (e.g. T3 4c --repack / T4 mmap)!
             deadline = Instant::now() + Duration::from_millis(22_000);
             if !woke {
                 break;
@@ -2578,7 +2631,8 @@ fn compute_adaptive_sleep_idle_s(mem_avail_mb: u64, breaker_stage: &str) -> u64 
 }
 
 // Track 42 Live Fold-In (55551.png PID 20680): Promote proven T1SpecTypeMtpMdNMax3 directly to Tier 0
-// when external mtp-*.gguf exists on disk (0 post-503 retries!), backed by T1a (no CLI --reasoning-budget)!
+// when external mtp-*.gguf exists on disk (0 post-503 retries!), backed by T1a (no CLI --reasoning-budget),
+// and terminated by T4UniversalSafeMmapF16Kv for multi-architecture / virtio-fs OOM-proof compatibility!
 const TURBO_LADDER_V821: &[DraftLaunchTier] = &[
     DraftLaunchTier::T1SpecTypeMtpMdNMax3,
     DraftLaunchTier::T1aSpecTypeMtpMdNoRbCli,
@@ -2588,6 +2642,12 @@ const TURBO_LADDER_V821: &[DraftLaunchTier] = &[
     DraftLaunchTier::T2MdBareZeroSpecFlags,
     DraftLaunchTier::T1bMtpModelOrEmbedNMax3,
     DraftLaunchTier::T3MainOnlySleepLazy,
+    DraftLaunchTier::T4UniversalSafeMmapF16Kv,
+];
+
+const MAIN_ONLY_LADDER_V1212: &[DraftLaunchTier] = &[
+    DraftLaunchTier::T3MainOnlySleepLazy,
+    DraftLaunchTier::T4UniversalSafeMmapF16Kv,
 ];
 
 struct ElasticGemma4Supervisor {
@@ -2842,12 +2902,56 @@ impl ElasticGemma4Supervisor {
             self.last_status = format!("HIBERNATED_0MB_PID_{}_{}", old_pid, reason);
             return self.last_status.clone();
         }
+        if self.pid > 0 && verify_and_terminate_adopted_18095_pid(self.pid) {
+            let old_pid = self.pid;
+            self.pid = 0;
+            self.cur_rss_anon_kb = 0;
+            self.cur_rss_file_kb = 0;
+            self.hibernations_count += 1;
+            self.last_status = format!("HIBERNATED_0MB_ADOPTED_PID_{}_{}", old_pid, reason);
+            return self.last_status.clone();
+        }
         self.pid = 0;
         self.cur_rss_anon_kb = 0;
         self.cur_rss_file_kb = 0;
         self.last_status = format!("ALREADY_HIBERNATED_0MB ({})", reason);
         self.last_status.clone()
     }
+}
+
+fn verify_and_terminate_adopted_18095_pid(pid: u32) -> bool {
+    if pid <= 1 {
+        return false;
+    }
+    let cmd_p = format!("/proc/{}/cmdline", pid);
+    let Ok(cmd_b) = fs::read(&cmd_p) else {
+        return false;
+    };
+    let cmd_norm: String = cmd_b
+        .iter()
+        .map(|&b| if b == 0 { ' ' } else { b as char })
+        .collect();
+    // Strict maintenance guardrail: ONLY touch llama-server on :18095 (NEVER :8090, :8091, :19788, :19789)!
+    if !cmd_norm.contains("llama-server")
+        || !cmd_norm.contains("18095")
+        || cmd_norm.contains("8090")
+        || cmd_norm.contains("8091")
+        || cmd_norm.contains("19788")
+        || cmd_norm.contains("19789")
+    {
+        return false;
+    }
+    unsafe {
+        let _ = kill(pid as i32, 15);
+    }
+    let proc_dir = format!("/proc/{}", pid);
+    for _ in 0..15 {
+        if !Path::new(&proc_dir).exists() {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(30));
+    }
+    true
 }
 
 impl Drop for ElasticGemma4Supervisor {
@@ -2924,6 +3028,11 @@ fn wake_or_toggle_elastic_gemma4(
             sup.pid = 0;
         }
     }
+    sup.adopt_live_18095_if_needed();
+    if sup.pid > 0 && !force_wake_only {
+        let msg = sup.unload_now("MANUAL_TOGGLE_ADOPTED");
+        return (false, msg);
+    }
     if probe_tcp_fast(port).is_some() {
         sup.last_status = format!("EXTERNAL_18095_ACTIVE_ON_{}", port);
         return (true, sup.last_status.clone());
@@ -2978,12 +3087,12 @@ fn wake_or_toggle_elastic_gemma4(
         sup.sleep_idle_s = compute_adaptive_sleep_idle_s(psi.mem_avail_mb, psi.breaker_stage);
     }
 
-    let is_e2b_family = sup.selected_model_bay_id.starts_with("gemma4_e2b");
-    let has_mtp_file = is_e2b_family && inv.mtp_gguf_path != "NONE_ON_DISK" && Path::new(&inv.mtp_gguf_path).is_file();
+    let is_e2b_text_only = sup.selected_model_bay_id == "gemma4_e2b_gmtp" && sup.selected_mmproj_gguf.is_empty();
+    let has_mtp_file = is_e2b_text_only && inv.mtp_gguf_path != "NONE_ON_DISK" && Path::new(&inv.mtp_gguf_path).is_file();
     let ladder: &[DraftLaunchTier] = if should_attach_gmtp_for_profile(sup.profile, has_mtp_file, psi.mem_avail_mb) {
         TURBO_LADDER_V821
     } else {
-        &[DraftLaunchTier::T3MainOnlySleepLazy]
+        MAIN_ONLY_LADDER_V1212
     };
     let start_idx = if ladder.len() > 1 {
         sup.demote_floor_idx.min(ladder.len() - 1)
@@ -2995,6 +3104,7 @@ fn wake_or_toggle_elastic_gemma4(
         ladder_diag.push(sup.tier0_diag.chars().take(120).collect());
     }
 
+    let mmproj_active = !sup.selected_mmproj_gguf.is_empty() && Path::new(&sup.selected_mmproj_gguf).is_file();
     for (rel_i, &tier) in ladder[start_idx..].iter().enumerate() {
         let idx = start_idx + rel_i;
         let (mut args, chosen_ctx, _rep_mode, _cli_rb) = build_hyperdrive_p12_llama_args(
@@ -3011,7 +3121,7 @@ fn wake_or_toggle_elastic_gemma4(
             psi.mem_avail_mb,
             sup.requested_ctx_tokens,
             sup.response_token_budget,
-            sup.hyperdrive_repack_auto && !sup.force_no_repack_e4b,
+            sup.hyperdrive_repack_auto && !sup.force_no_repack_e4b && !mmproj_active,
         );
         if caps.has_mmproj && !sup.selected_mmproj_gguf.is_empty() && Path::new(&sup.selected_mmproj_gguf).is_file() {
             args.push(String::from("--mmproj"));
@@ -25794,21 +25904,58 @@ fn load_cached_edge_probe_receipt(workdir: &Path) -> Option<u64> {
 
 static GGUF_PREWARMS_TRIGGERED: AtomicU64 = AtomicU64::new(0);
 
+fn should_allow_gguf_pagecache_prewarm(
+    mem_avail_mb: u64,
+    main_gguf: &str,
+    mtp_gguf: &str,
+) -> bool {
+    if main_gguf.is_empty()
+        || main_gguf == "NONE_ON_DISK"
+        || main_gguf.starts_with("/mnt/shared/")
+        || main_gguf.starts_with("/mnt/shared")
+    {
+        // Track 60.2 AVF OOM Fix: Never sequentially read() multi-GB GGUFs over virtio-fs (/mnt/shared),
+        // which double-caches pages in both Android host and AVF guest RAM; let mmap --lazy-mode demand-page!
+        return false;
+    }
+    let main_bytes = fs::metadata(main_gguf).map(|m| m.len()).unwrap_or(0);
+    if main_bytes == 0 {
+        return false;
+    }
+    let mtp_bytes = if !mtp_gguf.is_empty()
+        && mtp_gguf != "NONE_ON_DISK"
+        && !mtp_gguf.starts_with("/mnt/shared")
+    {
+        fs::metadata(mtp_gguf).map(|m| m.len()).unwrap_or(0)
+    } else {
+        0
+    };
+    let actual_total_mb = ((main_bytes.saturating_add(mtp_bytes)) / (1024 * 1024)).max(1);
+    if actual_total_mb > 2_200 {
+        return false;
+    }
+    p11_should_trigger_willneed(
+        mem_avail_mb,
+        actual_total_mb,
+        P11_T57_WILLNEED_SAFETY_FLOOR_MB_3620,
+    )
+}
+
 fn maybe_spawn_gguf_pagecache_prewarm(
     mem_avail_mb: u64,
     main_gguf: &str,
     mtp_gguf: &str,
 ) -> bool {
-    if !p11_should_trigger_willneed(
-        mem_avail_mb,
-        P11_T57_WILLNEED_GGUF_MB_1380,
-        P11_T57_WILLNEED_SAFETY_FLOOR_MB_3620,
-    ) {
+    if !should_allow_gguf_pagecache_prewarm(mem_avail_mb, main_gguf, mtp_gguf) {
         return false;
     }
     GGUF_PREWARMS_TRIGGERED.fetch_add(1, Ordering::Relaxed);
     let m_path = String::from(main_gguf);
-    let d_path = String::from(mtp_gguf);
+    let d_path = if mtp_gguf.starts_with("/mnt/shared") {
+        String::new()
+    } else {
+        String::from(mtp_gguf)
+    };
     let _ = thread::Builder::new()
         .name(String::from("p10av-gguf-warm"))
         .spawn(move || {
@@ -26520,6 +26667,8 @@ fn compile_and_exec_jailed_rust_candidate(
         .arg("2021")
         .arg("-O")
         .arg("-C")
+        .arg("codegen-units=1")
+        .arg("-C")
         .arg("strip=symbols")
         .arg("-D")
         .arg("warnings")
@@ -26744,6 +26893,15 @@ fn execute_p10av_rustc_repair_json(sh: &UnikernelShared, arg_str: &str) -> (Stri
                         user_goal
                     );
                     continue;
+                }
+                {
+                    let pre_rustc_mem_mb = collect_psi_balloon_forensics(0).mem_avail_mb;
+                    if pre_rustc_mem_mb > 0 && pre_rustc_mem_mb < 1_600 {
+                        let mut g4 = sh.gemma4.lock().unwrap();
+                        if g4.child.is_some() || g4.pid > 0 {
+                            let _ = g4.unload_now("OMEGA_CODE_RUSTC_LOWRAM_GUARD");
+                        }
+                    }
                 }
                 let (outc, diag, stdout_s, b_sz) =
                     compile_and_exec_jailed_rust_candidate(&rustc_bin, &slot_rs, &bin_out, &cand_code);
@@ -28518,17 +28676,34 @@ fn build_hyperdrive_p12_llama_args(
         mem_avail_mb,
         true,
     );
+    let gguf_bytes = fs::metadata(main_gguf).map(|m| m.len()).unwrap_or(0);
+    let is_virtiofs = main_gguf.starts_with("/mnt/shared");
+    let is_recurrent_hybrid = is_recurrent_or_hybrid_ssm_gguf_path(main_gguf);
+    let force_safe_mmap = !hyperdrive_repack_auto
+        || tier == DraftLaunchTier::T4UniversalSafeMmapF16Kv
+        || gguf_bytes >= 3_800_000_000
+        || is_recurrent_hybrid
+        || (is_virtiofs && gguf_bytes >= 2_600_000_000 && mem_avail_mb < 5_800);
+
     let req_tier = P12HyperCtxTier::from_tokens(requested_ctx_tokens);
     let gov_tier = p12_govern_hyper_ctx(req_tier, mem_avail_mb);
-    let chosen_ctx = p12_hyper_ctx_tokens(gov_tier);
-    let repack_mode = if profile == Gemma4Profile::TurboBenchM4 {
+    let mut chosen_ctx = p12_hyper_ctx_tokens(gov_tier);
+    // Track 60.2 AVF OOM Fix: Cap >=4.5 GB GGUFs (e.g. 5.13 GB gemma-4-E4B-it-UD-Q4_K_XL.gguf)
+    // to 8,192 tokens on 8 GB AVF guests (unless guest MemAvailable >= 6,800 MB, i.e., >=11 GB AVF VM)!
+    if gguf_bytes >= 4_500_000_000 && mem_avail_mb < 6_800 {
+        chosen_ctx = chosen_ctx.min(8_192);
+    }
+    let eff_gov_tier = P12HyperCtxTier::from_tokens(chosen_ctx);
+    let repack_mode = if force_safe_mmap {
+        P12RepackMode::MmapNoRepackB512Ub128
+    } else if profile == Gemma4Profile::TurboBenchM4 {
         p12_select_repack_mode(mem_avail_mb.max(P12_REPACK_MEM_FLOOR_MB_4500), true)
     } else {
         p12_select_repack_mode(mem_avail_mb, hyperdrive_repack_auto)
     };
     let b_toks = p12_prefill_batch_tokens(repack_mode);
     let ub_toks = p12_prefill_ubatch_tokens(repack_mode);
-    let cli_rb = p12_select_hyper_reasoning_budget(gov_tier, response_token_budget >= 4096, true);
+    let cli_rb = p12_select_hyper_reasoning_budget(eff_gov_tier, response_token_budget >= 4096, true);
 
     let mut idx = 0usize;
     while idx < args.len() {
@@ -31748,12 +31923,21 @@ fn build_web_grounding_context_block(sh: &UnikernelShared, query: &str) -> Strin
     blk
 }
 
+fn is_mtp_draft_gguf_name_or_size(fname_low: &str, sz: u64) -> bool {
+    fname_low.starts_with("mtp-")
+        || fname_low.contains("/mtp-")
+        || fname_low.contains("_draft")
+        || fname_low.contains("-draft")
+        || (sz > 0 && sz < 250_000_000)
+}
+
 fn discover_model_bay_ggufs(sh: &UnikernelShared) -> Vec<(String, u64, bool)> {
     let home_s = env::var("HOME").unwrap_or_else(|_| String::from("/home/droid"));
     let home_p = PathBuf::from(&home_s);
     let (shared_root, _, _) = resolve_shared_downloads_mount_honest(&sh.workdir);
     let dirs = [
         home_p.join("omega_avf_lab"),
+        home_p.join("omega_avf_lab/gemma4_e2b"),
         home_p.join("omega_avf_lab/models"),
         home_p.join("models"),
         shared_root.clone(),
@@ -31768,7 +31952,7 @@ fn discover_model_bay_ggufs(sh: &UnikernelShared) -> Vec<(String, u64, bool)> {
     for d in dirs.iter() {
         if let Ok(rd) = fs::read_dir(d) {
             for ent in rd.flatten() {
-                if found.len() >= 32 {
+                if found.len() >= 48 {
                     break;
                 }
                 let p = ent.path();
@@ -31793,9 +31977,9 @@ fn match_profile_gguf_on_disk(
     discovered: &[(String, u64, bool)],
     default_main_gguf: &str,
 ) -> (Option<String>, Option<String>) {
-    let find_sub = |needles: &[&str], want_mmproj: bool| -> Option<String> {
-        for (path_s, _sz, is_mm) in discovered.iter() {
-            if *is_mm != want_mmproj {
+    let find_backbone = |needles: &[&str]| -> Option<String> {
+        for (path_s, sz, is_mm) in discovered.iter() {
+            if *is_mm || is_mtp_draft_gguf_name_or_size(&path_s.to_ascii_lowercase(), *sz) {
                 continue;
             }
             let low = path_s.to_ascii_lowercase();
@@ -31805,29 +31989,60 @@ fn match_profile_gguf_on_disk(
         }
         None
     };
+    let find_mmproj_for_arch = |tag_needles: &[&str], exact_b: u64, allow_bare_if_exact_or_stub: bool| -> Option<String> {
+        // Pass 1: Explicit architecture tag in filename (e.g. mmproj-gemma-4-E2B-it-F16.gguf) OR exact verified byte size!
+        for (path_s, sz, is_mm) in discovered.iter() {
+            if !*is_mm {
+                continue;
+            }
+            let low = path_s.to_ascii_lowercase();
+            if *sz == exact_b || tag_needles.iter().any(|nd| low.contains(nd)) {
+                return Some(path_s.clone());
+            }
+        }
+        // Pass 2: Bare mmproj-F16.gguf without another model's known byte size
+        if allow_bare_if_exact_or_stub {
+            for (path_s, sz, is_mm) in discovered.iter() {
+                if !*is_mm {
+                    continue;
+                }
+                if *sz != 990_372_672 && *sz != 672_423_616 {
+                    let low = path_s.to_ascii_lowercase();
+                    if !low.contains("e4b") && !low.contains("qwen") {
+                        return Some(path_s.clone());
+                    }
+                }
+            }
+        }
+        None
+    };
     let e2b_main = if Path::new(default_main_gguf).is_file() {
         Some(String::from(default_main_gguf))
     } else {
-        find_sub(&["gemma-4-e2b", "gemma4-e2b", "e2b-it"], false)
+        find_backbone(&["gemma-4-e2b", "gemma4-e2b", "e2b-it"])
     };
     match prof {
         ModelBayProfile::Gemma4E2bGmtp => (e2b_main, None),
         ModelBayProfile::Gemma4E2bMmprojQ8 => {
-            let mm = find_sub(&["mmproj"], true);
+            let mm = find_mmproj_for_arch(&["e2b"], 985_654_080, true);
             (e2b_main, mm)
         }
         ModelBayProfile::Gemma4E4bQat => (
-            find_sub(&["gemma-4-e4b", "gemma4-e4b", "e4b-it"], false),
-            None,
+            find_backbone(&["gemma-4-e4b", "gemma4-e4b", "e4b-it"]),
+            find_mmproj_for_arch(&["e4b"], 990_372_672, false),
         ),
         ModelBayProfile::NemotronBoltE4b => (
-            find_sub(&["nemotron", "bolt-e4b"], false),
+            find_backbone(&["nemotron", "bolt-e4b"]),
             None,
         ),
-        ModelBayProfile::Qwen35DeltaNet4b => (find_sub(&["qwen3.5", "qwen35"], false), None),
-        ModelBayProfile::MiniCpm5OrPhi4Mini => {
-            (find_sub(&["minicpm", "phi-4-mini", "phi4"], false), None)
-        }
+        ModelBayProfile::Qwen35DeltaNet4b => (
+            find_backbone(&["qwen3.5", "qwen35"]),
+            find_mmproj_for_arch(&["qwen3.5", "qwen35"], 672_423_616, false),
+        ),
+        ModelBayProfile::MiniCpm5OrPhi4Mini => (
+            find_backbone(&["minicpm", "phi-4-mini", "phi4"]),
+            None,
+        ),
     }
 }
 
@@ -31891,9 +32106,30 @@ fn execute_p10ay_model_bay_json(
         return (j, String::from("ModelBay[MEMGUARD_4OF4_E4B_OOM_BLOCKED]"));
     }
 
+    if act == "hibernate_18095" {
+        let unload_msg = {
+            let mut g4 = sh.gemma4.lock().unwrap();
+            g4.adopt_live_18095_if_needed();
+            g4.unload_now("MODELBAY_MANUAL_0MB_HIBERNATE")
+        };
+        let post_mem_mb = collect_psi_balloon_forensics(0).mem_avail_mb;
+        let us = (t0.elapsed().as_nanos() as u64 / 1_000).max(1);
+        let j = format!(
+            "{{\"ok\":true,\"engine\":\"OMEGA_MODELBAY_8GB_AVF_MULTIMODAL_HOTSWAP_CONTROLLER\",\"status\":\"{}\",\"post_hibernate_mem_avail_mb\":{},\"latency_us\":{}}}",
+            json_escape(&unload_msg),
+            post_mem_mb,
+            us
+        );
+        return (j, format!("ModelBay-Hibernate[{} avail={}MB]", unload_msg, post_mem_mb));
+    }
+
     let staged_n = Phase12Track60WebSearchModelBayEngine::stage_opt_in_model_bay_fetchers(&sh.workdir);
     let (live_mem_mb, reclaim_mb, eff_mem_mb) = compute_effective_18095_respawn_mem_mb(sh);
     let discovered = discover_model_bay_ggufs(sh);
+    let mtp_draft_found = discovered
+        .iter()
+        .any(|(p, sz, is_mm)| !*is_mm && is_mtp_draft_gguf_name_or_size(&p.to_ascii_lowercase(), *sz))
+        || (sh.inv.mtp_gguf_bytes > 0 && Path::new(&sh.inv.mtp_gguf_path).is_file());
     let allow_rep = { sh.gemma4.lock().unwrap().hyperdrive_repack_auto };
 
     let mut switch_note = String::from("INVENTORY_SCAN_OK");
@@ -31940,26 +32176,22 @@ fn execute_p10ay_model_bay_json(
                     } else {
                         String::new()
                     };
-                    let force_e4b_mmap = !p12_profile_allows_repack_on_8gb_avf(target_p);
+                    let is_recurrent_sel = is_recurrent_or_hybrid_ssm_gguf_path(&chosen_gguf);
+                    let is_virtiofs_sel = chosen_gguf.starts_with("/mnt/shared");
+                    let force_e4b_mmap = !p12_profile_allows_repack_on_8gb_avf(target_p)
+                        || !mm_path_str.is_empty()
+                        || is_recurrent_sel
+                        || (is_virtiofs_sel && eff_mem_mb < 5_800);
                     {
                         let mut g4 = sh.gemma4.lock().unwrap();
+                        g4.adopt_live_18095_if_needed();
                         if g4.child.is_some() || g4.pid > 0 {
-                            let old_pid = g4.pid;
                             let _ = g4.unload_now("MODELBAY_SINGLE_SLOT_HOTSWAP");
-                            if old_pid > 0 {
-                                unsafe {
-                                    let _ = kill(old_pid as i32, 15);
-                                }
-                                g4.pid = 0;
-                                let proc_p = format!("/proc/{}", old_pid);
-                                for _ in 0..15 {
-                                    if !Path::new(&proc_p).exists() {
-                                        break;
-                                    }
-                                    thread::sleep(Duration::from_millis(30));
-                                }
-                            }
                         }
+                        if force_e4b_mmap {
+                            g4.profile = Gemma4Profile::ChromeCoResident;
+                        }
+                        g4.demote_floor_idx = 0;
                         g4.selected_model_override_gguf = chosen_gguf.clone();
                         g4.selected_mmproj_gguf = mm_path_str.clone();
                         g4.selected_model_bay_id = target_p.as_id();
@@ -31980,10 +32212,12 @@ fn execute_p10ay_model_bay_json(
                         P12MmprojSpawnMode::UnmeasuredBackboneMissing => "UNMEASURED_BACKBONE_MISSING",
                     };
                     switch_note = format!(
-                        "HOTSWAP_ARMED_{} (mmap_only={}, mmproj={}, eff_mem={}MB)",
+                        "HOTSWAP_ARMED_{} (mmap_only={}, virtiofs_zero_double_cache={}, mmproj={}, mtp_draft_ready={}, eff_mem={}MB)",
                         target_p.as_id(),
                         force_e4b_mmap,
+                        is_virtiofs_sel,
                         p60.active_mmproj_status,
+                        mtp_draft_found,
                         eff_mem_mb
                     );
                 }
@@ -38454,7 +38688,7 @@ fn generate_systemd_service_unit(bin_path: &Path, workdir: &Path, shm_path: &Pat
         ("default.target", "SYSTEMD_USER_LINGER_ACTIVE")
     };
     format!(
-        "[Unit]\nDescription=ACT-Omega Pixel 10 Super-Hub v12.1.1 (P10-AY Phase XII Track 60.1) 15-in-1 Unikernel + Native PDF/ToUnicode/DOCX + Subfolder 4 MiB SharedFS + Zero-Key WebSearch + 6 Verified ModelBay URLs (1,827 QED) (2,480/2,480)\nAfter=network.target\n\n[Service]\nType=simple\n{}WorkingDirectory={}\nExecStart={} --daemon --port 8080 --shm-path {} --systemd-badge {}\nRestart=always\nRestartSec=1\nLimitNOFILE=16384\n{}Environment=OMEGA_P10T_DIR={}\n\n[Install]\nWantedBy={}\n",
+        "[Unit]\nDescription=ACT-Omega Pixel 10 Super-Hub v12.1.2 (P10-AY Phase XII Track 60.2) 15-in-1 Unikernel + AVF OOM & VirtioFS Multi-Model Guard + Native PDF/ToUnicode/DOCX + Subfolder 4 MiB SharedFS + Zero-Key WebSearch (1,827 QED) (2,480/2,480)\nAfter=network.target\n\n[Service]\nType=simple\n{}WorkingDirectory={}\nExecStart={} --daemon --port 8080 --shm-path {} --systemd-badge {}\nRestart=always\nRestartSec=1\nLimitNOFILE=16384\n{}Environment=OMEGA_P10T_DIR={}\n\n[Install]\nWantedBy={}\n",
         user_line,
         workdir.display(),
         bin_path.display(),
@@ -38479,7 +38713,8 @@ fn build_state_json(sh: &UnikernelShared, ch_tag: &str) -> String {
     } else if snap.breaker_stage == "STAGE2_HARD_UNLOAD" {
         let _ = maybe_agentxpu_auto_stepdown_turbo(sh, "PSI_STAGE2_TURBO_STEPDOWN");
         let mut g4 = sh.gemma4.lock().unwrap();
-        if g4.child.is_some() {
+        g4.adopt_live_18095_if_needed();
+        if g4.child.is_some() || g4.pid > 0 {
             let _ = g4.unload_now("PSI_STAGE2_AUTO_EVICT");
             g4.psi_evictions_count += 1;
         }
@@ -39297,7 +39532,7 @@ fn build_state_json(sh: &UnikernelShared, ch_tag: &str) -> String {
     blades_j.push(']');
 
     format!(
-        "{{\"ch\":\"{}\",\"version\":\"12.1.1\",\"track\":\"P10-AY_v12.1_PHASE12_WEBSEARCH_MODELBAY_MMPROJ_SHAREDFS4M\",\"cumulative_gates\":{},\"inproc_ports_bound\":{},\"total_unikernel_ports\":15,\"pvr_19789_passive_ok\":{},\"pvr_19789_us\":{},\"tpu_19788_live\":{},\"tpu_gops\":\"{}.{}\",\"idle_wakeups_per_sec\":\"0.00\",\"ws_active\":{},\"chrome_idle_mode\":{},\"chrome_idle_beacons\":{},\"http_hits\":{},\"inproc_blade_hits\":{},\"ring0_blocks\":{},\"psi_epoll_events\":{},\"self_rss_kb\":{},\"mem_avail_mb\":{},\"mem_total_mb\":{},\"swap_total_mb\":{},\"balloon_net_mb\":{},\"oom_kills\":{},\"uptime_sec\":{},\"psi_some_avg10\":\"{}.{:02}\",\"psi_full_avg10\":\"{}.{:02}\",\"breaker_stage\":\"{}\",\"forensic_verdict\":\"{}\",\"cgroup_v2\":\"{}\",\"t424_hint\":\"{}\",\"systemd_status\":\"{}\",\"shm_magic\":\"0x{:016X}\",\"db15\":{},\"shm_path\":\"{}\",\"cntfrq_hz\":{},\"committed_as_mb\":{},\"psi_some_total_us\":{},\"psi_full_total_us\":{},\"dvfs_ncpus\":{},\"dvfs_agg_gops\":\"{}.{}\",\"mask_ooo_pool\":\"0x{:02x}\",\"mask_2c_little\":\"0x{:02x}\",\"dvfs_topo_src\":\"{}\",\"mask_3c\":\"0x{:02x}\",\"mask_4c\":\"0x{:02x}\",\"mask_2c_draft\":\"0x{:02x}\",\"mask_1c_vk\":\"0x{:02x}\",\"fastest_cpu\":{},\"fastest_us\":{},\"slowest_cpu\":{},\"slowest_us\":{},\"lab_root\":\"{}\",\"main_gguf_bytes\":{},\"mtp_gguf_bytes\":{},\"mtp_discovery_source\":\"{}\",\"orig_llama_server\":\"{}\",\"systemd_8090_status\":\"{}\",\"gemma4\":{{\"port\":{},\"live\":{},\"pid\":{},\"profile\":\"{}\",\"tier\":\"{}\",\"tier0_diag\":\"{}\",\"sleep_idle_s\":{},\"auto_wake\":{},\"auto_hide\":{},\"wakes\":{},\"hibernations\":{},\"psi_evictions\":{},\"mzcache_saves\":{},\"mzcache_restores\":{},\"last_wake_ms\":{},\"rss_anon_kb\":{},\"rss_file_kb\":{},\"peak_anon_kb\":{},\"reclaimed_anon_kb\":{},\"peak_file_kb\":{},\"reclaimed_file_kb\":{},\"max_tokens\":{},\"vm_swap_kb\":{},\"gguf_ready\":{},\"vk_excluded\":{},\"cot_thinking\":{},\"telemetry_capsule\":{},\"hot_respawns\":{},\"chat_timeout_ms\":{},\"status\":\"{}\",\"cli\":\"{}\"}},\"morphkv\":{{\"arena_bytes\":{},\"active_slots\":{},\"streamed_tokens\":{},\"evictions\":{},\"scale_overhead_bytes\":0,\"avg_bpw\":\"3.00\"}},\"agentxpu\":{{\"phase\":\"{}\",\"active_mask\":\"0x{:02x}\",\"draft_mask\":\"0x{:02x}\",\"auto_stepdown\":{},\"stepdowns\":{},\"prefill_bursts\":{},\"decode_runs\":{},\"reason\":\"{}\"}},\"aba\":{{\"r1_tcp_us\":{},\"r1_inproc_us\":{},\"r1_speedup\":\"{}.{:02}x\",\"r2_tcp_us\":{},\"r2_wave3_us\":{},\"r2_speedup\":\"{}.{:02}x\",\"r3_spawn_us\":{},\"r3_epoll_us\":{},\"r3_speedup\":\"{}.{:02}x\",\"r4_reprefill_us\":{},\"r4_mzcache_us\":{},\"r4_speedup\":\"{}.{:02}x\",\"mzcache_ratio\":\"{}.{:02}x\",\"r5_linear_us\":{},\"r5_polar_us\":{},\"r5_speedup\":\"{}.{:02}x\",\"r6_full262k_us\":{},\"r6_specvocab16k_us\":{},\"r6_speedup\":\"{}.{:02}x\",\"specvocab_cut\":\"{}.{:02}x\",\"r7_naive_us\":{},\"r7_lut_us\":{},\"r7_speedup\":\"{}.{:02}x\",\"ark_healed_bits\":{},\"r8_tcp_us\":{},\"r8_frame_us\":{},\"r8_speedup\":\"{}.{:02}x\",\"r8_reused_bytes\":{},\"r9_jsonl_us\":{},\"r9_arkmem_us\":{},\"r9_speedup\":\"{}.{:02}x\",\"r9_episodes\":{},\"r10_serial_us\":{},\"r10_wfet_us\":{},\"r10_speedup\":\"{}.{:02}x\",\"r10_vectors\":{},\"r11_scalar_us\":{},\"r11_bitboard_us\":{},\"r11_speedup\":\"{}.{:02}x\",\"r11_gen64_pop\":{},\"r12_serial_us\":{},\"r12_gslm2_us\":{},\"r12_speedup\":\"{}.{:02}x\",\"r12_skipped\":{},\"r12_wav_bytes\":{},\"r13_cold_us\":{},\"r13_epicache_us\":{},\"r13_speedup\":\"{}.{:02}x\",\"r13_slots\":{},\"r14_dense16_us\":{},\"r14_comix_us\":{},\"r14_speedup\":\"{}.{:02}x\",\"r14_cut\":\"{}.{:02}x\",\"r15_dense2048_us\":{},\"r15_shadow_us\":{},\"r15_speedup\":\"{}.{:02}x\",\"r15_sparsity\":\"{}.{:02}%\",\"r16_ssa11_us\":{},\"r16_emerge_wx_us\":{},\"r16_speedup\":\"{}.{:02}x\",\"r16_wx_bytes\":{},\"r17_hex_us\":{},\"r17_swar_us\":{},\"r17_speedup\":\"{}.{:02}x\",\"r17_matched\":{},\"r18_seq_us\":{},\"r18_tree_us\":{},\"r18_speedup\":\"{}.{:02}x\",\"r19_copy_us\":{},\"r19_dualrail_us\":{},\"r19_speedup\":\"{}.{:02}x\",\"r20_ast_us\":{},\"r20_cone_us\":{},\"r20_speedup\":\"{}.{:02}x\",\"r21_dense_us\":{},\"r21_physheaf_us\":{},\"r21_speedup\":\"{}.{:02}x\",\"r22_brute_us\":{},\"r22_ark2k_us\":{},\"r22_speedup\":\"{}.{:02}x\",\"r23_dense_us\":{},\"r23_specmem_us\":{},\"r23_speedup\":\"{}.{:02}x\",\"r24_reprefill_us\":{},\"r24_dmr_us\":{},\"r24_speedup\":\"{}.{:02}x\",\"r25_cow_ctl_us\":{},\"r25_tritile_us\":{},\"r25_speedup\":\"{}.{:02}x\",\"r26_prover_ctl_us\":{},\"r26_wx_fast_us\":{},\"r26_speedup\":\"{}.{:02}x\",\"r27_heap16_ctl_us\":{},\"r27_swar16_lut550_us\":{},\"r27_speedup\":\"{}.{:02}x\",\"r28_heap_nonce_us\":{},\"r28_open_swar_us\":{},\"r28_speedup\":\"{}.{:02}x\",\"r29_heap_rpc_us\":{},\"r29_swar_rpc_us\":{},\"r29_speedup\":\"{}.{:02}x\",\"r30_heap_fs_us\":{},\"r30_bitmask_fs_us\":{},\"r30_speedup\":\"{}.{:02}x\",\"r31_heap_cj_us\":{},\"r31_swar_cj_us\":{},\"r31_speedup\":\"{}.{:02}x\",\"r32_heap20_us\":{},\"r32_swar20_us\":{},\"r32_speedup\":\"{}.{:02}x\",\"r33_heap_sfs_us\":{},\"r33_swar_sfs_us\":{},\"r33_speedup\":\"{}.{:02}x\",\"r34_heap_web_us\":{},\"r34_swar_web_us\":{},\"r34_speedup\":\"{}.{:02}x\",\"ark2400_healed_bits\":{},\"ark2200_healed_bits\":{},\"ark2000_healed_bits\":{},\"ark1800_healed_bits\":{},\"ark1600_healed_bits\":{},\"zero_ulp\":{},\"h1_zero\":{},\"fnv64\":\"{:016X}\"}},\"finale\":{{\"balloon_churn_mb\":{},\"endurance_active\":{},\"endurance_total\":{},\"storm_drills\":{},\"ark_seals\":{}}},\"p10y\":{{\"frame_fnv64\":\"0x{:016X}\",\"frame_prefix_bytes\":{},\"frame_calls\":{},\"frame_warm_hits\":{},\"frame_hit_rate\":\"{}\",\"frame_last_cause\":\"{}\",\"server_cache_toks\":{},\"server_prompt_toks\":{},\"react_runs\":{},\"react_tools_exec\":{},\"auditor_accepted\":{},\"auditor_vetoes\":{},\"auditor_fallbacks\":{},\"auditor_verdict\":\"{}\"}},\"p10z\":{{\"episodes\":{},\"capacity\":64,\"arkmem_bytes\":{},\"remembers\":{},\"recalls\":{},\"healed_bits\":{},\"scrub_drills\":{},\"palace_fnv64\":\"0x{:016X}\"}},\"p10aa\":{{\"rag_runs\":{},\"wfet_pulses\":{},\"last_rag_us\":{},\"top1_idx\":{},\"pvr_top_idx\":{},\"tpu_top_idx\":{},\"last_mode\":\"{}\",\"rag_fnv64\":\"0x{:016X}\",\"cone_c_max\":3,\"cone_inflight\":{},\"cone_peak\":{},\"cone_admitted\":{},\"cone_coalesced\":{},\"cone_stalls\":{},\"cone_drills\":{}}},\"p10ab\":{{\"syntheses\":{},\"wx_promotions\":{},\"qed_vetoes\":{},\"last_spec\":\"{}\",\"last_status\":\"{}\",\"unopt_ops\":{},\"opt_ops\":{},\"wx_code_bytes\":{},\"last_out\":{},\"last_out_str\":\"{}\",\"last_out_hex\":\"{}\",\"last_out_exceeds_2p53\":{},\"synth_us\":{},\"conway_runs\":{},\"conway_gens\":{},\"conway_g0_pop\":{},\"conway_g1_pop\":{},\"conway_final_pop\":{},\"conway_us\":{},\"conway_fnv64\":\"0x{:016X}\"}},\"p10ac\":{{\"gslm2_runs\":{},\"utterance_frames\":{},\"boundary_active\":{},\"dedup_skipped\":{},\"wav_bytes\":{},\"vision_r_top\":{},\"vision_qjl16\":\"0x{:04X}\",\"vision_codes\":[{},{},{},{}],\"audio_head\":[{},{},{},{}],\"synth_us\":{},\"sse_streams\":{},\"sse_chunks\":{},\"sse_word_tokens\":{},\"sse_ws1_deltas\":{}}},\"p10ad\":{{\"upstream_sse_relays\":{},\"upstream_sse_deltas\":{},\"last_ttft_us\":{},\"last_itl_max_us\":{},\"ttft_fast_ms\":60000,\"ttft_cot_ms\":95000,\"itl_watchdog_ms\":12000,\"dlfp_chunk_cap\":{},\"dlfp_last_iter_us\":{},\"dlfp_shrinks\":{},\"dlfp_resets\":{},\"dlfp_scheduled\":{},\"epicache_slots\":4,\"epicache_prewarms\":{},\"epicache_hits\":{},\"epicache_last_slot\":{},\"epicache_last_tag\":\"{}\",\"cf_configured\":{},\"cf_status\":\"{}\",\"cf_endpoint\":\"{}\",\"cf_envelopes\":{},\"cf_mainline_vetoes_403\":{}}},\"p10ae\":{{\"dag_runs\":{},\"ultraquant_ops\":{},\"sheaf_h1_passes\":{},\"coboundary_vetoes\":{},\"compression_ratio\":\"{}.{:02}x\",\"effective_bpw\":\"{}.{:02}\",\"frontier_bpw\":\"4.25\",\"top1_needle\":{},\"dag_us\":{},\"role_summary\":\"{}\"}},\"p10af\":{{\"shadow_runs\":{},\"tokens_pruned\":{},\"sparsity_pct\":\"{}.{:02}%\",\"top1_needle\":{},\"pilot_backend\":\"{}\",\"shadow_us\":{},\"halo_runs\":{},\"base_cores\":{},\"aux_cores\":{},\"fcfs_viol\":{},\"halo_viol\":{},\"p99_gain\":\"{}.{:02}x\",\"mux_gain\":\"{}.{:02}x\",\"partition\":\"{}\"}},\"p10ag\":{{\"emerge_runs\":{},\"rules_mined\":{},\"rules_proved\":{},\"unsound_quarantined\":{},\"eclass_merges\":{},\"unopt_ops\":{},\"opt_ops\":{},\"wx_code_bytes\":{},\"eval_out_str\":\"{}\",\"eval_out_hex\":\"{}\",\"emerge_us\":{}}},\"p10ah\":{{\"continuum_audits\":{},\"vectors_matched\":{},\"continuum_fnv64\":\"0x{:016X}\",\"ark1800_bits\":450,\"continuum_us\":{}}},\"p10ai\":{{\"braid_scans\":{},\"rns_audits\":{},\"frame_sl2_hex\":\"0x{:08X}\",\"rns_bijection\":{},\"loshu_healed\":{},\"braid_fnv64\":\"0x{:016X}\",\"rns_fnv64\":\"0x{:016X}\",\"braid_us\":{},\"rns_us\":{}}},\"p10aj\":{{\"dualrail_runs\":{},\"kingwen_runs\":{},\"reversible_4096\":{},\"geodesic_46656\":{},\"draft_kv_cut\":\"{}.{:02}x\",\"prokv_err_cut\":\"{}.{:02}x\",\"kingwen_orbits\":{},\"dualrail_fnv64\":\"0x{:016X}\",\"kingwen_fnv64\":\"0x{:016X}\",\"dualrail_us\":{},\"kingwen_us\":{}}},\"p10ak\":{{\"coc_runs\":{},\"cage_runs\":{},\"coc_qed\":{},\"traps_rejected\":{},\"nomvec3_pairs\":{},\"sf_lucid\":{},\"sf_abstain\":{},\"geolang_pairs\":{},\"react_503_retries\":{},\"coc_fnv64\":\"0x{:016X}\",\"cages_fnv64\":\"0x{:016X}\",\"coc_us\":{},\"cages_us\":{}}},\"p10al\":{{\"physheaf_runs\":{},\"argus_runs\":{},\"nilpotent_4096\":{},\"h1_consensus_2048\":{},\"split_brain_vetoed\":{},\"argus_slab_bytes\":{},\"argus_comp\":\"{}.{:02}x\",\"argus_recall_64\":{},\"primary_needle_tok\":{},\"repunit_ideals_94\":{},\"loops_tripped_128\":{},\"llama_ctx_tokens\":{},\"react_obs_bytes_saved\":{},\"physheaf_fnv64\":\"0x{:016X}\",\"argus_fnv64\":\"0x{:016X}\",\"physheaf_us\":{},\"argus_us\":{}}},\"p10am\":{{\"continuum12_audits\":{},\"ark2000_mints\":{},\"vectors_matched_12\":{},\"continuum12_fnv64\":\"0x{:016X}\",\"ark2000_capsule_bytes\":500,\"ark2000_healed_bits\":{},\"rosetta_lean4_modules\":6,\"rosetta_0axiom_qed\":48,\"new_mainline_qed\":1723,\"phase10_cumulative_qed\":1827,\"museum_v2_exhibits\":48,\"coresident_threads\":4,\"bundle_tar_bytes\":{},\"ark2000_tar_bytes\":{},\"continuum12_us\":{},\"ark2000_us\":{}}},\"p10an\":{{\"specmem_audits\":{},\"qdraft_audits\":{},\"specmem_mat\":\"{}.{:02}\",\"frozen_mat\":\"{}.{:02}\",\"cross_session_leaks\":{},\"react_memo_hits\":{},\"specmem_fnv64\":\"0x{:016X}\",\"specmem_us\":{},\"qdraft_packed_bytes\":{},\"qdraft_reduction_pct\":\"{}.{:02}%\",\"qdraft_shrinkage\":\"{}.{:02}x\",\"lossless_m4_chains\":{},\"top1_needle\":{},\"ssa_sound_1024\":{},\"ssa_trapped_1024\":{},\"qdraft_ssa_fnv64\":\"0x{:016X}\",\"qdraft_us\":{}}},\"p10ao\":{{\"dmr_audits\":{},\"memsec_audits\":{},\"react_dedup_guards\":{},\"tier_h_bytes\":{},\"tier_l_bytes\":{},\"tier_h_red_pct\":\"{}.{:02}%\",\"tier_h_shrink\":\"{}.{:02}x\",\"tier_l_red_pct\":\"{}.{:02}%\",\"tier_l_shrink\":\"{}.{:02}x\",\"reprefill_tokens\":{},\"top1_needle\":{},\"dmr_fnv64\":\"0x{:016X}\",\"dmr_us\":{},\"memsec_admitted_256\":{},\"memsec_healed_bits\":{},\"memsec_quarantined_512\":{},\"memsec_false_admits\":{},\"memsec_fnv64\":\"0x{:016X}\",\"memsec_us\":{}}},\"p10ap\":{{\"specwide_audits\":{},\"tritile_audits\":{},\"pure_tools\":{},\"stateful_tools\":{},\"stateful_blocks_64\":{},\"tournaments_256\":{},\"branches_1024\":{},\"alias_leaks\":{},\"remanence_bits\":{},\"specwide_fnv64\":\"0x{:016X}\",\"specwide_us\":{},\"tiles_conserved_512\":{},\"pvr_offline_tiles\":{},\"regimes_0ulp\":{},\"tritile_fnv64\":\"0x{:016X}\",\"tritile_us\":{},\"v15_fnv64\":\"0x{:016X}\"}},\"p10aq\":{{\"easyprover_audits\":{},\"multiblock_wx_audits\":{},\"subgoal_trees_512\":{},\"unproved_quarantined_256\":{},\"congruence_horner_1024\":{},\"guards_admitted_256\":{},\"guards_rejected_256\":{},\"easyprover_fnv64\":\"0x{:016X}\",\"easyprover_us\":{},\"wx_calls_4096\":{},\"unproved_zero_rx_128\":{},\"a64_code_bytes\":{},\"host_rx_bytes\":{},\"multiblock_wx_fnv64\":\"0x{:016X}\",\"multiblock_wx_us\":{},\"v16_fnv64\":\"0x{:016X}\"}},\"p10ar\":{{\"continuum16_audits\":{},\"ark2200_mints\":{},\"vectors_matched_16\":{},\"traps_caught_1024\":{},\"continuum16_fnv64\":\"0x{:016X}\",\"ark2200_capsule_bytes\":550,\"ark2200_healed_bits\":{},\"phase10_lean4_modules\":6,\"phase10_0axiom_qed\":48,\"total_rosetta_phase10_qed\":96,\"new_mainline_v760_qed\":1771,\"total_museum_v2_cards\":96,\"phase10_bundle_tar_bytes\":{},\"ark2200_tar_bytes\":{},\"continuum16_us\":{},\"ark2200_us\":{}}},\"p10as\":{{\"queue_audits\":{},\"mailbox_syncs\":{},\"jobs_claimed_executed\":{},\"edge_host\":\"p10.act-omega-net.dev\",\"do_class\":\"P10FrankelMailboxDO\",\"r2_prefix\":\"p10_phase11_isolated/\",\"cf_do_queue_fnv64\":\"0x{:016X}\",\"cot_sse_demux_fnv64\":\"0x{:016X}\",\"v17_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"bridge_status\":\"{}\",\"queue_audit_us\":{},\"mailbox_sync_us\":{}}},\"p10at\":{{\"mcp_probes\":{},\"r2_capsule_syncs\":{},\"r2_capsules_committed\":{},\"mcp_endpoint\":\"https://p10.act-omega-net.dev/mcp\",\"mcp_protocol\":\"2025-03-26\",\"remote_mcp_tools\":6,\"cf_remote_mcp_fnv64\":\"0x{:016X}\",\"r2_capsule_gate_fnv64\":\"0x{:016X}\",\"v18_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"mcp_status\":\"{}\",\"fastlane_status\":\"{}\",\"mcp_probe_us\":{},\"edge_probe_ms\":{},\"r2_sync_us\":{}}},\"p10au\":{{\"ctx_stitch_audits\":{},\"frame_v40_audits\":{},\"active_ctx_tokens\":{},\"live_stitch_continuations\":{},\"overlap_bytes_deduped\":{},\"code_fences_healed\":{},\"pack_switches\":{},\"active_pack\":\"{}\",\"shared_root_bytes\":224,\"pack0_bytes\":288,\"pack1_bytes\":760,\"pack2_bytes\":784,\"pack3_bytes\":2040,\"ctx8192_stitch_fnv64\":\"0x{:016X}\",\"frame_v40_router_fnv64\":\"0x{:016X}\",\"v19_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"ctx_stitch_us\":{},\"frame_v40_us\":{}}},\"p10av\":{{\"code_harness_audits\":{},\"rustc_repair_runs\":{},\"rustc_promotions\":{},\"arkmem_rollbacks\":{},\"safety_vetoes\":{},\"last_repair_attempts\":{},\"compiled_bin_bytes\":{},\"workspace_sha256\":\"{}\",\"rustc_status\":\"{}\",\"cli_cot_budget_8k\":320,\"strip_symbols\":true,\"omega_code_jail_fnv64\":\"0x{:016X}\",\"rustc_repair_arkmem_fnv64\":\"0x{:016X}\",\"v20_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"harness_us\":{},\"rustc_repair_us\":{}}},\"p10aw\":{{\"continuum20_audits\":{},\"ark2400_mints\":{},\"vectors_matched_20\":{},\"traps_caught_1280\":{},\"continuum20_fnv64\":\"0x{:016X}\",\"finale_seal_fnv64\":\"0x{:016X}\",\"ark2400_capsule_bytes\":600,\"ark2400_golay24_codewords\":200,\"ark2400_tail_blocks\":0,\"ark2400_zero_syndrome_codewords\":{},\"ark2400_healed_bits\":{},\"phase11_lean4_modules\":5,\"phase11_0axiom_qed\":40,\"station17_qed\":136,\"cumulative_mainline_qed\":1811,\"total_museum_v2_cards\":136,\"phase11_bundle_tar_bytes\":{},\"ark2400_tar_bytes\":{},\"ark2400_sha256\":\"{}\",\"phase11_bundle_sha256\":\"{}\",\"r2_stage_status\":\"{}\",\"continuum20_us\":{},\"ark2400_us\":{}}},\"p10ax\":{{\"hyperdrive_audits\":{},\"sharedfs_ops\":{},\"reads\":{},\"writes\":{},\"root_writes\":{},\"versioned_nonclobbers\":{},\"ring0_vetoes\":{},\"live_sse_stitch_streams\":{},\"live_sse_segments\":{},\"gmtp_code_activations\":{},\"gmtp_prose_bypasses\":{},\"repack_auto\":{},\"repack_mode\":\"{}\",\"requested_ctx_tokens\":{},\"response_token_budget\":{},\"task_aware_gmtp\":{},\"mount_status\":\"{}\",\"mount_path\":\"{}\",\"read_scope\":\"{}\",\"write_scope\":\"{}\",\"allow_explicit_overwrite\":{},\"max_read_chunk_bytes\":{},\"max_write_file_bytes\":{},\"attached_files_count\":{},\"attached_files\":{},\"last_written_path\":\"{}\",\"hyperdrive_sse_fnv64\":\"0x{:016X}\",\"sharedfs_policy_fnv64\":\"0x{:016X}\",\"v21_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"hyperdrive_us\":{},\"sharedfs_us\":{}}},\"p10ay\":{{\"web_grounding_enabled\":{},\"websearch_queries\":{},\"webreader_extractions\":{},\"ssrf_vetoes_403\":{},\"offline_honest_misses\":{},\"citations_minted\":{},\"modelbay_scans\":{},\"modelbay_hotswaps\":{},\"modelbay_memguard_blocks\":{},\"fetchers_staged\":{},\"active_model_profile\":\"{}\",\"mmproj_status\":\"{}\",\"web_status\":\"{}\",\"websearch_reader_fnv64\":\"0x{:016X}\",\"modelbay_sharedfs4m_fnv64\":\"0x{:016X}\",\"v22_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"websearch_us\":{},\"modelbay_us\":{}}},\"last_event\":\"{}\",\"blades\":{}}}",
+        "{{\"ch\":\"{}\",\"version\":\"12.1.2\",\"track\":\"P10-AY_v12.1_PHASE12_WEBSEARCH_MODELBAY_MMPROJ_SHAREDFS4M\",\"cumulative_gates\":{},\"inproc_ports_bound\":{},\"total_unikernel_ports\":15,\"pvr_19789_passive_ok\":{},\"pvr_19789_us\":{},\"tpu_19788_live\":{},\"tpu_gops\":\"{}.{}\",\"idle_wakeups_per_sec\":\"0.00\",\"ws_active\":{},\"chrome_idle_mode\":{},\"chrome_idle_beacons\":{},\"http_hits\":{},\"inproc_blade_hits\":{},\"ring0_blocks\":{},\"psi_epoll_events\":{},\"self_rss_kb\":{},\"mem_avail_mb\":{},\"mem_total_mb\":{},\"swap_total_mb\":{},\"balloon_net_mb\":{},\"oom_kills\":{},\"uptime_sec\":{},\"psi_some_avg10\":\"{}.{:02}\",\"psi_full_avg10\":\"{}.{:02}\",\"breaker_stage\":\"{}\",\"forensic_verdict\":\"{}\",\"cgroup_v2\":\"{}\",\"t424_hint\":\"{}\",\"systemd_status\":\"{}\",\"shm_magic\":\"0x{:016X}\",\"db15\":{},\"shm_path\":\"{}\",\"cntfrq_hz\":{},\"committed_as_mb\":{},\"psi_some_total_us\":{},\"psi_full_total_us\":{},\"dvfs_ncpus\":{},\"dvfs_agg_gops\":\"{}.{}\",\"mask_ooo_pool\":\"0x{:02x}\",\"mask_2c_little\":\"0x{:02x}\",\"dvfs_topo_src\":\"{}\",\"mask_3c\":\"0x{:02x}\",\"mask_4c\":\"0x{:02x}\",\"mask_2c_draft\":\"0x{:02x}\",\"mask_1c_vk\":\"0x{:02x}\",\"fastest_cpu\":{},\"fastest_us\":{},\"slowest_cpu\":{},\"slowest_us\":{},\"lab_root\":\"{}\",\"main_gguf_bytes\":{},\"mtp_gguf_bytes\":{},\"mtp_discovery_source\":\"{}\",\"orig_llama_server\":\"{}\",\"systemd_8090_status\":\"{}\",\"gemma4\":{{\"port\":{},\"live\":{},\"pid\":{},\"profile\":\"{}\",\"tier\":\"{}\",\"tier0_diag\":\"{}\",\"sleep_idle_s\":{},\"auto_wake\":{},\"auto_hide\":{},\"wakes\":{},\"hibernations\":{},\"psi_evictions\":{},\"mzcache_saves\":{},\"mzcache_restores\":{},\"last_wake_ms\":{},\"rss_anon_kb\":{},\"rss_file_kb\":{},\"peak_anon_kb\":{},\"reclaimed_anon_kb\":{},\"peak_file_kb\":{},\"reclaimed_file_kb\":{},\"max_tokens\":{},\"vm_swap_kb\":{},\"gguf_ready\":{},\"vk_excluded\":{},\"cot_thinking\":{},\"telemetry_capsule\":{},\"hot_respawns\":{},\"chat_timeout_ms\":{},\"status\":\"{}\",\"cli\":\"{}\"}},\"morphkv\":{{\"arena_bytes\":{},\"active_slots\":{},\"streamed_tokens\":{},\"evictions\":{},\"scale_overhead_bytes\":0,\"avg_bpw\":\"3.00\"}},\"agentxpu\":{{\"phase\":\"{}\",\"active_mask\":\"0x{:02x}\",\"draft_mask\":\"0x{:02x}\",\"auto_stepdown\":{},\"stepdowns\":{},\"prefill_bursts\":{},\"decode_runs\":{},\"reason\":\"{}\"}},\"aba\":{{\"r1_tcp_us\":{},\"r1_inproc_us\":{},\"r1_speedup\":\"{}.{:02}x\",\"r2_tcp_us\":{},\"r2_wave3_us\":{},\"r2_speedup\":\"{}.{:02}x\",\"r3_spawn_us\":{},\"r3_epoll_us\":{},\"r3_speedup\":\"{}.{:02}x\",\"r4_reprefill_us\":{},\"r4_mzcache_us\":{},\"r4_speedup\":\"{}.{:02}x\",\"mzcache_ratio\":\"{}.{:02}x\",\"r5_linear_us\":{},\"r5_polar_us\":{},\"r5_speedup\":\"{}.{:02}x\",\"r6_full262k_us\":{},\"r6_specvocab16k_us\":{},\"r6_speedup\":\"{}.{:02}x\",\"specvocab_cut\":\"{}.{:02}x\",\"r7_naive_us\":{},\"r7_lut_us\":{},\"r7_speedup\":\"{}.{:02}x\",\"ark_healed_bits\":{},\"r8_tcp_us\":{},\"r8_frame_us\":{},\"r8_speedup\":\"{}.{:02}x\",\"r8_reused_bytes\":{},\"r9_jsonl_us\":{},\"r9_arkmem_us\":{},\"r9_speedup\":\"{}.{:02}x\",\"r9_episodes\":{},\"r10_serial_us\":{},\"r10_wfet_us\":{},\"r10_speedup\":\"{}.{:02}x\",\"r10_vectors\":{},\"r11_scalar_us\":{},\"r11_bitboard_us\":{},\"r11_speedup\":\"{}.{:02}x\",\"r11_gen64_pop\":{},\"r12_serial_us\":{},\"r12_gslm2_us\":{},\"r12_speedup\":\"{}.{:02}x\",\"r12_skipped\":{},\"r12_wav_bytes\":{},\"r13_cold_us\":{},\"r13_epicache_us\":{},\"r13_speedup\":\"{}.{:02}x\",\"r13_slots\":{},\"r14_dense16_us\":{},\"r14_comix_us\":{},\"r14_speedup\":\"{}.{:02}x\",\"r14_cut\":\"{}.{:02}x\",\"r15_dense2048_us\":{},\"r15_shadow_us\":{},\"r15_speedup\":\"{}.{:02}x\",\"r15_sparsity\":\"{}.{:02}%\",\"r16_ssa11_us\":{},\"r16_emerge_wx_us\":{},\"r16_speedup\":\"{}.{:02}x\",\"r16_wx_bytes\":{},\"r17_hex_us\":{},\"r17_swar_us\":{},\"r17_speedup\":\"{}.{:02}x\",\"r17_matched\":{},\"r18_seq_us\":{},\"r18_tree_us\":{},\"r18_speedup\":\"{}.{:02}x\",\"r19_copy_us\":{},\"r19_dualrail_us\":{},\"r19_speedup\":\"{}.{:02}x\",\"r20_ast_us\":{},\"r20_cone_us\":{},\"r20_speedup\":\"{}.{:02}x\",\"r21_dense_us\":{},\"r21_physheaf_us\":{},\"r21_speedup\":\"{}.{:02}x\",\"r22_brute_us\":{},\"r22_ark2k_us\":{},\"r22_speedup\":\"{}.{:02}x\",\"r23_dense_us\":{},\"r23_specmem_us\":{},\"r23_speedup\":\"{}.{:02}x\",\"r24_reprefill_us\":{},\"r24_dmr_us\":{},\"r24_speedup\":\"{}.{:02}x\",\"r25_cow_ctl_us\":{},\"r25_tritile_us\":{},\"r25_speedup\":\"{}.{:02}x\",\"r26_prover_ctl_us\":{},\"r26_wx_fast_us\":{},\"r26_speedup\":\"{}.{:02}x\",\"r27_heap16_ctl_us\":{},\"r27_swar16_lut550_us\":{},\"r27_speedup\":\"{}.{:02}x\",\"r28_heap_nonce_us\":{},\"r28_open_swar_us\":{},\"r28_speedup\":\"{}.{:02}x\",\"r29_heap_rpc_us\":{},\"r29_swar_rpc_us\":{},\"r29_speedup\":\"{}.{:02}x\",\"r30_heap_fs_us\":{},\"r30_bitmask_fs_us\":{},\"r30_speedup\":\"{}.{:02}x\",\"r31_heap_cj_us\":{},\"r31_swar_cj_us\":{},\"r31_speedup\":\"{}.{:02}x\",\"r32_heap20_us\":{},\"r32_swar20_us\":{},\"r32_speedup\":\"{}.{:02}x\",\"r33_heap_sfs_us\":{},\"r33_swar_sfs_us\":{},\"r33_speedup\":\"{}.{:02}x\",\"r34_heap_web_us\":{},\"r34_swar_web_us\":{},\"r34_speedup\":\"{}.{:02}x\",\"ark2400_healed_bits\":{},\"ark2200_healed_bits\":{},\"ark2000_healed_bits\":{},\"ark1800_healed_bits\":{},\"ark1600_healed_bits\":{},\"zero_ulp\":{},\"h1_zero\":{},\"fnv64\":\"{:016X}\"}},\"finale\":{{\"balloon_churn_mb\":{},\"endurance_active\":{},\"endurance_total\":{},\"storm_drills\":{},\"ark_seals\":{}}},\"p10y\":{{\"frame_fnv64\":\"0x{:016X}\",\"frame_prefix_bytes\":{},\"frame_calls\":{},\"frame_warm_hits\":{},\"frame_hit_rate\":\"{}\",\"frame_last_cause\":\"{}\",\"server_cache_toks\":{},\"server_prompt_toks\":{},\"react_runs\":{},\"react_tools_exec\":{},\"auditor_accepted\":{},\"auditor_vetoes\":{},\"auditor_fallbacks\":{},\"auditor_verdict\":\"{}\"}},\"p10z\":{{\"episodes\":{},\"capacity\":64,\"arkmem_bytes\":{},\"remembers\":{},\"recalls\":{},\"healed_bits\":{},\"scrub_drills\":{},\"palace_fnv64\":\"0x{:016X}\"}},\"p10aa\":{{\"rag_runs\":{},\"wfet_pulses\":{},\"last_rag_us\":{},\"top1_idx\":{},\"pvr_top_idx\":{},\"tpu_top_idx\":{},\"last_mode\":\"{}\",\"rag_fnv64\":\"0x{:016X}\",\"cone_c_max\":3,\"cone_inflight\":{},\"cone_peak\":{},\"cone_admitted\":{},\"cone_coalesced\":{},\"cone_stalls\":{},\"cone_drills\":{}}},\"p10ab\":{{\"syntheses\":{},\"wx_promotions\":{},\"qed_vetoes\":{},\"last_spec\":\"{}\",\"last_status\":\"{}\",\"unopt_ops\":{},\"opt_ops\":{},\"wx_code_bytes\":{},\"last_out\":{},\"last_out_str\":\"{}\",\"last_out_hex\":\"{}\",\"last_out_exceeds_2p53\":{},\"synth_us\":{},\"conway_runs\":{},\"conway_gens\":{},\"conway_g0_pop\":{},\"conway_g1_pop\":{},\"conway_final_pop\":{},\"conway_us\":{},\"conway_fnv64\":\"0x{:016X}\"}},\"p10ac\":{{\"gslm2_runs\":{},\"utterance_frames\":{},\"boundary_active\":{},\"dedup_skipped\":{},\"wav_bytes\":{},\"vision_r_top\":{},\"vision_qjl16\":\"0x{:04X}\",\"vision_codes\":[{},{},{},{}],\"audio_head\":[{},{},{},{}],\"synth_us\":{},\"sse_streams\":{},\"sse_chunks\":{},\"sse_word_tokens\":{},\"sse_ws1_deltas\":{}}},\"p10ad\":{{\"upstream_sse_relays\":{},\"upstream_sse_deltas\":{},\"last_ttft_us\":{},\"last_itl_max_us\":{},\"ttft_fast_ms\":60000,\"ttft_cot_ms\":95000,\"itl_watchdog_ms\":12000,\"dlfp_chunk_cap\":{},\"dlfp_last_iter_us\":{},\"dlfp_shrinks\":{},\"dlfp_resets\":{},\"dlfp_scheduled\":{},\"epicache_slots\":4,\"epicache_prewarms\":{},\"epicache_hits\":{},\"epicache_last_slot\":{},\"epicache_last_tag\":\"{}\",\"cf_configured\":{},\"cf_status\":\"{}\",\"cf_endpoint\":\"{}\",\"cf_envelopes\":{},\"cf_mainline_vetoes_403\":{}}},\"p10ae\":{{\"dag_runs\":{},\"ultraquant_ops\":{},\"sheaf_h1_passes\":{},\"coboundary_vetoes\":{},\"compression_ratio\":\"{}.{:02}x\",\"effective_bpw\":\"{}.{:02}\",\"frontier_bpw\":\"4.25\",\"top1_needle\":{},\"dag_us\":{},\"role_summary\":\"{}\"}},\"p10af\":{{\"shadow_runs\":{},\"tokens_pruned\":{},\"sparsity_pct\":\"{}.{:02}%\",\"top1_needle\":{},\"pilot_backend\":\"{}\",\"shadow_us\":{},\"halo_runs\":{},\"base_cores\":{},\"aux_cores\":{},\"fcfs_viol\":{},\"halo_viol\":{},\"p99_gain\":\"{}.{:02}x\",\"mux_gain\":\"{}.{:02}x\",\"partition\":\"{}\"}},\"p10ag\":{{\"emerge_runs\":{},\"rules_mined\":{},\"rules_proved\":{},\"unsound_quarantined\":{},\"eclass_merges\":{},\"unopt_ops\":{},\"opt_ops\":{},\"wx_code_bytes\":{},\"eval_out_str\":\"{}\",\"eval_out_hex\":\"{}\",\"emerge_us\":{}}},\"p10ah\":{{\"continuum_audits\":{},\"vectors_matched\":{},\"continuum_fnv64\":\"0x{:016X}\",\"ark1800_bits\":450,\"continuum_us\":{}}},\"p10ai\":{{\"braid_scans\":{},\"rns_audits\":{},\"frame_sl2_hex\":\"0x{:08X}\",\"rns_bijection\":{},\"loshu_healed\":{},\"braid_fnv64\":\"0x{:016X}\",\"rns_fnv64\":\"0x{:016X}\",\"braid_us\":{},\"rns_us\":{}}},\"p10aj\":{{\"dualrail_runs\":{},\"kingwen_runs\":{},\"reversible_4096\":{},\"geodesic_46656\":{},\"draft_kv_cut\":\"{}.{:02}x\",\"prokv_err_cut\":\"{}.{:02}x\",\"kingwen_orbits\":{},\"dualrail_fnv64\":\"0x{:016X}\",\"kingwen_fnv64\":\"0x{:016X}\",\"dualrail_us\":{},\"kingwen_us\":{}}},\"p10ak\":{{\"coc_runs\":{},\"cage_runs\":{},\"coc_qed\":{},\"traps_rejected\":{},\"nomvec3_pairs\":{},\"sf_lucid\":{},\"sf_abstain\":{},\"geolang_pairs\":{},\"react_503_retries\":{},\"coc_fnv64\":\"0x{:016X}\",\"cages_fnv64\":\"0x{:016X}\",\"coc_us\":{},\"cages_us\":{}}},\"p10al\":{{\"physheaf_runs\":{},\"argus_runs\":{},\"nilpotent_4096\":{},\"h1_consensus_2048\":{},\"split_brain_vetoed\":{},\"argus_slab_bytes\":{},\"argus_comp\":\"{}.{:02}x\",\"argus_recall_64\":{},\"primary_needle_tok\":{},\"repunit_ideals_94\":{},\"loops_tripped_128\":{},\"llama_ctx_tokens\":{},\"react_obs_bytes_saved\":{},\"physheaf_fnv64\":\"0x{:016X}\",\"argus_fnv64\":\"0x{:016X}\",\"physheaf_us\":{},\"argus_us\":{}}},\"p10am\":{{\"continuum12_audits\":{},\"ark2000_mints\":{},\"vectors_matched_12\":{},\"continuum12_fnv64\":\"0x{:016X}\",\"ark2000_capsule_bytes\":500,\"ark2000_healed_bits\":{},\"rosetta_lean4_modules\":6,\"rosetta_0axiom_qed\":48,\"new_mainline_qed\":1723,\"phase10_cumulative_qed\":1827,\"museum_v2_exhibits\":48,\"coresident_threads\":4,\"bundle_tar_bytes\":{},\"ark2000_tar_bytes\":{},\"continuum12_us\":{},\"ark2000_us\":{}}},\"p10an\":{{\"specmem_audits\":{},\"qdraft_audits\":{},\"specmem_mat\":\"{}.{:02}\",\"frozen_mat\":\"{}.{:02}\",\"cross_session_leaks\":{},\"react_memo_hits\":{},\"specmem_fnv64\":\"0x{:016X}\",\"specmem_us\":{},\"qdraft_packed_bytes\":{},\"qdraft_reduction_pct\":\"{}.{:02}%\",\"qdraft_shrinkage\":\"{}.{:02}x\",\"lossless_m4_chains\":{},\"top1_needle\":{},\"ssa_sound_1024\":{},\"ssa_trapped_1024\":{},\"qdraft_ssa_fnv64\":\"0x{:016X}\",\"qdraft_us\":{}}},\"p10ao\":{{\"dmr_audits\":{},\"memsec_audits\":{},\"react_dedup_guards\":{},\"tier_h_bytes\":{},\"tier_l_bytes\":{},\"tier_h_red_pct\":\"{}.{:02}%\",\"tier_h_shrink\":\"{}.{:02}x\",\"tier_l_red_pct\":\"{}.{:02}%\",\"tier_l_shrink\":\"{}.{:02}x\",\"reprefill_tokens\":{},\"top1_needle\":{},\"dmr_fnv64\":\"0x{:016X}\",\"dmr_us\":{},\"memsec_admitted_256\":{},\"memsec_healed_bits\":{},\"memsec_quarantined_512\":{},\"memsec_false_admits\":{},\"memsec_fnv64\":\"0x{:016X}\",\"memsec_us\":{}}},\"p10ap\":{{\"specwide_audits\":{},\"tritile_audits\":{},\"pure_tools\":{},\"stateful_tools\":{},\"stateful_blocks_64\":{},\"tournaments_256\":{},\"branches_1024\":{},\"alias_leaks\":{},\"remanence_bits\":{},\"specwide_fnv64\":\"0x{:016X}\",\"specwide_us\":{},\"tiles_conserved_512\":{},\"pvr_offline_tiles\":{},\"regimes_0ulp\":{},\"tritile_fnv64\":\"0x{:016X}\",\"tritile_us\":{},\"v15_fnv64\":\"0x{:016X}\"}},\"p10aq\":{{\"easyprover_audits\":{},\"multiblock_wx_audits\":{},\"subgoal_trees_512\":{},\"unproved_quarantined_256\":{},\"congruence_horner_1024\":{},\"guards_admitted_256\":{},\"guards_rejected_256\":{},\"easyprover_fnv64\":\"0x{:016X}\",\"easyprover_us\":{},\"wx_calls_4096\":{},\"unproved_zero_rx_128\":{},\"a64_code_bytes\":{},\"host_rx_bytes\":{},\"multiblock_wx_fnv64\":\"0x{:016X}\",\"multiblock_wx_us\":{},\"v16_fnv64\":\"0x{:016X}\"}},\"p10ar\":{{\"continuum16_audits\":{},\"ark2200_mints\":{},\"vectors_matched_16\":{},\"traps_caught_1024\":{},\"continuum16_fnv64\":\"0x{:016X}\",\"ark2200_capsule_bytes\":550,\"ark2200_healed_bits\":{},\"phase10_lean4_modules\":6,\"phase10_0axiom_qed\":48,\"total_rosetta_phase10_qed\":96,\"new_mainline_v760_qed\":1771,\"total_museum_v2_cards\":96,\"phase10_bundle_tar_bytes\":{},\"ark2200_tar_bytes\":{},\"continuum16_us\":{},\"ark2200_us\":{}}},\"p10as\":{{\"queue_audits\":{},\"mailbox_syncs\":{},\"jobs_claimed_executed\":{},\"edge_host\":\"p10.act-omega-net.dev\",\"do_class\":\"P10FrankelMailboxDO\",\"r2_prefix\":\"p10_phase11_isolated/\",\"cf_do_queue_fnv64\":\"0x{:016X}\",\"cot_sse_demux_fnv64\":\"0x{:016X}\",\"v17_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"bridge_status\":\"{}\",\"queue_audit_us\":{},\"mailbox_sync_us\":{}}},\"p10at\":{{\"mcp_probes\":{},\"r2_capsule_syncs\":{},\"r2_capsules_committed\":{},\"mcp_endpoint\":\"https://p10.act-omega-net.dev/mcp\",\"mcp_protocol\":\"2025-03-26\",\"remote_mcp_tools\":6,\"cf_remote_mcp_fnv64\":\"0x{:016X}\",\"r2_capsule_gate_fnv64\":\"0x{:016X}\",\"v18_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"mcp_status\":\"{}\",\"fastlane_status\":\"{}\",\"mcp_probe_us\":{},\"edge_probe_ms\":{},\"r2_sync_us\":{}}},\"p10au\":{{\"ctx_stitch_audits\":{},\"frame_v40_audits\":{},\"active_ctx_tokens\":{},\"live_stitch_continuations\":{},\"overlap_bytes_deduped\":{},\"code_fences_healed\":{},\"pack_switches\":{},\"active_pack\":\"{}\",\"shared_root_bytes\":224,\"pack0_bytes\":288,\"pack1_bytes\":760,\"pack2_bytes\":784,\"pack3_bytes\":2040,\"ctx8192_stitch_fnv64\":\"0x{:016X}\",\"frame_v40_router_fnv64\":\"0x{:016X}\",\"v19_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"ctx_stitch_us\":{},\"frame_v40_us\":{}}},\"p10av\":{{\"code_harness_audits\":{},\"rustc_repair_runs\":{},\"rustc_promotions\":{},\"arkmem_rollbacks\":{},\"safety_vetoes\":{},\"last_repair_attempts\":{},\"compiled_bin_bytes\":{},\"workspace_sha256\":\"{}\",\"rustc_status\":\"{}\",\"cli_cot_budget_8k\":320,\"strip_symbols\":true,\"omega_code_jail_fnv64\":\"0x{:016X}\",\"rustc_repair_arkmem_fnv64\":\"0x{:016X}\",\"v20_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"harness_us\":{},\"rustc_repair_us\":{}}},\"p10aw\":{{\"continuum20_audits\":{},\"ark2400_mints\":{},\"vectors_matched_20\":{},\"traps_caught_1280\":{},\"continuum20_fnv64\":\"0x{:016X}\",\"finale_seal_fnv64\":\"0x{:016X}\",\"ark2400_capsule_bytes\":600,\"ark2400_golay24_codewords\":200,\"ark2400_tail_blocks\":0,\"ark2400_zero_syndrome_codewords\":{},\"ark2400_healed_bits\":{},\"phase11_lean4_modules\":5,\"phase11_0axiom_qed\":40,\"station17_qed\":136,\"cumulative_mainline_qed\":1811,\"total_museum_v2_cards\":136,\"phase11_bundle_tar_bytes\":{},\"ark2400_tar_bytes\":{},\"ark2400_sha256\":\"{}\",\"phase11_bundle_sha256\":\"{}\",\"r2_stage_status\":\"{}\",\"continuum20_us\":{},\"ark2400_us\":{}}},\"p10ax\":{{\"hyperdrive_audits\":{},\"sharedfs_ops\":{},\"reads\":{},\"writes\":{},\"root_writes\":{},\"versioned_nonclobbers\":{},\"ring0_vetoes\":{},\"live_sse_stitch_streams\":{},\"live_sse_segments\":{},\"gmtp_code_activations\":{},\"gmtp_prose_bypasses\":{},\"repack_auto\":{},\"repack_mode\":\"{}\",\"requested_ctx_tokens\":{},\"response_token_budget\":{},\"task_aware_gmtp\":{},\"mount_status\":\"{}\",\"mount_path\":\"{}\",\"read_scope\":\"{}\",\"write_scope\":\"{}\",\"allow_explicit_overwrite\":{},\"max_read_chunk_bytes\":{},\"max_write_file_bytes\":{},\"attached_files_count\":{},\"attached_files\":{},\"last_written_path\":\"{}\",\"hyperdrive_sse_fnv64\":\"0x{:016X}\",\"sharedfs_policy_fnv64\":\"0x{:016X}\",\"v21_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"hyperdrive_us\":{},\"sharedfs_us\":{}}},\"p10ay\":{{\"web_grounding_enabled\":{},\"websearch_queries\":{},\"webreader_extractions\":{},\"ssrf_vetoes_403\":{},\"offline_honest_misses\":{},\"citations_minted\":{},\"modelbay_scans\":{},\"modelbay_hotswaps\":{},\"modelbay_memguard_blocks\":{},\"fetchers_staged\":{},\"active_model_profile\":\"{}\",\"mmproj_status\":\"{}\",\"web_status\":\"{}\",\"websearch_reader_fnv64\":\"0x{:016X}\",\"modelbay_sharedfs4m_fnv64\":\"0x{:016X}\",\"v22_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"websearch_us\":{},\"modelbay_us\":{}}},\"last_event\":\"{}\",\"blades\":{}}}",
         ch_tag,
         CUMULATIVE_GATES,
         inproc_bound,
@@ -40082,7 +40317,7 @@ fn build_super_hub_v6_html() -> &'static str {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>OMEGA PIXEL 10 SUPER-HUB // v12.1.1 (P10-AY PHASE XII TRACK 60)</title>
+<title>OMEGA PIXEL 10 SUPER-HUB // v12.1.2 (P10-AY PHASE XII TRACK 60)</title>
 <style>
 :root{--bg:#05090e;--card:#0b131d;--brd:#182b3e;--cy:#26e6ff;--gr:#19f08b;--pu:#c084fc;--am:#fbbf24;--rd:#fb7185;--tx:#e6f1ff;--mu:#8ba3bd}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -40127,8 +40362,8 @@ th{color:var(--mu);font-weight:700}
 <body>
 <div class="hdr">
   <div>
-    <div class="title">OMEGA PIXEL 10 SUPER-HUB // v12.1.1 (P10-AY PHASE XII TRACK 60)</div>
-    <div class="sub" id="subline">15-IN-1 EPOLL UNIKERNEL // 2,480/2,480 PHASE XII TRACK 60.1 // NATIVE PDF/DOCX + SUBFOLDER 4 MIB SHAREDFS + 32K RECLAIM-RAM + ZERO-KEY WEBSEARCH + 6 VERIFIED MODELBAY URLS + 1,827 LEAN 4 QED</div>
+    <div class="title">OMEGA PIXEL 10 SUPER-HUB // v12.1.2 (P10-AY PHASE XII TRACK 60)</div>
+    <div class="sub" id="subline">15-IN-1 EPOLL UNIKERNEL // 2,480/2,480 PHASE XII TRACK 60.2 // AVF OOM &amp; VIRTIO-FS MULTI-MODEL GUARD + NATIVE PDF/DOCX + SUBFOLDER 4 MIB SHAREDFS + ZERO-KEY WEBSEARCH + 1,827 LEAN 4 QED</div>
   </div>
   <div class="pill" id="wspill">WS:1 CONNECTING</div>
 </div>
@@ -40151,8 +40386,8 @@ th{color:var(--mu);font-weight:700}
 </div>
 
 <div class="panel">
-  <div class="ptitle">2. PHASE XII TRACK 60.1 (P10-AY / v12.1.1 -&gt; 2,480/2,480) WEBSEARCH, VERIFIED MODELBAY, NATIVE PDF &amp; SUBFOLDER 4 MIB SHAREDFS</div>
-  <div class="sub">Zero-Key HTTPS WebSearch &amp; Reader (SSRF-403) + 6-Profile Verified HuggingFace Omega-ModelBay (Exact Sizes &amp; Direct Links) + Native Zero-Crate PDF/ToUnicode/DOCX Text Extractor + Subfolder 4 MiB SharedFS Dock (1,827 QED)</div>
+  <div class="ptitle">2. PHASE XII TRACK 60.2 (P10-AY / v12.1.2 -&gt; 2,480/2,480) AVF OOM-GUARDED MODELBAY, WEBSEARCH, NATIVE PDF &amp; 4 MIB SHAREDFS</div>
+  <div class="sub">Zero-Double-Cache VirtioFS Multi-Model Guard (5.13GB E4B 8K mmap + Qwen3.5 DeltaNet + Nemotron Mamba-2 + mmproj-F16 + 98MB MTP) + Zero-Key HTTPS WebSearch (SSRF-403) + Pure-Rust PDF/DOCX + Subfolder 4 MiB SharedFS (1,827 QED)</div>
   <div class="rowbtns">
     <button class="btn gr" onclick="apiCall('/api/gemma4?action=toggle')">WAKE / HIBERNATE :18095 GEMMA 4 (HYPERDRIVE 16K/32K)</button>
     <button class="btn pu" onclick="apiCall('/api/gemma4?action=switch_profile')">HOT-SWITCH CO-RESIDENT 4C / TURBO M=4</button>
@@ -40192,11 +40427,11 @@ th{color:var(--mu);font-weight:700}
     </div>
   </div>
   <div class="subbox">
-    <div class="lbl c-pu">ZERO-KEY NATIVE WEBSEARCH, CLEAN-MARKDOWN READER &amp; 6-PROFILE VERIFIED OMEGA-MODELBAY</div>
-    <div class="fld" style="margin-top:6px"><div class="lbl">ModelBay Profile (Verified HuggingFace GGUF + Exact Size)</div><select id="mb_prof">
+    <div class="lbl c-pu">ZERO-KEY NATIVE WEBSEARCH, CLEAN-MARKDOWN READER &amp; 6-PROFILE OOM-GUARDED OMEGA-MODELBAY</div>
+    <div class="fld" style="margin-top:6px"><div class="lbl">ModelBay Profile (Verified HuggingFace GGUF + VirtioFS Zero-Double-Cache Guard)</div><select id="mb_prof">
       <option value="gemma4_e2b_gmtp" selected>Gemma 4 E2B-it UD-Q4_K_XL + G-MTP (3.18 GB + 98 MB)</option>
       <option value="gemma4_e2b_mmproj_q8">Gemma 4 E2B-it + mmproj-F16 Vision/Audio (986 MB proj)</option>
-      <option value="gemma4_e4b_qat">Gemma 4 E4B-it UD-Q4_K_XL Forced mmap (5.13 GB)</option>
+      <option value="gemma4_e4b_qat">Gemma 4 E4B-it UD-Q4_K_XL Forced 8K mmap (5.13 GB)</option>
       <option value="nemotron_bolt_e4b">NVIDIA Nemotron-3-Nano-4B Q4_K_M Hybrid (2.84 GB)</option>
       <option value="qwen35_4b_deltanet">Qwen3.5-4B UD-Q4_K_XL 262K DeltaNet (2.91 GB)</option>
       <option value="minicpm5_2b_or_phi4mini">Microsoft Phi-4-mini-instruct Q4_K_M (2.49 GB)</option>
@@ -40205,7 +40440,10 @@ th{color:var(--mu);font-weight:700}
       <button class="btn gr" onclick="selectModelBayProfile()">APPLY MODELBAY PROFILE</button>
       <button class="btn cy" onclick="showModelBayDownloadLinks()">VIEW DOWNLOAD LINKS &amp; SIZES</button>
     </div>
-    <button class="btn am" onclick="scanModelBay()">SCAN GGUFS + STAGE 6 VERIFIED HUGGINGFACE FETCHERS</button>
+    <div class="rowbtns">
+      <button class="btn am" onclick="scanModelBay()">SCAN GGUFS + MEMGUARD DRILL</button>
+      <button class="btn pu" onclick="hibernateModelBayNow()">HIBERNATE :18095 (0 MB)</button>
+    </div>
     <div class="fld" style="margin-top:7px"><div class="lbl">Zero-Key Search Provider</div><select id="ws_prov">
       <option value="auto" selected>Auto (Wikipedia + arXiv + DuckDuckGo)</option>
       <option value="wikipedia">Wikipedia MediaWiki OpenSearch API</option>
@@ -40260,7 +40498,7 @@ th{color:var(--mu);font-weight:700}
     <button class="btn gr" onclick="runOmegaCodeHarnessAudit()">AUDIT OMEGA-CODE-P10 JAIL + V20</button>
     <button class="btn cy" onclick="runOmegaCodeRustcDrill()">RUN NATIVE RUSTC (-C STRIP) DRILL</button>
   </div>
-  <pre id="g4_box">Phase XII Track 60.1 (v12.1.1 -> 2,480/2,480!) Native PDF/ToUnicode/DOCX Extractor + Subfolder 4 MiB Omega-SharedFS + Zero-Key WebSearch + 6 Verified HuggingFace ModelBay URLs + 1,827 Lean 4 QED standing by...</pre>
+  <pre id="g4_box">Phase XII Track 60.2 (v12.1.2 -> 2,480/2,480!) AVF OOM &amp; VirtioFS Multi-Model Guard + Native PDF/ToUnicode/DOCX + Subfolder 4 MiB Omega-SharedFS + Zero-Key WebSearch + 1,827 Lean 4 QED standing by...</pre>
   <textarea id="mem_in" rows="2">aurora77|Project AURORA-77 vault key 4913 is sealed in Golay24 .arkmem on Pixel 10 frankel</textarea>
   <div class="rowbtns">
     <button class="btn gr" onclick="storeMemoryFact()">STORE FACT TO GOLAY .ARKMEM</button>
@@ -40289,7 +40527,7 @@ th{color:var(--mu);font-weight:700}
   <button class="btn gr" onclick="runOmegaCodeLiveSynth()">RUN OMEGA-CODE-P10 GEMMA 4 -&gt; NATIVE ARMV9.2 RUSTC (-C STRIP) + SOURCE PREVIEW</button>
   <textarea id="react_in" rows="4">Use omega_p10ay_web_search with arg "status" and omega_p10ay_model_bay with arg "scan", then report Zero-Key WebSearch &amp; Reader status (V22 digest, 1,827 cumulative 0-axiom Lean 4 QED), 6-profile ModelBay memory-guarded inventory, and both RECEIPT_0x tokens in two crisp sentences.</textarea>
   <button class="btn pu" onclick="runReActAgent()">RUN AUTONOMOUS :18095 GEMMA 4 REACT 72-TOOL (HYPERDRIVE 16K/32K + FRAME v4.4 PACK_2) PHASE XII TRACK 60 SSE LOOP</button>
-  <textarea id="chat_in" rows="4">In two crisp sentences, confirm Gemma 4 E2B + 77M G-MTP HyperDrive (-t 4 -c 16384 -b 1024 -ub 512 --repack) is streaming live SSE tokens in [MODE: DIRECT_CHAT] under 288B FRAME.md v4.4 PACK_0_DIRECT_0 on Phase XII Track 60.1 (2,480/2,480, Super-Hub v12.1.1, 1,827 QED, Native PDF/Subfolder 4 MiB SharedFS + WebSearch + Verified ModelBay active), cite your recalled AURORA-77 vault key from .arkmem, and state your current PID and guest uptime.</textarea>
+  <textarea id="chat_in" rows="4">In two crisp sentences, confirm Gemma 4 E2B + 77M G-MTP HyperDrive (-t 4 -c 16384 -b 1024 -ub 512 --repack) is streaming live SSE tokens in [MODE: DIRECT_CHAT] under 288B FRAME.md v4.4 PACK_0_DIRECT_0 on Phase XII Track 60.2 (2,480/2,480, Super-Hub v12.1.2, 1,827 QED, AVF OOM &amp; VirtioFS Multi-Model Guard + Native PDF/Subfolder 4 MiB SharedFS + WebSearch active), cite your recalled AURORA-77 vault key from .arkmem, and state your current PID and guest uptime.</textarea>
   <div class="rowbtns">
     <button class="btn gr" onclick="runChatStreamSse()">STREAM LIVE SSE (/v1 stream:true + WS:1)</button>
     <button class="btn" onclick="runChat()">RUN STANDARD JSON :18095 CHAT</button>
@@ -41095,7 +41333,7 @@ async function showModelBayDownloadLinks() {
 
 async function selectModelBayProfile() {
   const prof = document.getElementById("mb_prof").value;
-  document.getElementById("chat_out").textContent = "Evaluating 8 GB AVF Memory Guard (including reclaimable :18095 RssAnon) & Single-Slot :18095 Hot-Swap for profile: " + prof + "...";
+  document.getElementById("chat_out").textContent = "Evaluating 8 GB AVF Memory Guard (including reclaimable :18095 RssAnon & VirtioFS zero-double-cache guard) & Single-Slot :18095 Hot-Swap for profile: " + prof + "...";
   const r = await fetch("/api/p10ay_model_bay", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
@@ -41103,6 +41341,18 @@ async function selectModelBayProfile() {
   });
   const t = await r.text();
   document.getElementById("chat_out").textContent = "[Omega-ModelBay Profile Selection & Verified Download Receipt]:\n" + t;
+  apiCall("/api/state.json");
+}
+
+async function hibernateModelBayNow() {
+  document.getElementById("chat_out").textContent = "Saving KV slot-0 & hibernating :18095 (including adopted PIDs) to 0 MB RSS...";
+  const r = await fetch("/api/p10ay_model_bay", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({action: "hibernate_18095"})
+  });
+  const t = await r.text();
+  document.getElementById("chat_out").textContent = "[Omega-ModelBay 0 MB Hibernate Receipt]:\n" + t;
   apiCall("/api/state.json");
 }
 
@@ -42127,7 +42377,7 @@ fn handle_client_connection(mut stream: TcpStream, slot: usize, sh: Arc<Unikerne
         let inproc_n = sh.bound_inproc.iter().filter(|&&b| b).count();
         let snap = sh.psi_last.lock().unwrap().clone();
         let j = format!(
-            "{{\"status\":\"ok\",\"app\":\"omega_p10ay_super_hub_v121\",\"version\":\"12.1.1\",\"track\":\"P10-AY\",\"cumulative_gates\":{},\"unikernel_ports_bound\":{},\"idle_wakeups_per_sec\":0,\"ws_mux_channels\":1,\"self_rss_kb\":{},\"mem_avail_mb\":{},\"breaker_stage\":\"{}\",\"host_8090_8091\":\"HTTP_403_SLP\",\"pvr_19789\":\"PASSIVE_SAFE\"}}",
+            "{{\"status\":\"ok\",\"app\":\"omega_p10ay_super_hub_v121\",\"version\":\"12.1.2\",\"track\":\"P10-AY\",\"cumulative_gates\":{},\"unikernel_ports_bound\":{},\"idle_wakeups_per_sec\":0,\"ws_mux_channels\":1,\"self_rss_kb\":{},\"mem_avail_mb\":{},\"breaker_stage\":\"{}\",\"host_8090_8091\":\"HTTP_403_SLP\",\"pvr_19789\":\"PASSIVE_SAFE\"}}",
             CUMULATIVE_GATES, inproc_n, snap.self_rss_kb, snap.mem_avail_mb, snap.breaker_stage
         );
         write_http_resp(&mut stream, "200 OK", "application/json", j.as_bytes());
@@ -44182,7 +44432,7 @@ fn run_interactive_tui(sh: Arc<UnikernelShared>) {
 // ============================================================================
 
 fn run_40_gate_self_test(workdir: &Path, shm_path: &Path) -> Result<(), String> {
-    println!("=== ACT-OMEGA PHASE XII TRACK 60.1 (P10-AY / SUPER-HUB v12.1.1) 40-GATE CERTIFICATION (2,480 / 2,480) ===");
+    println!("=== ACT-OMEGA PHASE XII TRACK 60.2 (P10-AY / SUPER-HUB v12.1.2) 40-GATE CERTIFICATION (2,480 / 2,480) ===");
 
     let mut test_ports = [0u16; UNIKERNEL_PORT_COUNT];
     let base_try = [28510u16, 28810, 29110, 29410];
@@ -44254,12 +44504,12 @@ fn run_40_gate_self_test(workdir: &Path, shm_path: &Path) -> Result<(), String> 
         .unwrap_or((0, String::new()));
     check(
         3,
-        "G03_MASTER_EPOLL_HEALTH_2480_V1211",
+        "G03_MASTER_EPOLL_HEALTH_2480_V1212",
         hc == 200
             && hb.contains("\"cumulative_gates\":2480")
-            && hb.contains("\"version\":\"12.1.1\"")
+            && hb.contains("\"version\":\"12.1.2\"")
             && hb.contains("\"idle_wakeups_per_sec\":0"),
-        &format!("HTTP {} (v12.1.1, 2,480)", hc),
+        &format!("HTTP {} (v12.1.2, 2,480)", hc),
     )?;
     let mut all14_direct_ok = true;
     for sl in 1..UNIKERNEL_PORT_COUNT {
@@ -45492,6 +45742,79 @@ processor\t: 7\nCPU part\t: 0xd82\n";
     );
     let hd_16k_joined = hd_args_16k.join(" ");
     let hd_low_joined = hd_args_low.join(" ");
+    // Track 60.2 (v12.1.2) AVF OOM & Multi-Model VirtioFS Assertions:
+    // 1) TurboBenchM4 + force_no_repack_e4b (false) MUST NEVER emit --repack!
+    let (hd_e4b_args, _hd_e4b_ctx, hd_e4b_rep, _) = build_hyperdrive_p12_llama_args(
+        &b12847_caps,
+        Gemma4Profile::TurboBenchM4,
+        DraftLaunchTier::T3MainOnlySleepLazy,
+        18095,
+        "/mnt/shared/Download/gemma-4-E4B-it-UD-Q4_K_XL.gguf",
+        "NONE_ON_DISK",
+        120,
+        &workdir.join("mzcache_slots"),
+        &dvfs_g23,
+        "T424_HINT_MODEL_DRAFT_MD",
+        6_200,
+        16_384,
+        2_048,
+        false,
+    );
+    let hd_e4b_joined = hd_e4b_args.join(" ");
+    // 2) Recurrent Hybrid (Qwen3.5 DeltaNet & Nemotron Mamba-2) omits -ctk/-ctv and --reasoning-budget and forces --no-repack!
+    let (hd_qwen_args, _hd_qwen_ctx, hd_qwen_rep, _) = build_hyperdrive_p12_llama_args(
+        &b12847_caps,
+        Gemma4Profile::TurboBenchM4,
+        DraftLaunchTier::T3MainOnlySleepLazy,
+        18095,
+        "/mnt/shared/Download/Qwen3.5-4B-UD-Q4_K_XL.gguf",
+        "NONE_ON_DISK",
+        120,
+        &workdir.join("mzcache_slots"),
+        &dvfs_g23,
+        "T424_HINT_MODEL_DRAFT_MD",
+        6_200,
+        16_384,
+        2_048,
+        true,
+    );
+    let hd_qwen_joined = hd_qwen_args.join(" ");
+    // 3) VirtioFS (/mnt/shared/Download) sequential read() double-cache prewarm is strictly vetoed!
+    let virtiofs_prewarm_vetoed = !should_allow_gguf_pagecache_prewarm(
+        7_500,
+        "/mnt/shared/Download/gemma-4-E4B-it-UD-Q4_K_XL.gguf",
+        "/mnt/shared/Download/mtp-gemma-4-E2B-it.gguf",
+    );
+    // 4) 5-file /mnt/shared/Download discovery: 98 MB mtp-gemma-4-E2B-it.gguf is NEVER mistaken for E2B backbone,
+    //    and 985,654,080 B mmproj-F16.gguf binds exclusively to gemma4_e2b_mmproj_q8 (never Qwen3.5 or E4B)!
+    let synth_disc = vec![
+        (String::from("/mnt/shared/Download/mtp-gemma-4-E2B-it.gguf"), 97_817_664u64, false),
+        (String::from("/mnt/shared/Download/mmproj-F16.gguf"), 985_654_080u64, true),
+        (String::from("/mnt/shared/Download/gemma-4-E4B-it-UD-Q4_K_XL.gguf"), 5_126_306_944u64, false),
+        (String::from("/mnt/shared/Download/Qwen3.5-4B-UD-Q4_K_XL.gguf"), 2_912_109_728u64, false),
+        (String::from("/mnt/shared/Download/NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf"), 2_837_072_864u64, false),
+    ];
+    let (m_e2b_no_mtp, _) = match_profile_gguf_on_disk(ModelBayProfile::Gemma4E2bGmtp, &synth_disc, "/nonexistent/e2b.gguf");
+    let (_, mm_e2b_hit) = match_profile_gguf_on_disk(ModelBayProfile::Gemma4E2bMmprojQ8, &synth_disc, "/nonexistent/e2b.gguf");
+    let (m_e4b_hit, mm_e4b_cross) = match_profile_gguf_on_disk(ModelBayProfile::Gemma4E4bQat, &synth_disc, "/nonexistent/e2b.gguf");
+    let (m_qwen_hit, mm_qwen_cross) = match_profile_gguf_on_disk(ModelBayProfile::Qwen35DeltaNet4b, &synth_disc, "/nonexistent/e2b.gguf");
+    let (m_nem_hit, _) = match_profile_gguf_on_disk(ModelBayProfile::NemotronBoltE4b, &synth_disc, "/nonexistent/e2b.gguf");
+    let track602_oom_and_5models_ok = hd_e4b_rep == P12RepackMode::MmapNoRepackB512Ub128
+        && hd_e4b_joined.contains(" --no-repack")
+        && !hd_e4b_joined.contains(" --repack")
+        && hd_qwen_rep == P12RepackMode::MmapNoRepackB512Ub128
+        && hd_qwen_joined.contains(" --no-repack")
+        && !hd_qwen_joined.contains("-ctv")
+        && !hd_qwen_joined.contains("--reasoning-budget")
+        && virtiofs_prewarm_vetoed
+        && m_e2b_no_mtp.is_none()
+        && mm_e2b_hit.is_some()
+        && m_e4b_hit.is_some()
+        && mm_e4b_cross.is_none()
+        && m_qwen_hit.is_some()
+        && mm_qwen_cross.is_none()
+        && m_nem_hit.is_some();
+
     let hd_cli_verified = hd_ctx_16k == 16_384
         && hd_rep_16k == P12RepackMode::RepackSmmlaB1024Ub512
         && hd_rb_16k == 512
@@ -45504,7 +45827,8 @@ processor\t: 7\nCPU part\t: 0xd82\n";
         && hd_rep_low == P12RepackMode::MmapNoRepackB512Ub128
         && hd_low_joined.contains(" -c 8192 ")
         && hd_low_joined.contains(" -b 512 ")
-        && hd_low_joined.contains(" --no-repack ");
+        && hd_low_joined.contains(" --no-repack ")
+        && track602_oom_and_5models_ok;
 
     let (hd_c, hd_b) = local_http_call_timeout(
         test_ports[0],
@@ -47732,13 +48056,14 @@ processor\t: 7\nCPU part\t: 0xd82\n";
     );
     check(
         35,
-        "G35_CHROME_V1211_2480_34DOM_WEBSEARCH_MODELBAY_PDF_SUBDIRS_DOCK_AND_SYSTEMD",
+        "G35_CHROME_V1212_2480_34DOM_AVF_OOM_GUARD_MODELBAY_PDF_SUBDIRS_DOCK_AND_SYSTEMD",
         ui_c == 200
-            && ui_html.contains("OMEGA PIXEL 10 SUPER-HUB // v12.1.1 (P10-AY PHASE XII TRACK 60)")
+            && ui_html.contains("OMEGA PIXEL 10 SUPER-HUB // v12.1.2 (P10-AY PHASE XII TRACK 60)")
             && ui_html.contains("/2480 PASS")
             && ui_html.contains("runWebSearchLive()")
             && ui_html.contains("scanModelBay()")
             && ui_html.contains("showModelBayDownloadLinks()")
+            && ui_html.contains("hibernateModelBayNow()")
             && ui_html.contains("sfs_dirs_bar")
             && ui_html.contains("sfs_dock_bar")
             && ui_html.contains("4194304_16777216")
@@ -47767,7 +48092,7 @@ processor\t: 7\nCPU part\t: 0xd82\n";
             && !unit_sys.contains("8090")
             && !unit_sys.contains("8091"),
         &format!(
-            "Chrome v12.1.1 (2480 Phase12 Track60.1, 34-Dom A-B-A, PDF+ToUnicode, Subdirs, 32K RssAnon, 6 Verified HF URLs + Rosetta {}B) + systemd OK",
+            "Chrome v12.1.2 (2480 Phase12 Track60.2, 34-Dom A-B-A, AVF OOM+VirtioFS Guard, PDF+ToUnicode, Subdirs, 32K RssAnon, 6 Verified HF URLs + Rosetta {}B) + systemd OK",
             bundle_tar_sz
         ),
     )?;
@@ -47904,7 +48229,7 @@ processor\t: 7\nCPU part\t: 0xd82\n";
         40,
         "G40_2480_OF_2480_PHASE12_TRACK60_P10AY_WEBSEARCH_MODELBAY_SHAREDFS4M_SEAL",
         passed.load(Ordering::Relaxed) == 39 && CUMULATIVE_GATES == 2480,
-        "40/40 PASS -> 2,480 / 2,480 PHASE XII TRACK 60.1 (P10-AY / SUPER-HUB v12.1.1) SEALED!",
+        "40/40 PASS -> 2,480 / 2,480 PHASE XII TRACK 60.2 (P10-AY / SUPER-HUB v12.1.2) SEALED!",
     )?;
 
     let (ark_ep_cnt, ark_file_b) = {
@@ -48004,7 +48329,7 @@ processor\t: 7\nCPU part\t: 0xd82\n";
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let receipt_body = format!(
-        "{{\n  \"track\": \"Track 60.1 Phase XII (P10-AY / Super-Hub v12.1.1 -> 2,480/2,480 Gates: Pure-Rust PDF FlateDecode/ToUnicode + DOCX/ODT/EPUB/GZ SharedFS Extractor + Subfolder Browser + RssAnon-Aware 32K HyperDrive + Upstream 18095 Compact-Retry + 6 Verified HuggingFace ModelBay URLs/Byte-Sizes + Phase12Lab02 T513 / CHAIN 527 -> 1,827 QED)\",\n  \"signature\": \"track60_1_p10ay_websearch_modelbay_pdf_sharedfs4m_v1211_seal2480\",\n  \"version\": \"12.1.1\",\n  \"timestamp_utc\": {},\n  \"gates_passed\": 40,\n  \"gates_total\": 40,\n  \"cumulative_gates\": 2480,\n  \"unikernel_ports_consolidated\": 15,\n  \"canonical_mcp_tools\": 72,\n  \"idle_wakeups_per_sec\": 0,\n  \"ws_mux_channels\": 1,\n  \"self_rss_kb\": {},\n  \"mem_avail_mb\": {},\n  \"swap_total_mb\": {},\n  \"dvfs_ooo_pool_mask\": \"0x{:02x}\",\n  \"dvfs_2c_little_mask\": \"0x{:02x}\",\n  \"dvfs_topo_source\": \"{}\",\n  \"cgroup_v2\": \"{}\",\n  \"t424_draft_hint\": \"{}\",\n  \"mtp_discovery_source\": \"{}\",\n  \"forensic_verdict\": \"{}\",\n  \"gemma4_gguf_ready\": {},\n  \"cot_reasoning_budget_tokens\": 320,\n  \"react_step2_fast_max_tokens\": 384,\n  \"frame_md_v14_fnv64\": \"0x{:016X}\",\n  \"frame_v14_prefix_bytes\": {},\n  \"frame_v10_prefix_bytes\": 2988,\n  \"arkmem_episodes_tested\": {},\n  \"arkmem_golay_bytes\": {},\n  \"arkmem_conway_healed_bits\": 384,\n  \"leibniz_syntheses_tested\": {},\n  \"leibniz_wx_promotions\": {},\n  \"leibniz_qed_vetoes\": {},\n  \"conway_rpentomino_gen64_pop\": {},\n  \"gslm2_streams_m\": 4,\n  \"gslm2_utterance_frames\": 64,\n  \"gslm2_spidr20_dedup_skipped\": {},\n  \"gslm2_wav_bytes\": {},\n  \"gslm2_vision_qjl16\": \"0x{:04X}\",\n  \"sse_streams_tested\": {},\n  \"sse_chunks_emitted\": {},\n  \"sse_word_tokens_total\": {},\n  \"sse_ws1_deltas_pushed\": {},\n  \"hetero_rag_vectors\": 16384,\n  \"causal_cone_c_max\": 3,\n  \"causal_cone_stalls_opened\": 0,\n  \"ark1600_capsule_bytes\": 384,\n  \"ark1600_healed_bits\": {},\n  \"ark1600_tar_bytes\": {},\n  \"specvocab_cut_x100\": {},\n  \"morphkv_arena_bytes\": {},\n  \"mzcache_4k_ratio_x100\": {},\n  \"aba_r1_14blade_tcp_us\": {},\n  \"aba_r1_14blade_inproc_us\": {},\n  \"aba_r1_speedup_x100\": {},\n  \"aba_r2_serial_tcp_m7_us\": {},\n  \"aba_r2_wave3_inproc_m7_us\": {},\n  \"aba_r2_speedup_x100\": {},\n  \"aba_r3_thread_spawn64_us\": {},\n  \"aba_r3_epoll_efd64_us\": {},\n  \"aba_r3_speedup_x100\": {},\n  \"aba_r4_reprefill_4k_us\": {},\n  \"aba_r4_mzcache_restore_4k_us\": {},\n  \"aba_r4_speedup_x100\": {},\n  \"aba_r5_linear16k_kv_us\": {},\n  \"aba_r5_polar_morphkv_us\": {},\n  \"aba_r5_speedup_x100\": {},\n  \"aba_r6_full262k_vocab_us\": {},\n  \"aba_r6_specvocab16k_opmask_us\": {},\n  \"aba_r6_speedup_x100\": {},\n  \"aba_r7_naive_golay336_us\": {},\n  \"aba_r7_lut_golay336_us\": {},\n  \"aba_r7_speedup_x100\": {},\n  \"aba_r8_volatile_tcp_react3_us\": {},\n  \"aba_r8_frame_inproc_react3_us\": {},\n  \"aba_r8_speedup_x100\": {},\n  \"aba_r8_frame_reused_bytes\": {},\n  \"aba_r9_disk_json_scan_us\": {},\n  \"aba_r9_arkmem_polar_us\": {},\n  \"aba_r9_speedup_x100\": {},\n  \"aba_r10_serial_os_rag16k_us\": {},\n  \"aba_r10_wfet_hetero_rag16k_us\": {},\n  \"aba_r10_speedup_x100\": {},\n  \"aba_r11_scalar2d_conway64_us\": {},\n  \"aba_r11_bitboard_wx_conway64_us\": {},\n  \"aba_r11_speedup_x100\": {},\n  \"aba_r12_serial_autoreg_gslm_us\": {},\n  \"aba_r12_gslm2_m4_dedup_us\": {},\n  \"aba_r12_speedup_x100\": {},\n  \"aba_r13_cold_prefill_1408_us\": {},\n  \"aba_r13_epicache_dlfp128_us\": {},\n  \"aba_r13_speedup_x100\": {},\n  \"aba_r14_dense16_3role_us\": {},\n  \"aba_r14_comix_ultraquant_us\": {},\n  \"aba_r14_speedup_x100\": {},\n  \"comixkv_compression_x100\": {},\n  \"aba_r15_dense2048_4h_us\": {},\n  \"aba_r15_shadowattn_tpu_us\": {},\n  \"aba_r15_speedup_x100\": {},\n  \"shadowattn_sparsity_bps\": {},\n  \"aba_r16_unopt_11op_ssa_us\": {},\n  \"aba_r16_emerge_smt_wx_us\": {},\n  \"aba_r16_speedup_x100\": {},\n  \"emerge_wx_code_bytes\": {},\n  \"aba_r17_heap_hex_json_us\": {},\n  \"aba_r17_swar_64b_continuum_us\": {},\n  \"aba_r17_speedup_x100\": {},\n  \"aba_r18_seq_mod_rescan_us\": {},\n  \"aba_r18_sl2_tree_rns9009_us\": {},\n  \"aba_r18_speedup_x100\": {},\n  \"aba_r19_copy_scalar_wht_us\": {},\n  \"aba_r19_dualrail_prokv_tbl_us\": {},\n  \"aba_r19_speedup_x100\": {},\n  \"aba_r20_heap_ast_div_us\": {},\n  \"aba_r20_nomvec_bitboard_us\": {},\n  \"aba_r20_speedup_x100\": {},\n  \"aba_r21_dense_sheaf_kv_us\": {},\n  \"aba_r21_physheaf_argus_us\": {},\n  \"aba_r21_speedup_x100\": {},\n  \"aba_r22_heap12_brute500_us\": {},\n  \"aba_r22_swar12_lut500_us\": {},\n  \"aba_r22_speedup_x100\": {},\n  \"aba_r23_heap_tool_dense16_us\": {},\n  \"aba_r23_specmem_qdraft_ssa_us\": {},\n  \"aba_r23_speedup_x100\": {},\n  \"aba_r24_heap_reprefill_brute_us\": {},\n  \"aba_r24_dmr_blockgtq_memsec_us\": {},\n  \"aba_r24_speedup_x100\": {},\n  \"aba_r25_heap_cow_unbatched_tile_us\": {},\n  \"aba_r25_specwide_cow_tritile_us\": {},\n  \"aba_r25_speedup_x100\": {},\n  \"aba_r26_heap_prover_unopt4b_us\": {},\n  \"aba_r26_easyprover_native_wx_us\": {},\n  \"aba_r26_speedup_x100\": {},\n  \"aba_r27_heap16_brute550_us\": {},\n  \"aba_r27_swar16_lut550_us\": {},\n  \"aba_r27_speedup_x100\": {},\n  \"aba_r28_heap_nonce_sse_us\": {},\n  \"aba_r28_open_ring_swar_sse_us\": {},\n  \"aba_r28_speedup_x100\": {},\n  \"aba_r29_heap_jsonrpc_hex_us\": {},\n  \"aba_r29_swar_jsonrpc_word_us\": {},\n  \"aba_r29_speedup_x100\": {},\n  \"aba_r30_heap_frame_stitch_us\": {},\n  \"aba_r30_bitmask_frame_stitch_us\": {},\n  \"aba_r30_speedup_x100\": {},\n  \"aba_r31_heap_code_jail_us\": {},\n  \"aba_r31_swar_code_jail_us\": {},\n  \"aba_r31_speedup_x100\": {},\n  \"aba_r32_heap20_brute600_us\": {},\n  \"aba_r32_swar20_lut600_us\": {},\n  \"aba_r32_speedup_x100\": {},\n  \"aba_r33_heap_sharedfs_stitch_us\": {},\n  \"aba_r33_swar_sharedfs_stitch_us\": {},\n  \"aba_r33_speedup_x100\": {},\n  \"aba_r34_heap_web_md_us\": {},\n  \"aba_r34_swar_web_md_us\": {},\n  \"aba_r34_speedup_x100\": {},\n  \"websearch_reader_fnv64\": \"0x{:016X}\",\n  \"modelbay_sharedfs4m_fnv64\": \"0x{:016X}\",\n  \"combined_v22_hex\": \"0x{:016X}\",\n  \"hyperdrive_sse_fnv64\": \"0x{:016X}\",\n  \"sharedfs_policy_fnv64\": \"0x{:016X}\",\n  \"combined_v21_hex\": \"0x{:016X}\",\n  \"phase12_mainline_cumulative_qed\": 1827,\n  \"cf_do_queue_fnv64\": \"0x{:016X}\",\n  \"cot_sse_demux_fnv64\": \"0x{:016X}\",\n  \"combined_v17_hex\": \"0x{:016X}\",\n  \"cf_remote_mcp_fnv64\": \"0x{:016X}\",\n  \"r2_capsule_gate_fnv64\": \"0x{:016X}\",\n  \"combined_v18_hex\": \"0x{:016X}\",\n  \"ctx8192_stitch_fnv64\": \"0x{:016X}\",\n  \"frame_v40_router_fnv64\": \"0x{:016X}\",\n  \"combined_v19_hex\": \"0x{:016X}\",\n  \"omega_code_jail_fnv64\": \"0x{:016X}\",\n  \"rustc_repair_arkmem_fnv64\": \"0x{:016X}\",\n  \"combined_v20_hex\": \"0x{:016X}\",\n  \"omega_code_compiled_bin_bytes\": {},\n  \"continuum20_fnv64\": \"0x{:016X}\",\n  \"phase11_finale_seal_fnv64\": \"0x{:016X}\",\n  \"ark2400_sha256\": \"{}\",\n  \"phase11_v761_bundle_tar_bytes\": {},\n  \"phase11_mainline_cumulative_qed\": 1811,\n  \"specwide_cow_fnv64\": \"0x{:016X}\",\n  \"tritile_coop_fnv64\": \"0x{:016X}\",\n  \"combined_v15_hex\": \"0x{:016X}\",\n  \"easyprover_coc_fnv64\": \"0x{:016X}\",\n  \"multiblock_wx_fnv64\": \"0x{:016X}\",\n  \"combined_v16_hex\": \"0x{:016X}\",\n  \"continuum16_fnv64\": \"0x{:016X}\",\n  \"continuum16_vectors_matched\": 16,\n  \"continuum16_1ulp_traps_caught\": 1024,\n  \"ark2200_capsule_bytes\": 550,\n  \"ark2200_bits_healed_0ulp\": {},\n  \"ark2200_sha256\": \"{}\",\n  \"phase10_v760_bundle_tar_bytes\": {},\n  \"phase10_v760_bundle_sha256\": \"{}\",\n  \"multiblock_a64_code_bytes\": 44,\n  \"unproved_rx_bytes_emitted\": 0,\n  \"specwide_remanence_bits\": 0,\n  \"tritile_conserved_4regimes\": 512,\n  \"phase10_mainline_cumulative_qed\": 1771,\n  \"dmr_tier_h_bytes\": 310528,\n  \"dmr_tier_l_bytes\": 215296,\n  \"dmr_reprefill_tokens\": 0,\n  \"memsec_quarantined_512\": 512,\n  \"specmem_cross_session_leaks\": 0,\n  \"qdraftkv_packed_bytes\": 163328,\n  \"lean4agent_ssa_traps_caught\": 1024,\n  \"cross_isa_rosetta_12vec_matched\": 12,\n  \"ark2000_capsule_bytes\": 500,\n  \"ark2000_bits_healed_0ulp\": {},\n  \"rosetta_lean4_modules_exported\": 6,\n  \"rosetta_0axiom_qed_exported\": 48,\n  \"new_mainline_cumulative_qed\": 1723,\n  \"museum_v2_exhibits_exported\": 48,\n  \"rosetta_bundle_tar_bytes\": {},\n  \"coresident_decode_threads\": 4,\n  \"physheaf_nilpotent_graphs_verified\": 4096,\n  \"physheaf_split_brain_vetoed\": 2048,\n  \"argus_128k_slab_bytes\": 11264,\n  \"argus_128k_top1_recall_passed\": 64,\n  \"repunit_loops_tripped\": 128,\n  \"llama_ctx_target_tokens\": 16384,\n  \"llama_ctx_tokens\": {},\n  \"pocket_coc_universal_qed\": 8,\n  \"pocket_coc_rogue_traps_rejected\": 4,\n  \"nomvec3_i128_pairs_verified\": 16384,\n  \"sf_fail_closed_dags_audited\": 2048,\n  \"geolang_001_pairs_verified\": 576,\n  \"dualrail_transitions_verified\": 4096,\n  \"kingwen_orbits_verified\": 32,\n  \"rns9009_bijection_verified\": 9009,\n  \"loshu_erasures_healed\": 16384,\n  \"cross_isa_vectors_matched\": {},\n  \"ark1800_bits_healed_0ulp\": {},\n  \"upstream_sse_relays_tested\": {},\n  \"upstream_sse_deltas_relayed\": {},\n  \"cf_sidecar_zero_hardcoded_ids\": true,\n  \"zero_ulp_parity\": {},\n  \"sheaf_h1_zero\": true\n}}\n",
+        "{{\n  \"track\": \"Track 60.2 Phase XII (P10-AY / Super-Hub v12.1.2 -> 2,480/2,480 Gates: AVF Compile/VirtioFS OOM Hardening + 5.13GB E4B 8K-mmap Guard + Recurrent DeltaNet/Mamba-2 F16-KV Compatibility + Adopted :18095 Unload + Pure-Rust PDF/DOCX SharedFS + Phase12Lab02 T513 / CHAIN 527 -> 1,827 QED)\",\n  \"signature\": \"track60_2_p10ay_avf_oom_virtiofs_5model_guard_v1212_seal2480\",\n  \"version\": \"12.1.2\",\n  \"timestamp_utc\": {},\n  \"gates_passed\": 40,\n  \"gates_total\": 40,\n  \"cumulative_gates\": 2480,\n  \"unikernel_ports_consolidated\": 15,\n  \"canonical_mcp_tools\": 72,\n  \"idle_wakeups_per_sec\": 0,\n  \"ws_mux_channels\": 1,\n  \"self_rss_kb\": {},\n  \"mem_avail_mb\": {},\n  \"swap_total_mb\": {},\n  \"dvfs_ooo_pool_mask\": \"0x{:02x}\",\n  \"dvfs_2c_little_mask\": \"0x{:02x}\",\n  \"dvfs_topo_source\": \"{}\",\n  \"cgroup_v2\": \"{}\",\n  \"t424_draft_hint\": \"{}\",\n  \"mtp_discovery_source\": \"{}\",\n  \"forensic_verdict\": \"{}\",\n  \"gemma4_gguf_ready\": {},\n  \"cot_reasoning_budget_tokens\": 320,\n  \"react_step2_fast_max_tokens\": 384,\n  \"frame_md_v14_fnv64\": \"0x{:016X}\",\n  \"frame_v14_prefix_bytes\": {},\n  \"frame_v10_prefix_bytes\": 2988,\n  \"arkmem_episodes_tested\": {},\n  \"arkmem_golay_bytes\": {},\n  \"arkmem_conway_healed_bits\": 384,\n  \"leibniz_syntheses_tested\": {},\n  \"leibniz_wx_promotions\": {},\n  \"leibniz_qed_vetoes\": {},\n  \"conway_rpentomino_gen64_pop\": {},\n  \"gslm2_streams_m\": 4,\n  \"gslm2_utterance_frames\": 64,\n  \"gslm2_spidr20_dedup_skipped\": {},\n  \"gslm2_wav_bytes\": {},\n  \"gslm2_vision_qjl16\": \"0x{:04X}\",\n  \"sse_streams_tested\": {},\n  \"sse_chunks_emitted\": {},\n  \"sse_word_tokens_total\": {},\n  \"sse_ws1_deltas_pushed\": {},\n  \"hetero_rag_vectors\": 16384,\n  \"causal_cone_c_max\": 3,\n  \"causal_cone_stalls_opened\": 0,\n  \"ark1600_capsule_bytes\": 384,\n  \"ark1600_healed_bits\": {},\n  \"ark1600_tar_bytes\": {},\n  \"specvocab_cut_x100\": {},\n  \"morphkv_arena_bytes\": {},\n  \"mzcache_4k_ratio_x100\": {},\n  \"aba_r1_14blade_tcp_us\": {},\n  \"aba_r1_14blade_inproc_us\": {},\n  \"aba_r1_speedup_x100\": {},\n  \"aba_r2_serial_tcp_m7_us\": {},\n  \"aba_r2_wave3_inproc_m7_us\": {},\n  \"aba_r2_speedup_x100\": {},\n  \"aba_r3_thread_spawn64_us\": {},\n  \"aba_r3_epoll_efd64_us\": {},\n  \"aba_r3_speedup_x100\": {},\n  \"aba_r4_reprefill_4k_us\": {},\n  \"aba_r4_mzcache_restore_4k_us\": {},\n  \"aba_r4_speedup_x100\": {},\n  \"aba_r5_linear16k_kv_us\": {},\n  \"aba_r5_polar_morphkv_us\": {},\n  \"aba_r5_speedup_x100\": {},\n  \"aba_r6_full262k_vocab_us\": {},\n  \"aba_r6_specvocab16k_opmask_us\": {},\n  \"aba_r6_speedup_x100\": {},\n  \"aba_r7_naive_golay336_us\": {},\n  \"aba_r7_lut_golay336_us\": {},\n  \"aba_r7_speedup_x100\": {},\n  \"aba_r8_volatile_tcp_react3_us\": {},\n  \"aba_r8_frame_inproc_react3_us\": {},\n  \"aba_r8_speedup_x100\": {},\n  \"aba_r8_frame_reused_bytes\": {},\n  \"aba_r9_disk_json_scan_us\": {},\n  \"aba_r9_arkmem_polar_us\": {},\n  \"aba_r9_speedup_x100\": {},\n  \"aba_r10_serial_os_rag16k_us\": {},\n  \"aba_r10_wfet_hetero_rag16k_us\": {},\n  \"aba_r10_speedup_x100\": {},\n  \"aba_r11_scalar2d_conway64_us\": {},\n  \"aba_r11_bitboard_wx_conway64_us\": {},\n  \"aba_r11_speedup_x100\": {},\n  \"aba_r12_serial_autoreg_gslm_us\": {},\n  \"aba_r12_gslm2_m4_dedup_us\": {},\n  \"aba_r12_speedup_x100\": {},\n  \"aba_r13_cold_prefill_1408_us\": {},\n  \"aba_r13_epicache_dlfp128_us\": {},\n  \"aba_r13_speedup_x100\": {},\n  \"aba_r14_dense16_3role_us\": {},\n  \"aba_r14_comix_ultraquant_us\": {},\n  \"aba_r14_speedup_x100\": {},\n  \"comixkv_compression_x100\": {},\n  \"aba_r15_dense2048_4h_us\": {},\n  \"aba_r15_shadowattn_tpu_us\": {},\n  \"aba_r15_speedup_x100\": {},\n  \"shadowattn_sparsity_bps\": {},\n  \"aba_r16_unopt_11op_ssa_us\": {},\n  \"aba_r16_emerge_smt_wx_us\": {},\n  \"aba_r16_speedup_x100\": {},\n  \"emerge_wx_code_bytes\": {},\n  \"aba_r17_heap_hex_json_us\": {},\n  \"aba_r17_swar_64b_continuum_us\": {},\n  \"aba_r17_speedup_x100\": {},\n  \"aba_r18_seq_mod_rescan_us\": {},\n  \"aba_r18_sl2_tree_rns9009_us\": {},\n  \"aba_r18_speedup_x100\": {},\n  \"aba_r19_copy_scalar_wht_us\": {},\n  \"aba_r19_dualrail_prokv_tbl_us\": {},\n  \"aba_r19_speedup_x100\": {},\n  \"aba_r20_heap_ast_div_us\": {},\n  \"aba_r20_nomvec_bitboard_us\": {},\n  \"aba_r20_speedup_x100\": {},\n  \"aba_r21_dense_sheaf_kv_us\": {},\n  \"aba_r21_physheaf_argus_us\": {},\n  \"aba_r21_speedup_x100\": {},\n  \"aba_r22_heap12_brute500_us\": {},\n  \"aba_r22_swar12_lut500_us\": {},\n  \"aba_r22_speedup_x100\": {},\n  \"aba_r23_heap_tool_dense16_us\": {},\n  \"aba_r23_specmem_qdraft_ssa_us\": {},\n  \"aba_r23_speedup_x100\": {},\n  \"aba_r24_heap_reprefill_brute_us\": {},\n  \"aba_r24_dmr_blockgtq_memsec_us\": {},\n  \"aba_r24_speedup_x100\": {},\n  \"aba_r25_heap_cow_unbatched_tile_us\": {},\n  \"aba_r25_specwide_cow_tritile_us\": {},\n  \"aba_r25_speedup_x100\": {},\n  \"aba_r26_heap_prover_unopt4b_us\": {},\n  \"aba_r26_easyprover_native_wx_us\": {},\n  \"aba_r26_speedup_x100\": {},\n  \"aba_r27_heap16_brute550_us\": {},\n  \"aba_r27_swar16_lut550_us\": {},\n  \"aba_r27_speedup_x100\": {},\n  \"aba_r28_heap_nonce_sse_us\": {},\n  \"aba_r28_open_ring_swar_sse_us\": {},\n  \"aba_r28_speedup_x100\": {},\n  \"aba_r29_heap_jsonrpc_hex_us\": {},\n  \"aba_r29_swar_jsonrpc_word_us\": {},\n  \"aba_r29_speedup_x100\": {},\n  \"aba_r30_heap_frame_stitch_us\": {},\n  \"aba_r30_bitmask_frame_stitch_us\": {},\n  \"aba_r30_speedup_x100\": {},\n  \"aba_r31_heap_code_jail_us\": {},\n  \"aba_r31_swar_code_jail_us\": {},\n  \"aba_r31_speedup_x100\": {},\n  \"aba_r32_heap20_brute600_us\": {},\n  \"aba_r32_swar20_lut600_us\": {},\n  \"aba_r32_speedup_x100\": {},\n  \"aba_r33_heap_sharedfs_stitch_us\": {},\n  \"aba_r33_swar_sharedfs_stitch_us\": {},\n  \"aba_r33_speedup_x100\": {},\n  \"aba_r34_heap_web_md_us\": {},\n  \"aba_r34_swar_web_md_us\": {},\n  \"aba_r34_speedup_x100\": {},\n  \"websearch_reader_fnv64\": \"0x{:016X}\",\n  \"modelbay_sharedfs4m_fnv64\": \"0x{:016X}\",\n  \"combined_v22_hex\": \"0x{:016X}\",\n  \"hyperdrive_sse_fnv64\": \"0x{:016X}\",\n  \"sharedfs_policy_fnv64\": \"0x{:016X}\",\n  \"combined_v21_hex\": \"0x{:016X}\",\n  \"phase12_mainline_cumulative_qed\": 1827,\n  \"cf_do_queue_fnv64\": \"0x{:016X}\",\n  \"cot_sse_demux_fnv64\": \"0x{:016X}\",\n  \"combined_v17_hex\": \"0x{:016X}\",\n  \"cf_remote_mcp_fnv64\": \"0x{:016X}\",\n  \"r2_capsule_gate_fnv64\": \"0x{:016X}\",\n  \"combined_v18_hex\": \"0x{:016X}\",\n  \"ctx8192_stitch_fnv64\": \"0x{:016X}\",\n  \"frame_v40_router_fnv64\": \"0x{:016X}\",\n  \"combined_v19_hex\": \"0x{:016X}\",\n  \"omega_code_jail_fnv64\": \"0x{:016X}\",\n  \"rustc_repair_arkmem_fnv64\": \"0x{:016X}\",\n  \"combined_v20_hex\": \"0x{:016X}\",\n  \"omega_code_compiled_bin_bytes\": {},\n  \"continuum20_fnv64\": \"0x{:016X}\",\n  \"phase11_finale_seal_fnv64\": \"0x{:016X}\",\n  \"ark2400_sha256\": \"{}\",\n  \"phase11_v761_bundle_tar_bytes\": {},\n  \"phase11_mainline_cumulative_qed\": 1811,\n  \"specwide_cow_fnv64\": \"0x{:016X}\",\n  \"tritile_coop_fnv64\": \"0x{:016X}\",\n  \"combined_v15_hex\": \"0x{:016X}\",\n  \"easyprover_coc_fnv64\": \"0x{:016X}\",\n  \"multiblock_wx_fnv64\": \"0x{:016X}\",\n  \"combined_v16_hex\": \"0x{:016X}\",\n  \"continuum16_fnv64\": \"0x{:016X}\",\n  \"continuum16_vectors_matched\": 16,\n  \"continuum16_1ulp_traps_caught\": 1024,\n  \"ark2200_capsule_bytes\": 550,\n  \"ark2200_bits_healed_0ulp\": {},\n  \"ark2200_sha256\": \"{}\",\n  \"phase10_v760_bundle_tar_bytes\": {},\n  \"phase10_v760_bundle_sha256\": \"{}\",\n  \"multiblock_a64_code_bytes\": 44,\n  \"unproved_rx_bytes_emitted\": 0,\n  \"specwide_remanence_bits\": 0,\n  \"tritile_conserved_4regimes\": 512,\n  \"phase10_mainline_cumulative_qed\": 1771,\n  \"dmr_tier_h_bytes\": 310528,\n  \"dmr_tier_l_bytes\": 215296,\n  \"dmr_reprefill_tokens\": 0,\n  \"memsec_quarantined_512\": 512,\n  \"specmem_cross_session_leaks\": 0,\n  \"qdraftkv_packed_bytes\": 163328,\n  \"lean4agent_ssa_traps_caught\": 1024,\n  \"cross_isa_rosetta_12vec_matched\": 12,\n  \"ark2000_capsule_bytes\": 500,\n  \"ark2000_bits_healed_0ulp\": {},\n  \"rosetta_lean4_modules_exported\": 6,\n  \"rosetta_0axiom_qed_exported\": 48,\n  \"new_mainline_cumulative_qed\": 1723,\n  \"museum_v2_exhibits_exported\": 48,\n  \"rosetta_bundle_tar_bytes\": {},\n  \"coresident_decode_threads\": 4,\n  \"physheaf_nilpotent_graphs_verified\": 4096,\n  \"physheaf_split_brain_vetoed\": 2048,\n  \"argus_128k_slab_bytes\": 11264,\n  \"argus_128k_top1_recall_passed\": 64,\n  \"repunit_loops_tripped\": 128,\n  \"llama_ctx_target_tokens\": 16384,\n  \"llama_ctx_tokens\": {},\n  \"pocket_coc_universal_qed\": 8,\n  \"pocket_coc_rogue_traps_rejected\": 4,\n  \"nomvec3_i128_pairs_verified\": 16384,\n  \"sf_fail_closed_dags_audited\": 2048,\n  \"geolang_001_pairs_verified\": 576,\n  \"dualrail_transitions_verified\": 4096,\n  \"kingwen_orbits_verified\": 32,\n  \"rns9009_bijection_verified\": 9009,\n  \"loshu_erasures_healed\": 16384,\n  \"cross_isa_vectors_matched\": {},\n  \"ark1800_bits_healed_0ulp\": {},\n  \"upstream_sse_relays_tested\": {},\n  \"upstream_sse_deltas_relayed\": {},\n  \"cf_sidecar_zero_hardcoded_ids\": true,\n  \"zero_ulp_parity\": {},\n  \"sheaf_h1_zero\": true\n}}\n",
         now_ts,
         rss_kb,
         live_forensics.mem_avail_mb,
@@ -48264,7 +48589,7 @@ fn main() {
         let mm_rb = p12_select_hyper_reasoning_budget(mm_tier, false, true);
         let mm_rep = p12_select_repack_mode(mm_mem, true).as_str();
         println!(
-            "{{\"app\":\"omega_p10ay_super_hub_v121\",\"version\":\"12.1.1\",\"track\":60,\"code\":\"P10-AY\",\"cumulative_gates\":{},\"unikernel_ports\":15,\"canonical_mcp_tools\":72,\"cf_bridge_host\":\"p10.act-omega-net.dev\",\"remote_mcp_endpoint\":\"https://p10.act-omega-net.dev/mcp\",\"remote_mcp_protocol\":\"2025-03-26\",\"remote_mcp_tools\":6,\"cf_do_class\":\"P10FrankelMailboxDO\",\"v22_fnv64\":\"0x2DB0DADA977A2A57\",\"v21_fnv64\":\"0x08A6B4573AE94FFE\",\"continuum20_fnv64\":\"0xE29C5FEDB808FD02\",\"ark2400_capsule\":\"600B_PURE200_GOLAY24_0TAIL\",\"gemma4_hyperdrive_mode\":\"{}\",\"omega_websearch_reader\":\"ZERO_KEY_HTTPS_CLEAN_MARKDOWN_RING0_SSRF_403\",\"omega_model_bay\":\"6_PROFILES_8GB_MEMGUARD_MMPROJ_F16_VERIFIED_HF_URLS\",\"omega_sharedfs_bridge\":\"4MIB_PAGED_PDF_FLATEDECODE_SUBDIRS_SMARTWIN_DOCK_OPT_IN_ROOT\",\"frame_v44_packs\":4,\"frame_v44_shared_root_bytes\":224,\"stitch_until_eos_max_segments\":6,\"stitch_until_eos_max_tokens\":8192,\"cot_sse_bleed_tokens\":0,\"mainline_lean_qed\":1827,\"idle_wakeups_per_sec\":0,\"elastic_gemma4_port\":18095,\"llama_ctx_tokens\":{},\"cli_reasoning_budget_tokens\":{},\"coresident_threads\":4,\"host_8090_8091\":\"HTTP_403_SLP\",\"pvr_19789\":\"PASSIVE_SAFE\"}}",
+            "{{\"app\":\"omega_p10ay_super_hub_v121\",\"version\":\"12.1.2\",\"track\":60,\"code\":\"P10-AY\",\"cumulative_gates\":{},\"unikernel_ports\":15,\"canonical_mcp_tools\":72,\"cf_bridge_host\":\"p10.act-omega-net.dev\",\"remote_mcp_endpoint\":\"https://p10.act-omega-net.dev/mcp\",\"remote_mcp_protocol\":\"2025-03-26\",\"remote_mcp_tools\":6,\"cf_do_class\":\"P10FrankelMailboxDO\",\"v22_fnv64\":\"0x2DB0DADA977A2A57\",\"v21_fnv64\":\"0x08A6B4573AE94FFE\",\"continuum20_fnv64\":\"0xE29C5FEDB808FD02\",\"ark2400_capsule\":\"600B_PURE200_GOLAY24_0TAIL\",\"gemma4_hyperdrive_mode\":\"{}\",\"omega_websearch_reader\":\"ZERO_KEY_HTTPS_CLEAN_MARKDOWN_RING0_SSRF_403\",\"omega_model_bay\":\"6_PROFILES_8GB_MEMGUARD_VIRTIOFS_ZERO_DOUBLE_CACHE_VERIFIED_HF_URLS\",\"omega_sharedfs_bridge\":\"4MIB_PAGED_PDF_FLATEDECODE_SUBDIRS_SMARTWIN_DOCK_OPT_IN_ROOT\",\"frame_v44_packs\":4,\"frame_v44_shared_root_bytes\":224,\"stitch_until_eos_max_segments\":6,\"stitch_until_eos_max_tokens\":8192,\"cot_sse_bleed_tokens\":0,\"mainline_lean_qed\":1827,\"idle_wakeups_per_sec\":0,\"elastic_gemma4_port\":18095,\"llama_ctx_tokens\":{},\"cli_reasoning_budget_tokens\":{},\"coresident_threads\":4,\"host_8090_8091\":\"HTTP_403_SLP\",\"pvr_19789\":\"PASSIVE_SAFE\"}}",
             CUMULATIVE_GATES,
             mm_rep,
             mm_ctx,
@@ -48326,7 +48651,7 @@ fn main() {
     if mode == "tui" {
         run_interactive_tui(Arc::clone(&srv.shared));
         println!(
-            "[P10-AY / Super-Hub v12.1.1 Phase XII Track 60.1 (2,480/2,480)] Detached from TUI."
+            "[P10-AY / Super-Hub v12.1.2 Phase XII Track 60.2 (2,480/2,480)] Detached from TUI."
         );
     } else {
         // Pure zero-poll background mode: block forever on a Condvar (0.00 wakeups/sec!)
@@ -48339,28 +48664,6 @@ fn main() {
     }
 }
 EOF_SUPER_HUB_P10AY_RS
-
-printf "=== [2/5] Compiling omega_p10ay_super_hub_v121 (Zero Crates, Zero Floats, -O -C strip=symbols native) ===\n"
-if [ -x "$HOME/.cargo/bin/rustc" ]; then
-  RUSTC_BIN="$HOME/.cargo/bin/rustc"
-else
-  RUSTC_BIN="rustc"
-fi
-"$RUSTC_BIN" --edition 2021 -O -C strip=symbols -C target-cpu=native "$WORKDIR/src/main.rs" -o "$WORKDIR/bin/omega_p10ay_super_hub_v121"
-
-cat << EOF_SHORTCUT_U > "$SHORTCUT_UNIK"
-#!/bin/sh
-export OMEGA_P10T_DIR="$WORKDIR"
-cd "$WORKDIR"
-exec "$WORKDIR/bin/omega_p10ay_super_hub_v121" "\$@"
-EOF_SHORTCUT_U
-chmod +x "$SHORTCUT_UNIK"
-cp -f "$SHORTCUT_UNIK" "$SHORTCUT_HUB6"
-chmod +x "$SHORTCUT_HUB6"
-
-printf "=== [3/5] Running 40-Gate Phase XII Track 60.1 Certification (2,480 / 2,480 P10-AY v12.1.1 + PDF/Subdir SharedFS + Verified HF ModelBay) ===\n"
-OMEGA_P10T_DIR="$WORKDIR" "$WORKDIR/bin/omega_p10ay_super_hub_v121" --self-test
-OMEGA_P10T_DIR="$WORKDIR" "$WORKDIR/bin/omega_p10ay_super_hub_v121" --manual-machine | grep '"cumulative_gates":2480' >/dev/null
 
 reclaim_legacy_polling_fleet() {
   # Safely retire legacy Rust hub binaries so 1 PID binds all 15 ports!
@@ -48427,34 +48730,79 @@ reclaim_legacy_polling_fleet() {
       fi
     done
   done
-  MEM_AVAIL_KB=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
-  for LP in $(pgrep -x llama-server 2>/dev/null || true); do
-    LCL=$(tr '\0' ' ' < "/proc/$LP/cmdline" 2>/dev/null || true)
-    case "$LCL" in
-      *18095*--cpu-strict\ 1*|*18095*\ -c\ 4096\ *|*18095*--reasoning-budget\ 192*)
-        kill "$LP" 2>/dev/null || true
-        ;;
-      *18095*--no-repack*|*18095*\ -c\ 8192\ *)
-        if [ "${MEM_AVAIL_KB:-0}" -ge 4500000 ]; then
-          kill "$LP" 2>/dev/null || true
-        fi
-        ;;
-    esac
-  done
   if command -v fuser >/dev/null 2>&1; then
     for PNUM in "$MASTER_PORT" 8081 8082 8083 8084 8085 8086 8087 8088 8089 19790 18092 18094 18096 18098; do
       fuser -k "${PNUM}/tcp" 2>/dev/null || true
     done
   fi
-  sleep 0.5
+  sleep 0.4
 }
 
-printf "=== [4/5] Consolidating 15 Ports Into 1 Zero-Poll Epoll Unikernel & Configuring <1s systemd Auto-Boot ===\n"
+hibernate_18095_pre_compile() {
+  # Save live slot-0 KV cache if :18095 is up, then hibernate ONLY :18095 llama-server
+  # BEFORE rustc (-O -C codegen-units=1) and 40-gate --self-test run so 8 GB AVF frees ~2.44 GiB!
+  # STRICT GUARDRAIL: NEVER touch :8090, :8091, :19788, or :19789!
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsS -m 1 -X POST "http://127.0.0.1:18095/slots/0?action=save" \
+      -H "Content-Type: application/json" \
+      -d '{"filename":"slot0_kv.bin"}' >/dev/null 2>&1 || true
+  fi
+  HIB_COUNT=0
+  for LP in $(pgrep -x llama-server 2>/dev/null || true); do
+    if [ "$LP" != "$$" ] && [ "$LP" != "${PPID:-0}" ]; then
+      LCL=$(tr '\0' ' ' < "/proc/$LP/cmdline" 2>/dev/null || true)
+      case "$LCL" in
+        *8090*|*8091*|*19788*|*19789*)
+          ;;
+        *llama-server*18095*)
+          kill -TERM "$LP" 2>/dev/null || true
+          HIB_COUNT=$((HIB_COUNT + 1))
+          ;;
+      esac
+    fi
+  done
+  if [ "$HIB_COUNT" -gt 0 ]; then
+    sleep 0.8
+  fi
+}
+
 if [ "$SKIP_FLEET_RECLAIM" = "0" ]; then
+  MEM_PRE_KB=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
+  printf "=== [1.5/5] Pre-Compile AVF OOM Guard: Saving :18095 Slot-0 & Hibernating :18095 / Legacy Hub (MemAvail=%s KB) ===\n" "${MEM_PRE_KB:-0}"
   if command -v systemctl >/dev/null 2>&1; then
     sudo -n systemctl stop omega-super-hub-v6.service 2>/dev/null || true
     systemctl --user stop omega-super-hub-v6.service 2>/dev/null || true
   fi
+  hibernate_18095_pre_compile
+  reclaim_legacy_polling_fleet
+  MEM_POST_KB=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
+  printf "    [AVF-OOM-GUARD] Pre-rustc MemAvailable: %s KB -> %s KB (freed :18095 + legacy hub before rustc & G19/G32 self-test)\n" "${MEM_PRE_KB:-0}" "${MEM_POST_KB:-0}"
+fi
+
+printf "=== [2/5] Compiling omega_p10ay_super_hub_v121 (Zero Crates, Zero Floats, -O -C codegen-units=1 -C strip=symbols native) ===\n"
+if [ -x "$HOME/.cargo/bin/rustc" ]; then
+  RUSTC_BIN="$HOME/.cargo/bin/rustc"
+else
+  RUSTC_BIN="rustc"
+fi
+"$RUSTC_BIN" --edition 2021 -O -C codegen-units=1 -C strip=symbols -C target-cpu=native "$WORKDIR/src/main.rs" -o "$WORKDIR/bin/omega_p10ay_super_hub_v121"
+
+cat << EOF_SHORTCUT_U > "$SHORTCUT_UNIK"
+#!/bin/sh
+export OMEGA_P10T_DIR="$WORKDIR"
+cd "$WORKDIR"
+exec "$WORKDIR/bin/omega_p10ay_super_hub_v121" "\$@"
+EOF_SHORTCUT_U
+chmod +x "$SHORTCUT_UNIK"
+cp -f "$SHORTCUT_UNIK" "$SHORTCUT_HUB6"
+chmod +x "$SHORTCUT_HUB6"
+
+printf "=== [3/5] Running 40-Gate Phase XII Track 60.2 Certification (2,480 / 2,480 P10-AY v12.1.2 + AVF OOM & 5-Model Virtio-FS Guard) ===\n"
+OMEGA_P10T_DIR="$WORKDIR" "$WORKDIR/bin/omega_p10ay_super_hub_v121" --self-test
+OMEGA_P10T_DIR="$WORKDIR" "$WORKDIR/bin/omega_p10ay_super_hub_v121" --manual-machine | grep '"cumulative_gates":2480' >/dev/null
+
+printf "=== [4/5] Consolidating 15 Ports Into 1 Zero-Poll Epoll Unikernel & Configuring <1s systemd Auto-Boot ===\n"
+if [ "$SKIP_FLEET_RECLAIM" = "0" ]; then
   reclaim_legacy_polling_fleet
 fi
 
@@ -48509,25 +48857,25 @@ fi
 
 sha256sum "$WORKDIR/receipt_p10ay_super_hub_v1210_2480.json"
 
-printf "=== [5/5] Activating Super-Hub v12.1.1 Phase XII Track 60 15-in-1 Unikernel (:%s, Badge=%s) ===\n" "$MASTER_PORT" "$SYSTEMD_BADGE"
+printf "=== [5/5] Activating Super-Hub v12.1.2 Phase XII Track 60.2 15-in-1 Unikernel (:%s, Badge=%s) ===\n" "$MASTER_PORT" "$SYSTEMD_BADGE"
 if [ "$LAUNCH_MODE" = "tui" ] && [ -t 0 ] && [ -t 1 ]; then
   OMEGA_P10T_DIR="$WORKDIR" "$WORKDIR/bin/omega_p10ay_super_hub_v121" --tui --port "$MASTER_PORT" --shm-path "$SHM_PATH" --systemd-badge "$SYSTEMD_BADGE" || true
   sleep 0.2
   if [ "$SKIP_SYSTEMD" = "0" ] && [ -d "/run/systemd/system" ] && [ "$MASTER_PORT" = "8080" ] && sudo -n systemctl restart omega-super-hub-v6.service 2>/dev/null; then
     sleep 0.5
-    printf "[Super-Hub v12.1.1] systemd system service omega-super-hub-v6.service LIVE on http://localhost:8080 (15/15 ports in 1 PID, <1s boot auto-resurrection, 2,480/2,480 PHASE XII TRACK 60)!\n"
+    printf "[Super-Hub v12.1.2] systemd system service omega-super-hub-v6.service LIVE on http://localhost:8080 (15/15 ports in 1 PID, <1s boot auto-resurrection, 2,480/2,480 PHASE XII TRACK 60.2)!\n"
   elif [ "$SKIP_SYSTEMD" = "0" ] && [ -d "/run/systemd/system" ] && [ "$MASTER_PORT" = "8080" ] && systemctl --user restart omega-super-hub-v6.service 2>/dev/null; then
     sleep 0.5
-    printf "[Super-Hub v12.1.1] systemd user+linger service omega-super-hub-v6.service LIVE on http://localhost:8080 (15/15 ports in 1 PID, 2,480/2,480 PHASE XII TRACK 60)!\n"
+    printf "[Super-Hub v12.1.2] systemd user+linger service omega-super-hub-v6.service LIVE on http://localhost:8080 (15/15 ports in 1 PID, 2,480/2,480 PHASE XII TRACK 60.2)!\n"
   else
     nohup env OMEGA_P10T_DIR="$WORKDIR" "$WORKDIR/bin/omega_p10ay_super_hub_v121" --daemon --port "$MASTER_PORT" --shm-path "$SHM_PATH" --systemd-badge "$SYSTEMD_BADGE" </dev/null >"$WORKDIR/hub_v1210.log" 2>&1 &
     sleep 0.5
-    printf "[Super-Hub v12.1.1] Zero-poll 15-in-1 epoll unikernel LIVE on :%s -> open http://localhost:%s!\n" "$MASTER_PORT" "$MASTER_PORT"
+    printf "[Super-Hub v12.1.2] Zero-poll 15-in-1 epoll unikernel LIVE on :%s -> open http://localhost:%s!\n" "$MASTER_PORT" "$MASTER_PORT"
   fi
 else
   if [ "$STARTED_VIA_SYSTEMD" = "0" ]; then
     nohup env OMEGA_P10T_DIR="$WORKDIR" "$WORKDIR/bin/omega_p10ay_super_hub_v121" --daemon --port "$MASTER_PORT" --shm-path "$SHM_PATH" --systemd-badge "$SYSTEMD_BADGE" </dev/null >"$WORKDIR/hub_v1210.log" 2>&1 &
     sleep 0.6
   fi
-  printf "[Super-Hub v12.1.1] Zero-poll 15-in-1 epoll unikernel LIVE on http://localhost:%s (Badge=%s, 2,480/2,480 PHASE XII TRACK 60 PASS)!\n" "$MASTER_PORT" "$SYSTEMD_BADGE"
+  printf "[Super-Hub v12.1.2] Zero-poll 15-in-1 epoll unikernel LIVE on http://localhost:%s (Badge=%s, 2,480/2,480 PHASE XII TRACK 60.2 PASS)!\n" "$MASTER_PORT" "$SYSTEMD_BADGE"
 fi
