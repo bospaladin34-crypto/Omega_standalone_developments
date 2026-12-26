@@ -41,9 +41,9 @@ cooling fan replacement (Dec 18, 2026 -- ~Jan 6, 2027).
   `T512..T513 / CHAIN 526..527`, `16/16` `0`-axiom QED -> `152/152` Station-17 QED -> `1,827` cumulative mainline QED),
   `#![no_std]` Rust differential twins (`Golden V21 = 0x08A6B4573AE94FFE`, `Golden V22 = 0x2DB0DADA977A2A57`),
   and Museum v2.0 exhibits (`PXII-01..PXII-16`).
-- `phase_history_trail/` -- Complete Phases I-XII (`Tracks 00..60.2`) provenance trail mirrored from
+- `phase_history_trail/` -- Complete Phases I-XII (`Tracks 00..60.3`) provenance trail mirrored from
   `ACT_OMEGA_PIXEL10_AVF_BRIDGE`.
-- `super_hub_unikernel/src/` -- Diff-tracked Rust source for the 15-port Unikernel (`v10.1.0`..`v12.1.2`, including 8 GB AVF pre-compile `:18095` hibernate + `-C codegen-units=1` OOM guard, 5-model `/mnt/shared/Download` `virtio-fs` zero-double-pagecache & `5.13 GB` E4B safe-`mmap` precedence, recurrent `Qwen3.5` DeltaNet / `Nemotron` Mamba-2 F16-KV compatibility, pure-Rust zero-crate PDF `/FlateDecode` + `/ToUnicode` / DOCX / EPUB / GZ SharedFS extraction, subfolder browser, `RssAnon`-aware `32,768`-token HyperDrive governor, and all 6 HTTP-200 verified HuggingFace GGUF URLs & exact byte sizes).
+- `super_hub_unikernel/src/` -- Diff-tracked Rust source for the 15-port Unikernel (`v10.1.0`..`v12.1.3`, including PDF `/ToUnicode` `<<` CMap infinite-loop OOM fix, hermetic `--self-test` policy/spawn isolation, Android 16 AVF hard `8,080 MB` ceiling calibration + pre-compile `:18095` hibernate + `-C codegen-units=1` OOM guard, 5-model `/mnt/shared/Download` `virtio-fs` zero-double-pagecache & `5.13 GB` E4B 8K safe-`mmap` precedence, recurrent `Qwen3.5` DeltaNet / `Nemotron` Mamba-2 F16-KV compatibility, pure-Rust zero-crate PDF `/FlateDecode` + `/ToUnicode` / DOCX / EPUB / GZ SharedFS extraction, subfolder browser, `RssAnon`-aware `32,768`-token HyperDrive governor, and all 6 HTTP-200 verified HuggingFace GGUF URLs & exact byte sizes).
 - `super_hub_unikernel/installers/` -- Self-contained 7-bit-ASCII POSIX installers (`deploy_p10a*.sh`).
 - `manifests_and_capsules/` -- Cross-ISA `0-ULP` continuum digests (`V1..V20` `Continuum-20 = 0xE29C5FEDB808FD02` + `V21 = 0x08A6B4573AE94FFE` + `V22 = 0x2DB0DADA977A2A57`),
   certification ledger, Day-1 `~Jan 6, 2027` `garlock00` dual Cloud+Git graduation manifest (`v76.1.0`),
@@ -58,7 +58,7 @@ rustc --edition 2021 -O 17_omega_p10_independent_hub/tools_rust/omega_p10_bridge
 # 2. Run Full 7-Bit-ASCII + 0-Python + 0-Float + 0-Crate + Real Lean 4.15.0 0-Axiom Audit (152/152 QED -> 1,827)
 /tmp/omega_p10_bridge_auditor --audit-tree 17_omega_p10_independent_hub --lean-bin "$HOME/.elan/bin/lean"
 
-# 3. Verify Single-File POSIX Installers (Tracks 50..60.2 -> 2,080..2,480 Gates)
+# 3. Verify Single-File POSIX Installers (Tracks 50..60.3 -> 2,080..2,480 Gates)
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10ao_dmr_blockgtq_memsec_v100.sh --expected-sig track50_p10ao_dmr_blockgtq_memsec_v100_seal2080
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10ap_specwide_cow_tritile_v100.sh --expected-sig track51_p10ap_specwide_cow_tritile_v100_seal2120
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10aq_easyprover_coc_multiblock_wx_v100.sh --expected-sig track52_p10aq_easyprover_coc_multiblock_wx_v100_seal2160
@@ -69,7 +69,7 @@ rustc --edition 2021 -O 17_omega_p10_independent_hub/tools_rust/omega_p10_bridge
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10av_omega_code_p10_rustc_harness_v100.sh --expected-sig track57_p10av_omega_code_p10_rustc_harness_v100_seal2360
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10aw_phase11_finale_ark2400_v100.sh --expected-sig track58_p10aw_phase11_finale_ark2400_v100_seal2400
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10ax_gemma4_hyperdrive_sharedfs_v100.sh --expected-sig track59_p10ax_gemma4_hyperdrive_sharedfs_v100_seal2440
-/tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10ay_websearch_modelbay_sharedfs4m_v100.sh --expected-sig track60_2_p10ay_avf_oom_virtiofs_5model_guard_v1212_seal2480
+/tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10ay_websearch_modelbay_sharedfs4m_v100.sh --expected-sig track60_3_p10ay_pdf_cmap_avf8080_5model_guard_v1213_seal2480
 ```
 
 Inside `droid@debian` (`ttyd`) on Google Pixel 10 (`frankel`), either download from

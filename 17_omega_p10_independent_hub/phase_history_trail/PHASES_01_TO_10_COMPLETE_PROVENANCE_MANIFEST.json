@@ -185,13 +185,13 @@
       "sha256": "6ab253d61b82c1c1a5ef52dfcde09003080d383c3e6a0fb6bb7103cf97bed3b4"
     },
     {
-      "phase": "Phase XII Track 60.2",
-      "scope": "P10-AY 8 GB AVF Pre-Compile :18095 Slot-0 Save + Hibernate & -C codegen-units=1 OOM Guard + 5-Model /mnt/shared/Download Virtio-FS Multi-Model Hardening (5.13 GB E4B Safe-mmap Precedence Over TurboBenchM4 + Zero Virtio-FS Double Page-Cache + Recurrent Qwen3.5 DeltaNet / Nemotron Mamba-2 F16-KV & T4 Fallback + Adopted :18095 PSI Evict & 1-Tap Hibernate + 97.8 MB MTP / 985.7 MB Bare mmproj-F16.gguf Byte-Exact Match) + Zero-Key Native HTTPS WebSearch & Clean-Markdown Reader (Ring-0 SSRF HTTP 403 + [S1..Sk] Citation Ledger; Live frankel Wikipedia [S1..S4] 621ms) + 6-Profile Verified HuggingFace Omega-ModelBay + Pure-Rust Zero-Crate PDF (/FlateDecode + /ToUnicode CMap) / DOCX / ODT / EPUB / GZ SharedFS Extractor + Subfolder Browser + Phase12Lab02 (T513 / CHAIN 527 -> 152 Station-17 QED -> 1,827 QED) / Super-Hub v12.1.2",
+      "phase": "Phase XII Track 60.3",
+      "scope": "P10-AY PDF /ToUnicode << Dictionary CMap Infinite-Loop OOM Fix (Gate G21 -> Killed Root-Cause Fix + 16 MiB Stream Cap) + Hermetic --self-test Policy/Spawn Isolation + Android 16 AVF Hard 8,080 MB Guest Ceiling 5-Model /mnt/shared/Download Virtio-FS Guard (5.13 GB E4B 8K Safe-mmap + >=2.2 GB Virtio-FS Zero-Double-Pagecache + Recurrent Qwen3.5 DeltaNet / Nemotron Mamba-2 F16-KV & T4 Fallback + Adopted :18095 PSI Evict & 1-Tap Hibernate + 97.8 MB MTP / 985.7 MB Bare mmproj-F16.gguf Byte-Exact Match) + Zero-Key Native HTTPS WebSearch & Clean-Markdown Reader + 6-Profile Verified HuggingFace Omega-ModelBay + Pure-Rust PDF/DOCX/EPUB/GZ SharedFS Extractor + Subfolder Browser + Phase12Lab02 (T513 / CHAIN 527 -> 152 Station-17 QED -> 1,827 QED) / Super-Hub v12.1.3",
       "cumulative_gates": 2480,
-      "status": "LIVE_FRANKEL_2480_TESTED_AND_V1212_AVF_OOM_5MODEL_GUARD_CERTIFIED_STAGED_FOR_FRANKEL",
+      "status": "LIVE_FRANKEL_2480_TESTED_AND_V1213_PDF_CMAP_OOM_FIX_AND_AVF8080_5MODEL_GUARD_CERTIFIED_STAGED_FOR_FRANKEL",
       "file": "super_hub_unikernel/installers/deploy_p10ay_websearch_modelbay_sharedfs4m_v100.sh",
-      "bytes": 2418798,
-      "sha256": "1c855c2e9e9fc749b2fa0f18893107cc923e01d4f23869ca7ca13d8f37ab170a"
+      "bytes": 2423395,
+      "sha256": "3cae2adbcf333812cbe9e8276079c38ed38bd548573e228084ce8b5bba5eefe3"
     }
   ],
   "mirrored_specifications_handoffs_and_manuals": [

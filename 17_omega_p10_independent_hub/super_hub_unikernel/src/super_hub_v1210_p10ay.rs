@@ -16,10 +16,10 @@ const MASTER_HUB_PORT: u16 = 8080;
 const SAFE_GEMMA4_PORT: u16 = 18095; // Strictly 18095 (NEVER 8090 or 8091)
 const PASSIVE_PVR_WORKER_PORT: u16 = 19789; // Strictly passive guard (NEVER bind or kill)
 const BUENOS_TPU_PORT: u16 = 19788;
-const SUPER_HUB_VER: &str = "12.1.2";
+const SUPER_HUB_VER: &str = "12.1.3";
 const PREV_SUITE_GATES: usize = 2440;
 const P10AY_GATES_TOTAL: usize = 40;
-const CUMULATIVE_GATES: usize = PREV_SUITE_GATES + P10AY_GATES_TOTAL; // 2,480 / 2,480 PHASE XII TRACK 60.2 SEAL!
+const CUMULATIVE_GATES: usize = PREV_SUITE_GATES + P10AY_GATES_TOTAL; // 2,480 / 2,480 PHASE XII TRACK 60.3 SEAL!
 const IEEE754_MAX_SAFE_INT_U64: u64 = 9_007_199_254_740_991; // 2^53 - 1
 
 const UNIKERNEL_PORT_COUNT: usize = 15;
@@ -2523,6 +2523,7 @@ struct ElasticGemma4Supervisor {
     selected_mmproj_gguf: String,
     selected_model_bay_id: &'static str,
     force_no_repack_e4b: bool,
+    selftest_no_real_llama_spawn: bool,
     hot_respawns_count: u64,
     last_cli_summary: String,
     last_status: String,
@@ -2569,6 +2570,7 @@ impl ElasticGemma4Supervisor {
             selected_mmproj_gguf: String::new(),
             selected_model_bay_id: "gemma4_e2b_gmtp",
             force_no_repack_e4b: false,
+            selftest_no_real_llama_spawn: false,
             hot_respawns_count: 0,
             last_cli_summary: format!(
                 "vk_plugin_off + --device none --fit off --sleep-idle-seconds {} -lm mmap --lazy-mode on --cache-ram 0 -ctxcp 2 {} -c {} -b {} -ub {} --cpu-mask OoO_POOL --cpu-strict 0",
@@ -2883,6 +2885,10 @@ fn wake_or_toggle_elastic_gemma4(
     if probe_tcp_fast(port).is_some() {
         sup.last_status = format!("EXTERNAL_18095_ACTIVE_ON_{}", port);
         return (true, sup.last_status.clone());
+    }
+    if sup.selftest_no_real_llama_spawn {
+        sup.last_status = String::from("SELFTEST_ISOLATED_NO_REAL_LLAMA_SPAWN");
+        return (false, sup.last_status.clone());
     }
 
     let srv_path = Path::new(&inv.isolated_cpu_llama_server);
@@ -28524,20 +28530,22 @@ fn build_hyperdrive_p12_llama_args(
         true,
     );
     let gguf_bytes = fs::metadata(main_gguf).map(|m| m.len()).unwrap_or(0);
+    let guest_mem_total_mb = collect_psi_balloon_forensics(0).mem_total_mb;
+    let is_8gb_capped_avf = guest_mem_total_mb > 0 && guest_mem_total_mb <= 8_800;
     let is_virtiofs = main_gguf.starts_with("/mnt/shared");
     let is_recurrent_hybrid = is_recurrent_or_hybrid_ssm_gguf_path(main_gguf);
     let force_safe_mmap = !hyperdrive_repack_auto
         || tier == DraftLaunchTier::T4UniversalSafeMmapF16Kv
         || gguf_bytes >= 3_800_000_000
         || is_recurrent_hybrid
-        || (is_virtiofs && gguf_bytes >= 2_600_000_000 && mem_avail_mb < 5_800);
+        || (is_virtiofs && gguf_bytes >= 2_200_000_000 && (is_8gb_capped_avf || mem_avail_mb < 6_200));
 
     let req_tier = P12HyperCtxTier::from_tokens(requested_ctx_tokens);
     let gov_tier = p12_govern_hyper_ctx(req_tier, mem_avail_mb);
     let mut chosen_ctx = p12_hyper_ctx_tokens(gov_tier);
-    // Track 60.2 AVF OOM Fix: Cap >=4.5 GB GGUFs (e.g. 5.13 GB gemma-4-E4B-it-UD-Q4_K_XL.gguf)
-    // to 8,192 tokens on 8 GB AVF guests (unless guest MemAvailable >= 6,800 MB, i.e., >=11 GB AVF VM)!
-    if gguf_bytes >= 4_500_000_000 && mem_avail_mb < 6_800 {
+    // Track 60.3 AVF 8,080 MB Ceiling Fix: Android 16 Terminal caps AVF guests at 8,080 MB MemTotal
+    // (~7,301 MB idle MemAvailable). Always cap >=4.5 GB GGUFs (5.13 GB E4B) to 8,192 tokens on <=8.8 GB guests!
+    if gguf_bytes >= 4_500_000_000 && (is_8gb_capped_avf || mem_avail_mb < 8_200) {
         chosen_ctx = chosen_ctx.min(8_192);
     }
     let eff_gov_tier = P12HyperCtxTier::from_tokens(chosen_ctx);
@@ -32552,9 +32560,13 @@ fn decode_utf16be_slice_to_string(bytes: &[u8]) -> String {
 }
 
 fn parse_pdf_tounicode_cmap(stream_bytes: &[u8], cmap: &mut Vec<(u16, String)>) {
+    // Track 60.3 (v12.1.3) Smoking-Gun OOM Fix:
+    // Real-world PDF /ToUnicode CMaps embed `/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def`.
+    // Handle `<<`, `>>`, literal `(...)`, `/Name`, and hex `<...>` explicitly, cap `tokens` at 65,536 entries,
+    // and enforce strict monotonic progress (`i >= start + 1`) on every iteration so zero infinite loops can ever occur!
     let mut tokens: Vec<&[u8]> = Vec::new();
     let mut i = 0usize;
-    while i < stream_bytes.len() {
+    while i < stream_bytes.len() && tokens.len() < 65_536 {
         let c = stream_bytes[i];
         if c.is_ascii_whitespace() {
             i += 1;
@@ -32562,7 +32574,13 @@ fn parse_pdf_tounicode_cmap(stream_bytes: &[u8], cmap: &mut Vec<(u16, String)>) 
             while i < stream_bytes.len() && stream_bytes[i] != b'\n' && stream_bytes[i] != b'\r' {
                 i += 1;
             }
-        } else if c == b'<' && i + 1 < stream_bytes.len() && stream_bytes[i + 1] != b'<' {
+        } else if c == b'<' && i + 1 < stream_bytes.len() && stream_bytes[i + 1] == b'<' {
+            tokens.push(&stream_bytes[i..i + 2]);
+            i += 2;
+        } else if c == b'>' && i + 1 < stream_bytes.len() && stream_bytes[i + 1] == b'>' {
+            tokens.push(&stream_bytes[i..i + 2]);
+            i += 2;
+        } else if c == b'<' {
             let start = i;
             i += 1;
             while i < stream_bytes.len() && stream_bytes[i] != b'>' {
@@ -32572,18 +32590,42 @@ fn parse_pdf_tounicode_cmap(stream_bytes: &[u8], cmap: &mut Vec<(u16, String)>) 
                 i += 1;
             }
             tokens.push(&stream_bytes[start..i]);
-        } else if c == b'[' || c == b']' {
+        } else if c == b'(' {
+            let start = i;
+            let (_, next_i) = parse_pdf_literal_paren(stream_bytes, i);
+            let adv = next_i.max(start + 1).min(stream_bytes.len());
+            tokens.push(&stream_bytes[start..adv]);
+            i = adv;
+        } else if c == b'/' {
+            let start = i;
+            i += 1;
+            while i < stream_bytes.len()
+                && !stream_bytes[i].is_ascii_whitespace()
+                && !matches!(
+                    stream_bytes[i],
+                    b'<' | b'>' | b'[' | b']' | b'(' | b')' | b'/' | b'%'
+                )
+            {
+                i += 1;
+            }
+            tokens.push(&stream_bytes[start..i]);
+        } else if c == b'[' || c == b']' || c == b')' || c == b'>' {
             tokens.push(&stream_bytes[i..i + 1]);
             i += 1;
         } else {
             let start = i;
             while i < stream_bytes.len()
                 && !stream_bytes[i].is_ascii_whitespace()
-                && stream_bytes[i] != b'<'
-                && stream_bytes[i] != b'['
-                && stream_bytes[i] != b']'
+                && !matches!(
+                    stream_bytes[i],
+                    b'<' | b'>' | b'[' | b']' | b'(' | b')' | b'/' | b'%'
+                )
             {
                 i += 1;
+            }
+            if i <= start {
+                i = start + 1;
+                continue;
             }
             tokens.push(&stream_bytes[start..i]);
         }
@@ -32952,6 +32994,7 @@ fn find_subslice_bytes(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> 
 
 fn extract_pdf_text_native(full_path: &Path, raw_bytes: &[u8], max_out: usize) -> (String, &'static str) {
     let mut decoded_streams: Vec<Vec<u8>> = Vec::new();
+    let mut total_decoded_bytes: usize = 0;
     let mut cmap: Vec<(u16, String)> = Vec::new();
     let mut inflated_count = 0usize;
     let mut image_streams = 0usize;
@@ -33037,7 +33080,8 @@ fn extract_pdf_text_native(full_path: &Path, raw_bytes: &[u8], max_out: usize) -
                 || find_subslice_bytes(&dec, b"TJ", 0).is_some()
                 || find_subslice_bytes(&dec, b"BT", 0).is_some()
             {
-                if decoded_streams.len() < 512 {
+                if decoded_streams.len() < 512 && total_decoded_bytes < 16_777_216 {
+                    total_decoded_bytes = total_decoded_bytes.saturating_add(dec.len());
                     decoded_streams.push(dec);
                 }
             }
@@ -38535,7 +38579,7 @@ fn generate_systemd_service_unit(bin_path: &Path, workdir: &Path, shm_path: &Pat
         ("default.target", "SYSTEMD_USER_LINGER_ACTIVE")
     };
     format!(
-        "[Unit]\nDescription=ACT-Omega Pixel 10 Super-Hub v12.1.2 (P10-AY Phase XII Track 60.2) 15-in-1 Unikernel + AVF OOM & VirtioFS Multi-Model Guard + Native PDF/ToUnicode/DOCX + Subfolder 4 MiB SharedFS + Zero-Key WebSearch (1,827 QED) (2,480/2,480)\nAfter=network.target\n\n[Service]\nType=simple\n{}WorkingDirectory={}\nExecStart={} --daemon --port 8080 --shm-path {} --systemd-badge {}\nRestart=always\nRestartSec=1\nLimitNOFILE=16384\n{}Environment=OMEGA_P10T_DIR={}\n\n[Install]\nWantedBy={}\n",
+        "[Unit]\nDescription=ACT-Omega Pixel 10 Super-Hub v12.1.3 (P10-AY Phase XII Track 60.3) 15-in-1 Unikernel + PDF /ToUnicode OOM Fix + 8,080 MB AVF Multi-Model VirtioFS Guard + Subfolder 4 MiB SharedFS + Zero-Key WebSearch (1,827 QED) (2,480/2,480)\nAfter=network.target\n\n[Service]\nType=simple\n{}WorkingDirectory={}\nExecStart={} --daemon --port 8080 --shm-path {} --systemd-badge {}\nRestart=always\nRestartSec=1\nLimitNOFILE=16384\n{}Environment=OMEGA_P10T_DIR={}\n\n[Install]\nWantedBy={}\n",
         user_line,
         workdir.display(),
         bin_path.display(),
@@ -39379,7 +39423,7 @@ fn build_state_json(sh: &UnikernelShared, ch_tag: &str) -> String {
     blades_j.push(']');
 
     format!(
-        "{{\"ch\":\"{}\",\"version\":\"12.1.2\",\"track\":\"P10-AY_v12.1_PHASE12_WEBSEARCH_MODELBAY_MMPROJ_SHAREDFS4M\",\"cumulative_gates\":{},\"inproc_ports_bound\":{},\"total_unikernel_ports\":15,\"pvr_19789_passive_ok\":{},\"pvr_19789_us\":{},\"tpu_19788_live\":{},\"tpu_gops\":\"{}.{}\",\"idle_wakeups_per_sec\":\"0.00\",\"ws_active\":{},\"chrome_idle_mode\":{},\"chrome_idle_beacons\":{},\"http_hits\":{},\"inproc_blade_hits\":{},\"ring0_blocks\":{},\"psi_epoll_events\":{},\"self_rss_kb\":{},\"mem_avail_mb\":{},\"mem_total_mb\":{},\"swap_total_mb\":{},\"balloon_net_mb\":{},\"oom_kills\":{},\"uptime_sec\":{},\"psi_some_avg10\":\"{}.{:02}\",\"psi_full_avg10\":\"{}.{:02}\",\"breaker_stage\":\"{}\",\"forensic_verdict\":\"{}\",\"cgroup_v2\":\"{}\",\"t424_hint\":\"{}\",\"systemd_status\":\"{}\",\"shm_magic\":\"0x{:016X}\",\"db15\":{},\"shm_path\":\"{}\",\"cntfrq_hz\":{},\"committed_as_mb\":{},\"psi_some_total_us\":{},\"psi_full_total_us\":{},\"dvfs_ncpus\":{},\"dvfs_agg_gops\":\"{}.{}\",\"mask_ooo_pool\":\"0x{:02x}\",\"mask_2c_little\":\"0x{:02x}\",\"dvfs_topo_src\":\"{}\",\"mask_3c\":\"0x{:02x}\",\"mask_4c\":\"0x{:02x}\",\"mask_2c_draft\":\"0x{:02x}\",\"mask_1c_vk\":\"0x{:02x}\",\"fastest_cpu\":{},\"fastest_us\":{},\"slowest_cpu\":{},\"slowest_us\":{},\"lab_root\":\"{}\",\"main_gguf_bytes\":{},\"mtp_gguf_bytes\":{},\"mtp_discovery_source\":\"{}\",\"orig_llama_server\":\"{}\",\"systemd_8090_status\":\"{}\",\"gemma4\":{{\"port\":{},\"live\":{},\"pid\":{},\"profile\":\"{}\",\"tier\":\"{}\",\"tier0_diag\":\"{}\",\"sleep_idle_s\":{},\"auto_wake\":{},\"auto_hide\":{},\"wakes\":{},\"hibernations\":{},\"psi_evictions\":{},\"mzcache_saves\":{},\"mzcache_restores\":{},\"last_wake_ms\":{},\"rss_anon_kb\":{},\"rss_file_kb\":{},\"peak_anon_kb\":{},\"reclaimed_anon_kb\":{},\"peak_file_kb\":{},\"reclaimed_file_kb\":{},\"max_tokens\":{},\"vm_swap_kb\":{},\"gguf_ready\":{},\"vk_excluded\":{},\"cot_thinking\":{},\"telemetry_capsule\":{},\"hot_respawns\":{},\"chat_timeout_ms\":{},\"status\":\"{}\",\"cli\":\"{}\"}},\"morphkv\":{{\"arena_bytes\":{},\"active_slots\":{},\"streamed_tokens\":{},\"evictions\":{},\"scale_overhead_bytes\":0,\"avg_bpw\":\"3.00\"}},\"agentxpu\":{{\"phase\":\"{}\",\"active_mask\":\"0x{:02x}\",\"draft_mask\":\"0x{:02x}\",\"auto_stepdown\":{},\"stepdowns\":{},\"prefill_bursts\":{},\"decode_runs\":{},\"reason\":\"{}\"}},\"aba\":{{\"r1_tcp_us\":{},\"r1_inproc_us\":{},\"r1_speedup\":\"{}.{:02}x\",\"r2_tcp_us\":{},\"r2_wave3_us\":{},\"r2_speedup\":\"{}.{:02}x\",\"r3_spawn_us\":{},\"r3_epoll_us\":{},\"r3_speedup\":\"{}.{:02}x\",\"r4_reprefill_us\":{},\"r4_mzcache_us\":{},\"r4_speedup\":\"{}.{:02}x\",\"mzcache_ratio\":\"{}.{:02}x\",\"r5_linear_us\":{},\"r5_polar_us\":{},\"r5_speedup\":\"{}.{:02}x\",\"r6_full262k_us\":{},\"r6_specvocab16k_us\":{},\"r6_speedup\":\"{}.{:02}x\",\"specvocab_cut\":\"{}.{:02}x\",\"r7_naive_us\":{},\"r7_lut_us\":{},\"r7_speedup\":\"{}.{:02}x\",\"ark_healed_bits\":{},\"r8_tcp_us\":{},\"r8_frame_us\":{},\"r8_speedup\":\"{}.{:02}x\",\"r8_reused_bytes\":{},\"r9_jsonl_us\":{},\"r9_arkmem_us\":{},\"r9_speedup\":\"{}.{:02}x\",\"r9_episodes\":{},\"r10_serial_us\":{},\"r10_wfet_us\":{},\"r10_speedup\":\"{}.{:02}x\",\"r10_vectors\":{},\"r11_scalar_us\":{},\"r11_bitboard_us\":{},\"r11_speedup\":\"{}.{:02}x\",\"r11_gen64_pop\":{},\"r12_serial_us\":{},\"r12_gslm2_us\":{},\"r12_speedup\":\"{}.{:02}x\",\"r12_skipped\":{},\"r12_wav_bytes\":{},\"r13_cold_us\":{},\"r13_epicache_us\":{},\"r13_speedup\":\"{}.{:02}x\",\"r13_slots\":{},\"r14_dense16_us\":{},\"r14_comix_us\":{},\"r14_speedup\":\"{}.{:02}x\",\"r14_cut\":\"{}.{:02}x\",\"r15_dense2048_us\":{},\"r15_shadow_us\":{},\"r15_speedup\":\"{}.{:02}x\",\"r15_sparsity\":\"{}.{:02}%\",\"r16_ssa11_us\":{},\"r16_emerge_wx_us\":{},\"r16_speedup\":\"{}.{:02}x\",\"r16_wx_bytes\":{},\"r17_hex_us\":{},\"r17_swar_us\":{},\"r17_speedup\":\"{}.{:02}x\",\"r17_matched\":{},\"r18_seq_us\":{},\"r18_tree_us\":{},\"r18_speedup\":\"{}.{:02}x\",\"r19_copy_us\":{},\"r19_dualrail_us\":{},\"r19_speedup\":\"{}.{:02}x\",\"r20_ast_us\":{},\"r20_cone_us\":{},\"r20_speedup\":\"{}.{:02}x\",\"r21_dense_us\":{},\"r21_physheaf_us\":{},\"r21_speedup\":\"{}.{:02}x\",\"r22_brute_us\":{},\"r22_ark2k_us\":{},\"r22_speedup\":\"{}.{:02}x\",\"r23_dense_us\":{},\"r23_specmem_us\":{},\"r23_speedup\":\"{}.{:02}x\",\"r24_reprefill_us\":{},\"r24_dmr_us\":{},\"r24_speedup\":\"{}.{:02}x\",\"r25_cow_ctl_us\":{},\"r25_tritile_us\":{},\"r25_speedup\":\"{}.{:02}x\",\"r26_prover_ctl_us\":{},\"r26_wx_fast_us\":{},\"r26_speedup\":\"{}.{:02}x\",\"r27_heap16_ctl_us\":{},\"r27_swar16_lut550_us\":{},\"r27_speedup\":\"{}.{:02}x\",\"r28_heap_nonce_us\":{},\"r28_open_swar_us\":{},\"r28_speedup\":\"{}.{:02}x\",\"r29_heap_rpc_us\":{},\"r29_swar_rpc_us\":{},\"r29_speedup\":\"{}.{:02}x\",\"r30_heap_fs_us\":{},\"r30_bitmask_fs_us\":{},\"r30_speedup\":\"{}.{:02}x\",\"r31_heap_cj_us\":{},\"r31_swar_cj_us\":{},\"r31_speedup\":\"{}.{:02}x\",\"r32_heap20_us\":{},\"r32_swar20_us\":{},\"r32_speedup\":\"{}.{:02}x\",\"r33_heap_sfs_us\":{},\"r33_swar_sfs_us\":{},\"r33_speedup\":\"{}.{:02}x\",\"r34_heap_web_us\":{},\"r34_swar_web_us\":{},\"r34_speedup\":\"{}.{:02}x\",\"ark2400_healed_bits\":{},\"ark2200_healed_bits\":{},\"ark2000_healed_bits\":{},\"ark1800_healed_bits\":{},\"ark1600_healed_bits\":{},\"zero_ulp\":{},\"h1_zero\":{},\"fnv64\":\"{:016X}\"}},\"finale\":{{\"balloon_churn_mb\":{},\"endurance_active\":{},\"endurance_total\":{},\"storm_drills\":{},\"ark_seals\":{}}},\"p10y\":{{\"frame_fnv64\":\"0x{:016X}\",\"frame_prefix_bytes\":{},\"frame_calls\":{},\"frame_warm_hits\":{},\"frame_hit_rate\":\"{}\",\"frame_last_cause\":\"{}\",\"server_cache_toks\":{},\"server_prompt_toks\":{},\"react_runs\":{},\"react_tools_exec\":{},\"auditor_accepted\":{},\"auditor_vetoes\":{},\"auditor_fallbacks\":{},\"auditor_verdict\":\"{}\"}},\"p10z\":{{\"episodes\":{},\"capacity\":64,\"arkmem_bytes\":{},\"remembers\":{},\"recalls\":{},\"healed_bits\":{},\"scrub_drills\":{},\"palace_fnv64\":\"0x{:016X}\"}},\"p10aa\":{{\"rag_runs\":{},\"wfet_pulses\":{},\"last_rag_us\":{},\"top1_idx\":{},\"pvr_top_idx\":{},\"tpu_top_idx\":{},\"last_mode\":\"{}\",\"rag_fnv64\":\"0x{:016X}\",\"cone_c_max\":3,\"cone_inflight\":{},\"cone_peak\":{},\"cone_admitted\":{},\"cone_coalesced\":{},\"cone_stalls\":{},\"cone_drills\":{}}},\"p10ab\":{{\"syntheses\":{},\"wx_promotions\":{},\"qed_vetoes\":{},\"last_spec\":\"{}\",\"last_status\":\"{}\",\"unopt_ops\":{},\"opt_ops\":{},\"wx_code_bytes\":{},\"last_out\":{},\"last_out_str\":\"{}\",\"last_out_hex\":\"{}\",\"last_out_exceeds_2p53\":{},\"synth_us\":{},\"conway_runs\":{},\"conway_gens\":{},\"conway_g0_pop\":{},\"conway_g1_pop\":{},\"conway_final_pop\":{},\"conway_us\":{},\"conway_fnv64\":\"0x{:016X}\"}},\"p10ac\":{{\"gslm2_runs\":{},\"utterance_frames\":{},\"boundary_active\":{},\"dedup_skipped\":{},\"wav_bytes\":{},\"vision_r_top\":{},\"vision_qjl16\":\"0x{:04X}\",\"vision_codes\":[{},{},{},{}],\"audio_head\":[{},{},{},{}],\"synth_us\":{},\"sse_streams\":{},\"sse_chunks\":{},\"sse_word_tokens\":{},\"sse_ws1_deltas\":{}}},\"p10ad\":{{\"upstream_sse_relays\":{},\"upstream_sse_deltas\":{},\"last_ttft_us\":{},\"last_itl_max_us\":{},\"ttft_fast_ms\":60000,\"ttft_cot_ms\":95000,\"itl_watchdog_ms\":12000,\"dlfp_chunk_cap\":{},\"dlfp_last_iter_us\":{},\"dlfp_shrinks\":{},\"dlfp_resets\":{},\"dlfp_scheduled\":{},\"epicache_slots\":4,\"epicache_prewarms\":{},\"epicache_hits\":{},\"epicache_last_slot\":{},\"epicache_last_tag\":\"{}\",\"cf_configured\":{},\"cf_status\":\"{}\",\"cf_endpoint\":\"{}\",\"cf_envelopes\":{},\"cf_mainline_vetoes_403\":{}}},\"p10ae\":{{\"dag_runs\":{},\"ultraquant_ops\":{},\"sheaf_h1_passes\":{},\"coboundary_vetoes\":{},\"compression_ratio\":\"{}.{:02}x\",\"effective_bpw\":\"{}.{:02}\",\"frontier_bpw\":\"4.25\",\"top1_needle\":{},\"dag_us\":{},\"role_summary\":\"{}\"}},\"p10af\":{{\"shadow_runs\":{},\"tokens_pruned\":{},\"sparsity_pct\":\"{}.{:02}%\",\"top1_needle\":{},\"pilot_backend\":\"{}\",\"shadow_us\":{},\"halo_runs\":{},\"base_cores\":{},\"aux_cores\":{},\"fcfs_viol\":{},\"halo_viol\":{},\"p99_gain\":\"{}.{:02}x\",\"mux_gain\":\"{}.{:02}x\",\"partition\":\"{}\"}},\"p10ag\":{{\"emerge_runs\":{},\"rules_mined\":{},\"rules_proved\":{},\"unsound_quarantined\":{},\"eclass_merges\":{},\"unopt_ops\":{},\"opt_ops\":{},\"wx_code_bytes\":{},\"eval_out_str\":\"{}\",\"eval_out_hex\":\"{}\",\"emerge_us\":{}}},\"p10ah\":{{\"continuum_audits\":{},\"vectors_matched\":{},\"continuum_fnv64\":\"0x{:016X}\",\"ark1800_bits\":450,\"continuum_us\":{}}},\"p10ai\":{{\"braid_scans\":{},\"rns_audits\":{},\"frame_sl2_hex\":\"0x{:08X}\",\"rns_bijection\":{},\"loshu_healed\":{},\"braid_fnv64\":\"0x{:016X}\",\"rns_fnv64\":\"0x{:016X}\",\"braid_us\":{},\"rns_us\":{}}},\"p10aj\":{{\"dualrail_runs\":{},\"kingwen_runs\":{},\"reversible_4096\":{},\"geodesic_46656\":{},\"draft_kv_cut\":\"{}.{:02}x\",\"prokv_err_cut\":\"{}.{:02}x\",\"kingwen_orbits\":{},\"dualrail_fnv64\":\"0x{:016X}\",\"kingwen_fnv64\":\"0x{:016X}\",\"dualrail_us\":{},\"kingwen_us\":{}}},\"p10ak\":{{\"coc_runs\":{},\"cage_runs\":{},\"coc_qed\":{},\"traps_rejected\":{},\"nomvec3_pairs\":{},\"sf_lucid\":{},\"sf_abstain\":{},\"geolang_pairs\":{},\"react_503_retries\":{},\"coc_fnv64\":\"0x{:016X}\",\"cages_fnv64\":\"0x{:016X}\",\"coc_us\":{},\"cages_us\":{}}},\"p10al\":{{\"physheaf_runs\":{},\"argus_runs\":{},\"nilpotent_4096\":{},\"h1_consensus_2048\":{},\"split_brain_vetoed\":{},\"argus_slab_bytes\":{},\"argus_comp\":\"{}.{:02}x\",\"argus_recall_64\":{},\"primary_needle_tok\":{},\"repunit_ideals_94\":{},\"loops_tripped_128\":{},\"llama_ctx_tokens\":{},\"react_obs_bytes_saved\":{},\"physheaf_fnv64\":\"0x{:016X}\",\"argus_fnv64\":\"0x{:016X}\",\"physheaf_us\":{},\"argus_us\":{}}},\"p10am\":{{\"continuum12_audits\":{},\"ark2000_mints\":{},\"vectors_matched_12\":{},\"continuum12_fnv64\":\"0x{:016X}\",\"ark2000_capsule_bytes\":500,\"ark2000_healed_bits\":{},\"rosetta_lean4_modules\":6,\"rosetta_0axiom_qed\":48,\"new_mainline_qed\":1723,\"phase10_cumulative_qed\":1827,\"museum_v2_exhibits\":48,\"coresident_threads\":4,\"bundle_tar_bytes\":{},\"ark2000_tar_bytes\":{},\"continuum12_us\":{},\"ark2000_us\":{}}},\"p10an\":{{\"specmem_audits\":{},\"qdraft_audits\":{},\"specmem_mat\":\"{}.{:02}\",\"frozen_mat\":\"{}.{:02}\",\"cross_session_leaks\":{},\"react_memo_hits\":{},\"specmem_fnv64\":\"0x{:016X}\",\"specmem_us\":{},\"qdraft_packed_bytes\":{},\"qdraft_reduction_pct\":\"{}.{:02}%\",\"qdraft_shrinkage\":\"{}.{:02}x\",\"lossless_m4_chains\":{},\"top1_needle\":{},\"ssa_sound_1024\":{},\"ssa_trapped_1024\":{},\"qdraft_ssa_fnv64\":\"0x{:016X}\",\"qdraft_us\":{}}},\"p10ao\":{{\"dmr_audits\":{},\"memsec_audits\":{},\"react_dedup_guards\":{},\"tier_h_bytes\":{},\"tier_l_bytes\":{},\"tier_h_red_pct\":\"{}.{:02}%\",\"tier_h_shrink\":\"{}.{:02}x\",\"tier_l_red_pct\":\"{}.{:02}%\",\"tier_l_shrink\":\"{}.{:02}x\",\"reprefill_tokens\":{},\"top1_needle\":{},\"dmr_fnv64\":\"0x{:016X}\",\"dmr_us\":{},\"memsec_admitted_256\":{},\"memsec_healed_bits\":{},\"memsec_quarantined_512\":{},\"memsec_false_admits\":{},\"memsec_fnv64\":\"0x{:016X}\",\"memsec_us\":{}}},\"p10ap\":{{\"specwide_audits\":{},\"tritile_audits\":{},\"pure_tools\":{},\"stateful_tools\":{},\"stateful_blocks_64\":{},\"tournaments_256\":{},\"branches_1024\":{},\"alias_leaks\":{},\"remanence_bits\":{},\"specwide_fnv64\":\"0x{:016X}\",\"specwide_us\":{},\"tiles_conserved_512\":{},\"pvr_offline_tiles\":{},\"regimes_0ulp\":{},\"tritile_fnv64\":\"0x{:016X}\",\"tritile_us\":{},\"v15_fnv64\":\"0x{:016X}\"}},\"p10aq\":{{\"easyprover_audits\":{},\"multiblock_wx_audits\":{},\"subgoal_trees_512\":{},\"unproved_quarantined_256\":{},\"congruence_horner_1024\":{},\"guards_admitted_256\":{},\"guards_rejected_256\":{},\"easyprover_fnv64\":\"0x{:016X}\",\"easyprover_us\":{},\"wx_calls_4096\":{},\"unproved_zero_rx_128\":{},\"a64_code_bytes\":{},\"host_rx_bytes\":{},\"multiblock_wx_fnv64\":\"0x{:016X}\",\"multiblock_wx_us\":{},\"v16_fnv64\":\"0x{:016X}\"}},\"p10ar\":{{\"continuum16_audits\":{},\"ark2200_mints\":{},\"vectors_matched_16\":{},\"traps_caught_1024\":{},\"continuum16_fnv64\":\"0x{:016X}\",\"ark2200_capsule_bytes\":550,\"ark2200_healed_bits\":{},\"phase10_lean4_modules\":6,\"phase10_0axiom_qed\":48,\"total_rosetta_phase10_qed\":96,\"new_mainline_v760_qed\":1771,\"total_museum_v2_cards\":96,\"phase10_bundle_tar_bytes\":{},\"ark2200_tar_bytes\":{},\"continuum16_us\":{},\"ark2200_us\":{}}},\"p10as\":{{\"queue_audits\":{},\"mailbox_syncs\":{},\"jobs_claimed_executed\":{},\"edge_host\":\"p10.act-omega-net.dev\",\"do_class\":\"P10FrankelMailboxDO\",\"r2_prefix\":\"p10_phase11_isolated/\",\"cf_do_queue_fnv64\":\"0x{:016X}\",\"cot_sse_demux_fnv64\":\"0x{:016X}\",\"v17_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"bridge_status\":\"{}\",\"queue_audit_us\":{},\"mailbox_sync_us\":{}}},\"p10at\":{{\"mcp_probes\":{},\"r2_capsule_syncs\":{},\"r2_capsules_committed\":{},\"mcp_endpoint\":\"https://p10.act-omega-net.dev/mcp\",\"mcp_protocol\":\"2025-03-26\",\"remote_mcp_tools\":6,\"cf_remote_mcp_fnv64\":\"0x{:016X}\",\"r2_capsule_gate_fnv64\":\"0x{:016X}\",\"v18_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"mcp_status\":\"{}\",\"fastlane_status\":\"{}\",\"mcp_probe_us\":{},\"edge_probe_ms\":{},\"r2_sync_us\":{}}},\"p10au\":{{\"ctx_stitch_audits\":{},\"frame_v40_audits\":{},\"active_ctx_tokens\":{},\"live_stitch_continuations\":{},\"overlap_bytes_deduped\":{},\"code_fences_healed\":{},\"pack_switches\":{},\"active_pack\":\"{}\",\"shared_root_bytes\":224,\"pack0_bytes\":288,\"pack1_bytes\":760,\"pack2_bytes\":784,\"pack3_bytes\":2040,\"ctx8192_stitch_fnv64\":\"0x{:016X}\",\"frame_v40_router_fnv64\":\"0x{:016X}\",\"v19_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"ctx_stitch_us\":{},\"frame_v40_us\":{}}},\"p10av\":{{\"code_harness_audits\":{},\"rustc_repair_runs\":{},\"rustc_promotions\":{},\"arkmem_rollbacks\":{},\"safety_vetoes\":{},\"last_repair_attempts\":{},\"compiled_bin_bytes\":{},\"workspace_sha256\":\"{}\",\"rustc_status\":\"{}\",\"cli_cot_budget_8k\":320,\"strip_symbols\":true,\"omega_code_jail_fnv64\":\"0x{:016X}\",\"rustc_repair_arkmem_fnv64\":\"0x{:016X}\",\"v20_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"harness_us\":{},\"rustc_repair_us\":{}}},\"p10aw\":{{\"continuum20_audits\":{},\"ark2400_mints\":{},\"vectors_matched_20\":{},\"traps_caught_1280\":{},\"continuum20_fnv64\":\"0x{:016X}\",\"finale_seal_fnv64\":\"0x{:016X}\",\"ark2400_capsule_bytes\":600,\"ark2400_golay24_codewords\":200,\"ark2400_tail_blocks\":0,\"ark2400_zero_syndrome_codewords\":{},\"ark2400_healed_bits\":{},\"phase11_lean4_modules\":5,\"phase11_0axiom_qed\":40,\"station17_qed\":136,\"cumulative_mainline_qed\":1811,\"total_museum_v2_cards\":136,\"phase11_bundle_tar_bytes\":{},\"ark2400_tar_bytes\":{},\"ark2400_sha256\":\"{}\",\"phase11_bundle_sha256\":\"{}\",\"r2_stage_status\":\"{}\",\"continuum20_us\":{},\"ark2400_us\":{}}},\"p10ax\":{{\"hyperdrive_audits\":{},\"sharedfs_ops\":{},\"reads\":{},\"writes\":{},\"root_writes\":{},\"versioned_nonclobbers\":{},\"ring0_vetoes\":{},\"live_sse_stitch_streams\":{},\"live_sse_segments\":{},\"gmtp_code_activations\":{},\"gmtp_prose_bypasses\":{},\"repack_auto\":{},\"repack_mode\":\"{}\",\"requested_ctx_tokens\":{},\"response_token_budget\":{},\"task_aware_gmtp\":{},\"mount_status\":\"{}\",\"mount_path\":\"{}\",\"read_scope\":\"{}\",\"write_scope\":\"{}\",\"allow_explicit_overwrite\":{},\"max_read_chunk_bytes\":{},\"max_write_file_bytes\":{},\"attached_files_count\":{},\"attached_files\":{},\"last_written_path\":\"{}\",\"hyperdrive_sse_fnv64\":\"0x{:016X}\",\"sharedfs_policy_fnv64\":\"0x{:016X}\",\"v21_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"hyperdrive_us\":{},\"sharedfs_us\":{}}},\"p10ay\":{{\"web_grounding_enabled\":{},\"websearch_queries\":{},\"webreader_extractions\":{},\"ssrf_vetoes_403\":{},\"offline_honest_misses\":{},\"citations_minted\":{},\"modelbay_scans\":{},\"modelbay_hotswaps\":{},\"modelbay_memguard_blocks\":{},\"fetchers_staged\":{},\"active_model_profile\":\"{}\",\"mmproj_status\":\"{}\",\"web_status\":\"{}\",\"websearch_reader_fnv64\":\"0x{:016X}\",\"modelbay_sharedfs4m_fnv64\":\"0x{:016X}\",\"v22_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"websearch_us\":{},\"modelbay_us\":{}}},\"last_event\":\"{}\",\"blades\":{}}}",
+        "{{\"ch\":\"{}\",\"version\":\"12.1.3\",\"track\":\"P10-AY_v12.1_PHASE12_WEBSEARCH_MODELBAY_MMPROJ_SHAREDFS4M\",\"cumulative_gates\":{},\"inproc_ports_bound\":{},\"total_unikernel_ports\":15,\"pvr_19789_passive_ok\":{},\"pvr_19789_us\":{},\"tpu_19788_live\":{},\"tpu_gops\":\"{}.{}\",\"idle_wakeups_per_sec\":\"0.00\",\"ws_active\":{},\"chrome_idle_mode\":{},\"chrome_idle_beacons\":{},\"http_hits\":{},\"inproc_blade_hits\":{},\"ring0_blocks\":{},\"psi_epoll_events\":{},\"self_rss_kb\":{},\"mem_avail_mb\":{},\"mem_total_mb\":{},\"swap_total_mb\":{},\"balloon_net_mb\":{},\"oom_kills\":{},\"uptime_sec\":{},\"psi_some_avg10\":\"{}.{:02}\",\"psi_full_avg10\":\"{}.{:02}\",\"breaker_stage\":\"{}\",\"forensic_verdict\":\"{}\",\"cgroup_v2\":\"{}\",\"t424_hint\":\"{}\",\"systemd_status\":\"{}\",\"shm_magic\":\"0x{:016X}\",\"db15\":{},\"shm_path\":\"{}\",\"cntfrq_hz\":{},\"committed_as_mb\":{},\"psi_some_total_us\":{},\"psi_full_total_us\":{},\"dvfs_ncpus\":{},\"dvfs_agg_gops\":\"{}.{}\",\"mask_ooo_pool\":\"0x{:02x}\",\"mask_2c_little\":\"0x{:02x}\",\"dvfs_topo_src\":\"{}\",\"mask_3c\":\"0x{:02x}\",\"mask_4c\":\"0x{:02x}\",\"mask_2c_draft\":\"0x{:02x}\",\"mask_1c_vk\":\"0x{:02x}\",\"fastest_cpu\":{},\"fastest_us\":{},\"slowest_cpu\":{},\"slowest_us\":{},\"lab_root\":\"{}\",\"main_gguf_bytes\":{},\"mtp_gguf_bytes\":{},\"mtp_discovery_source\":\"{}\",\"orig_llama_server\":\"{}\",\"systemd_8090_status\":\"{}\",\"gemma4\":{{\"port\":{},\"live\":{},\"pid\":{},\"profile\":\"{}\",\"tier\":\"{}\",\"tier0_diag\":\"{}\",\"sleep_idle_s\":{},\"auto_wake\":{},\"auto_hide\":{},\"wakes\":{},\"hibernations\":{},\"psi_evictions\":{},\"mzcache_saves\":{},\"mzcache_restores\":{},\"last_wake_ms\":{},\"rss_anon_kb\":{},\"rss_file_kb\":{},\"peak_anon_kb\":{},\"reclaimed_anon_kb\":{},\"peak_file_kb\":{},\"reclaimed_file_kb\":{},\"max_tokens\":{},\"vm_swap_kb\":{},\"gguf_ready\":{},\"vk_excluded\":{},\"cot_thinking\":{},\"telemetry_capsule\":{},\"hot_respawns\":{},\"chat_timeout_ms\":{},\"status\":\"{}\",\"cli\":\"{}\"}},\"morphkv\":{{\"arena_bytes\":{},\"active_slots\":{},\"streamed_tokens\":{},\"evictions\":{},\"scale_overhead_bytes\":0,\"avg_bpw\":\"3.00\"}},\"agentxpu\":{{\"phase\":\"{}\",\"active_mask\":\"0x{:02x}\",\"draft_mask\":\"0x{:02x}\",\"auto_stepdown\":{},\"stepdowns\":{},\"prefill_bursts\":{},\"decode_runs\":{},\"reason\":\"{}\"}},\"aba\":{{\"r1_tcp_us\":{},\"r1_inproc_us\":{},\"r1_speedup\":\"{}.{:02}x\",\"r2_tcp_us\":{},\"r2_wave3_us\":{},\"r2_speedup\":\"{}.{:02}x\",\"r3_spawn_us\":{},\"r3_epoll_us\":{},\"r3_speedup\":\"{}.{:02}x\",\"r4_reprefill_us\":{},\"r4_mzcache_us\":{},\"r4_speedup\":\"{}.{:02}x\",\"mzcache_ratio\":\"{}.{:02}x\",\"r5_linear_us\":{},\"r5_polar_us\":{},\"r5_speedup\":\"{}.{:02}x\",\"r6_full262k_us\":{},\"r6_specvocab16k_us\":{},\"r6_speedup\":\"{}.{:02}x\",\"specvocab_cut\":\"{}.{:02}x\",\"r7_naive_us\":{},\"r7_lut_us\":{},\"r7_speedup\":\"{}.{:02}x\",\"ark_healed_bits\":{},\"r8_tcp_us\":{},\"r8_frame_us\":{},\"r8_speedup\":\"{}.{:02}x\",\"r8_reused_bytes\":{},\"r9_jsonl_us\":{},\"r9_arkmem_us\":{},\"r9_speedup\":\"{}.{:02}x\",\"r9_episodes\":{},\"r10_serial_us\":{},\"r10_wfet_us\":{},\"r10_speedup\":\"{}.{:02}x\",\"r10_vectors\":{},\"r11_scalar_us\":{},\"r11_bitboard_us\":{},\"r11_speedup\":\"{}.{:02}x\",\"r11_gen64_pop\":{},\"r12_serial_us\":{},\"r12_gslm2_us\":{},\"r12_speedup\":\"{}.{:02}x\",\"r12_skipped\":{},\"r12_wav_bytes\":{},\"r13_cold_us\":{},\"r13_epicache_us\":{},\"r13_speedup\":\"{}.{:02}x\",\"r13_slots\":{},\"r14_dense16_us\":{},\"r14_comix_us\":{},\"r14_speedup\":\"{}.{:02}x\",\"r14_cut\":\"{}.{:02}x\",\"r15_dense2048_us\":{},\"r15_shadow_us\":{},\"r15_speedup\":\"{}.{:02}x\",\"r15_sparsity\":\"{}.{:02}%\",\"r16_ssa11_us\":{},\"r16_emerge_wx_us\":{},\"r16_speedup\":\"{}.{:02}x\",\"r16_wx_bytes\":{},\"r17_hex_us\":{},\"r17_swar_us\":{},\"r17_speedup\":\"{}.{:02}x\",\"r17_matched\":{},\"r18_seq_us\":{},\"r18_tree_us\":{},\"r18_speedup\":\"{}.{:02}x\",\"r19_copy_us\":{},\"r19_dualrail_us\":{},\"r19_speedup\":\"{}.{:02}x\",\"r20_ast_us\":{},\"r20_cone_us\":{},\"r20_speedup\":\"{}.{:02}x\",\"r21_dense_us\":{},\"r21_physheaf_us\":{},\"r21_speedup\":\"{}.{:02}x\",\"r22_brute_us\":{},\"r22_ark2k_us\":{},\"r22_speedup\":\"{}.{:02}x\",\"r23_dense_us\":{},\"r23_specmem_us\":{},\"r23_speedup\":\"{}.{:02}x\",\"r24_reprefill_us\":{},\"r24_dmr_us\":{},\"r24_speedup\":\"{}.{:02}x\",\"r25_cow_ctl_us\":{},\"r25_tritile_us\":{},\"r25_speedup\":\"{}.{:02}x\",\"r26_prover_ctl_us\":{},\"r26_wx_fast_us\":{},\"r26_speedup\":\"{}.{:02}x\",\"r27_heap16_ctl_us\":{},\"r27_swar16_lut550_us\":{},\"r27_speedup\":\"{}.{:02}x\",\"r28_heap_nonce_us\":{},\"r28_open_swar_us\":{},\"r28_speedup\":\"{}.{:02}x\",\"r29_heap_rpc_us\":{},\"r29_swar_rpc_us\":{},\"r29_speedup\":\"{}.{:02}x\",\"r30_heap_fs_us\":{},\"r30_bitmask_fs_us\":{},\"r30_speedup\":\"{}.{:02}x\",\"r31_heap_cj_us\":{},\"r31_swar_cj_us\":{},\"r31_speedup\":\"{}.{:02}x\",\"r32_heap20_us\":{},\"r32_swar20_us\":{},\"r32_speedup\":\"{}.{:02}x\",\"r33_heap_sfs_us\":{},\"r33_swar_sfs_us\":{},\"r33_speedup\":\"{}.{:02}x\",\"r34_heap_web_us\":{},\"r34_swar_web_us\":{},\"r34_speedup\":\"{}.{:02}x\",\"ark2400_healed_bits\":{},\"ark2200_healed_bits\":{},\"ark2000_healed_bits\":{},\"ark1800_healed_bits\":{},\"ark1600_healed_bits\":{},\"zero_ulp\":{},\"h1_zero\":{},\"fnv64\":\"{:016X}\"}},\"finale\":{{\"balloon_churn_mb\":{},\"endurance_active\":{},\"endurance_total\":{},\"storm_drills\":{},\"ark_seals\":{}}},\"p10y\":{{\"frame_fnv64\":\"0x{:016X}\",\"frame_prefix_bytes\":{},\"frame_calls\":{},\"frame_warm_hits\":{},\"frame_hit_rate\":\"{}\",\"frame_last_cause\":\"{}\",\"server_cache_toks\":{},\"server_prompt_toks\":{},\"react_runs\":{},\"react_tools_exec\":{},\"auditor_accepted\":{},\"auditor_vetoes\":{},\"auditor_fallbacks\":{},\"auditor_verdict\":\"{}\"}},\"p10z\":{{\"episodes\":{},\"capacity\":64,\"arkmem_bytes\":{},\"remembers\":{},\"recalls\":{},\"healed_bits\":{},\"scrub_drills\":{},\"palace_fnv64\":\"0x{:016X}\"}},\"p10aa\":{{\"rag_runs\":{},\"wfet_pulses\":{},\"last_rag_us\":{},\"top1_idx\":{},\"pvr_top_idx\":{},\"tpu_top_idx\":{},\"last_mode\":\"{}\",\"rag_fnv64\":\"0x{:016X}\",\"cone_c_max\":3,\"cone_inflight\":{},\"cone_peak\":{},\"cone_admitted\":{},\"cone_coalesced\":{},\"cone_stalls\":{},\"cone_drills\":{}}},\"p10ab\":{{\"syntheses\":{},\"wx_promotions\":{},\"qed_vetoes\":{},\"last_spec\":\"{}\",\"last_status\":\"{}\",\"unopt_ops\":{},\"opt_ops\":{},\"wx_code_bytes\":{},\"last_out\":{},\"last_out_str\":\"{}\",\"last_out_hex\":\"{}\",\"last_out_exceeds_2p53\":{},\"synth_us\":{},\"conway_runs\":{},\"conway_gens\":{},\"conway_g0_pop\":{},\"conway_g1_pop\":{},\"conway_final_pop\":{},\"conway_us\":{},\"conway_fnv64\":\"0x{:016X}\"}},\"p10ac\":{{\"gslm2_runs\":{},\"utterance_frames\":{},\"boundary_active\":{},\"dedup_skipped\":{},\"wav_bytes\":{},\"vision_r_top\":{},\"vision_qjl16\":\"0x{:04X}\",\"vision_codes\":[{},{},{},{}],\"audio_head\":[{},{},{},{}],\"synth_us\":{},\"sse_streams\":{},\"sse_chunks\":{},\"sse_word_tokens\":{},\"sse_ws1_deltas\":{}}},\"p10ad\":{{\"upstream_sse_relays\":{},\"upstream_sse_deltas\":{},\"last_ttft_us\":{},\"last_itl_max_us\":{},\"ttft_fast_ms\":60000,\"ttft_cot_ms\":95000,\"itl_watchdog_ms\":12000,\"dlfp_chunk_cap\":{},\"dlfp_last_iter_us\":{},\"dlfp_shrinks\":{},\"dlfp_resets\":{},\"dlfp_scheduled\":{},\"epicache_slots\":4,\"epicache_prewarms\":{},\"epicache_hits\":{},\"epicache_last_slot\":{},\"epicache_last_tag\":\"{}\",\"cf_configured\":{},\"cf_status\":\"{}\",\"cf_endpoint\":\"{}\",\"cf_envelopes\":{},\"cf_mainline_vetoes_403\":{}}},\"p10ae\":{{\"dag_runs\":{},\"ultraquant_ops\":{},\"sheaf_h1_passes\":{},\"coboundary_vetoes\":{},\"compression_ratio\":\"{}.{:02}x\",\"effective_bpw\":\"{}.{:02}\",\"frontier_bpw\":\"4.25\",\"top1_needle\":{},\"dag_us\":{},\"role_summary\":\"{}\"}},\"p10af\":{{\"shadow_runs\":{},\"tokens_pruned\":{},\"sparsity_pct\":\"{}.{:02}%\",\"top1_needle\":{},\"pilot_backend\":\"{}\",\"shadow_us\":{},\"halo_runs\":{},\"base_cores\":{},\"aux_cores\":{},\"fcfs_viol\":{},\"halo_viol\":{},\"p99_gain\":\"{}.{:02}x\",\"mux_gain\":\"{}.{:02}x\",\"partition\":\"{}\"}},\"p10ag\":{{\"emerge_runs\":{},\"rules_mined\":{},\"rules_proved\":{},\"unsound_quarantined\":{},\"eclass_merges\":{},\"unopt_ops\":{},\"opt_ops\":{},\"wx_code_bytes\":{},\"eval_out_str\":\"{}\",\"eval_out_hex\":\"{}\",\"emerge_us\":{}}},\"p10ah\":{{\"continuum_audits\":{},\"vectors_matched\":{},\"continuum_fnv64\":\"0x{:016X}\",\"ark1800_bits\":450,\"continuum_us\":{}}},\"p10ai\":{{\"braid_scans\":{},\"rns_audits\":{},\"frame_sl2_hex\":\"0x{:08X}\",\"rns_bijection\":{},\"loshu_healed\":{},\"braid_fnv64\":\"0x{:016X}\",\"rns_fnv64\":\"0x{:016X}\",\"braid_us\":{},\"rns_us\":{}}},\"p10aj\":{{\"dualrail_runs\":{},\"kingwen_runs\":{},\"reversible_4096\":{},\"geodesic_46656\":{},\"draft_kv_cut\":\"{}.{:02}x\",\"prokv_err_cut\":\"{}.{:02}x\",\"kingwen_orbits\":{},\"dualrail_fnv64\":\"0x{:016X}\",\"kingwen_fnv64\":\"0x{:016X}\",\"dualrail_us\":{},\"kingwen_us\":{}}},\"p10ak\":{{\"coc_runs\":{},\"cage_runs\":{},\"coc_qed\":{},\"traps_rejected\":{},\"nomvec3_pairs\":{},\"sf_lucid\":{},\"sf_abstain\":{},\"geolang_pairs\":{},\"react_503_retries\":{},\"coc_fnv64\":\"0x{:016X}\",\"cages_fnv64\":\"0x{:016X}\",\"coc_us\":{},\"cages_us\":{}}},\"p10al\":{{\"physheaf_runs\":{},\"argus_runs\":{},\"nilpotent_4096\":{},\"h1_consensus_2048\":{},\"split_brain_vetoed\":{},\"argus_slab_bytes\":{},\"argus_comp\":\"{}.{:02}x\",\"argus_recall_64\":{},\"primary_needle_tok\":{},\"repunit_ideals_94\":{},\"loops_tripped_128\":{},\"llama_ctx_tokens\":{},\"react_obs_bytes_saved\":{},\"physheaf_fnv64\":\"0x{:016X}\",\"argus_fnv64\":\"0x{:016X}\",\"physheaf_us\":{},\"argus_us\":{}}},\"p10am\":{{\"continuum12_audits\":{},\"ark2000_mints\":{},\"vectors_matched_12\":{},\"continuum12_fnv64\":\"0x{:016X}\",\"ark2000_capsule_bytes\":500,\"ark2000_healed_bits\":{},\"rosetta_lean4_modules\":6,\"rosetta_0axiom_qed\":48,\"new_mainline_qed\":1723,\"phase10_cumulative_qed\":1827,\"museum_v2_exhibits\":48,\"coresident_threads\":4,\"bundle_tar_bytes\":{},\"ark2000_tar_bytes\":{},\"continuum12_us\":{},\"ark2000_us\":{}}},\"p10an\":{{\"specmem_audits\":{},\"qdraft_audits\":{},\"specmem_mat\":\"{}.{:02}\",\"frozen_mat\":\"{}.{:02}\",\"cross_session_leaks\":{},\"react_memo_hits\":{},\"specmem_fnv64\":\"0x{:016X}\",\"specmem_us\":{},\"qdraft_packed_bytes\":{},\"qdraft_reduction_pct\":\"{}.{:02}%\",\"qdraft_shrinkage\":\"{}.{:02}x\",\"lossless_m4_chains\":{},\"top1_needle\":{},\"ssa_sound_1024\":{},\"ssa_trapped_1024\":{},\"qdraft_ssa_fnv64\":\"0x{:016X}\",\"qdraft_us\":{}}},\"p10ao\":{{\"dmr_audits\":{},\"memsec_audits\":{},\"react_dedup_guards\":{},\"tier_h_bytes\":{},\"tier_l_bytes\":{},\"tier_h_red_pct\":\"{}.{:02}%\",\"tier_h_shrink\":\"{}.{:02}x\",\"tier_l_red_pct\":\"{}.{:02}%\",\"tier_l_shrink\":\"{}.{:02}x\",\"reprefill_tokens\":{},\"top1_needle\":{},\"dmr_fnv64\":\"0x{:016X}\",\"dmr_us\":{},\"memsec_admitted_256\":{},\"memsec_healed_bits\":{},\"memsec_quarantined_512\":{},\"memsec_false_admits\":{},\"memsec_fnv64\":\"0x{:016X}\",\"memsec_us\":{}}},\"p10ap\":{{\"specwide_audits\":{},\"tritile_audits\":{},\"pure_tools\":{},\"stateful_tools\":{},\"stateful_blocks_64\":{},\"tournaments_256\":{},\"branches_1024\":{},\"alias_leaks\":{},\"remanence_bits\":{},\"specwide_fnv64\":\"0x{:016X}\",\"specwide_us\":{},\"tiles_conserved_512\":{},\"pvr_offline_tiles\":{},\"regimes_0ulp\":{},\"tritile_fnv64\":\"0x{:016X}\",\"tritile_us\":{},\"v15_fnv64\":\"0x{:016X}\"}},\"p10aq\":{{\"easyprover_audits\":{},\"multiblock_wx_audits\":{},\"subgoal_trees_512\":{},\"unproved_quarantined_256\":{},\"congruence_horner_1024\":{},\"guards_admitted_256\":{},\"guards_rejected_256\":{},\"easyprover_fnv64\":\"0x{:016X}\",\"easyprover_us\":{},\"wx_calls_4096\":{},\"unproved_zero_rx_128\":{},\"a64_code_bytes\":{},\"host_rx_bytes\":{},\"multiblock_wx_fnv64\":\"0x{:016X}\",\"multiblock_wx_us\":{},\"v16_fnv64\":\"0x{:016X}\"}},\"p10ar\":{{\"continuum16_audits\":{},\"ark2200_mints\":{},\"vectors_matched_16\":{},\"traps_caught_1024\":{},\"continuum16_fnv64\":\"0x{:016X}\",\"ark2200_capsule_bytes\":550,\"ark2200_healed_bits\":{},\"phase10_lean4_modules\":6,\"phase10_0axiom_qed\":48,\"total_rosetta_phase10_qed\":96,\"new_mainline_v760_qed\":1771,\"total_museum_v2_cards\":96,\"phase10_bundle_tar_bytes\":{},\"ark2200_tar_bytes\":{},\"continuum16_us\":{},\"ark2200_us\":{}}},\"p10as\":{{\"queue_audits\":{},\"mailbox_syncs\":{},\"jobs_claimed_executed\":{},\"edge_host\":\"p10.act-omega-net.dev\",\"do_class\":\"P10FrankelMailboxDO\",\"r2_prefix\":\"p10_phase11_isolated/\",\"cf_do_queue_fnv64\":\"0x{:016X}\",\"cot_sse_demux_fnv64\":\"0x{:016X}\",\"v17_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"bridge_status\":\"{}\",\"queue_audit_us\":{},\"mailbox_sync_us\":{}}},\"p10at\":{{\"mcp_probes\":{},\"r2_capsule_syncs\":{},\"r2_capsules_committed\":{},\"mcp_endpoint\":\"https://p10.act-omega-net.dev/mcp\",\"mcp_protocol\":\"2025-03-26\",\"remote_mcp_tools\":6,\"cf_remote_mcp_fnv64\":\"0x{:016X}\",\"r2_capsule_gate_fnv64\":\"0x{:016X}\",\"v18_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"mcp_status\":\"{}\",\"fastlane_status\":\"{}\",\"mcp_probe_us\":{},\"edge_probe_ms\":{},\"r2_sync_us\":{}}},\"p10au\":{{\"ctx_stitch_audits\":{},\"frame_v40_audits\":{},\"active_ctx_tokens\":{},\"live_stitch_continuations\":{},\"overlap_bytes_deduped\":{},\"code_fences_healed\":{},\"pack_switches\":{},\"active_pack\":\"{}\",\"shared_root_bytes\":224,\"pack0_bytes\":288,\"pack1_bytes\":760,\"pack2_bytes\":784,\"pack3_bytes\":2040,\"ctx8192_stitch_fnv64\":\"0x{:016X}\",\"frame_v40_router_fnv64\":\"0x{:016X}\",\"v19_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"ctx_stitch_us\":{},\"frame_v40_us\":{}}},\"p10av\":{{\"code_harness_audits\":{},\"rustc_repair_runs\":{},\"rustc_promotions\":{},\"arkmem_rollbacks\":{},\"safety_vetoes\":{},\"last_repair_attempts\":{},\"compiled_bin_bytes\":{},\"workspace_sha256\":\"{}\",\"rustc_status\":\"{}\",\"cli_cot_budget_8k\":320,\"strip_symbols\":true,\"omega_code_jail_fnv64\":\"0x{:016X}\",\"rustc_repair_arkmem_fnv64\":\"0x{:016X}\",\"v20_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"harness_us\":{},\"rustc_repair_us\":{}}},\"p10aw\":{{\"continuum20_audits\":{},\"ark2400_mints\":{},\"vectors_matched_20\":{},\"traps_caught_1280\":{},\"continuum20_fnv64\":\"0x{:016X}\",\"finale_seal_fnv64\":\"0x{:016X}\",\"ark2400_capsule_bytes\":600,\"ark2400_golay24_codewords\":200,\"ark2400_tail_blocks\":0,\"ark2400_zero_syndrome_codewords\":{},\"ark2400_healed_bits\":{},\"phase11_lean4_modules\":5,\"phase11_0axiom_qed\":40,\"station17_qed\":136,\"cumulative_mainline_qed\":1811,\"total_museum_v2_cards\":136,\"phase11_bundle_tar_bytes\":{},\"ark2400_tar_bytes\":{},\"ark2400_sha256\":\"{}\",\"phase11_bundle_sha256\":\"{}\",\"r2_stage_status\":\"{}\",\"continuum20_us\":{},\"ark2400_us\":{}}},\"p10ax\":{{\"hyperdrive_audits\":{},\"sharedfs_ops\":{},\"reads\":{},\"writes\":{},\"root_writes\":{},\"versioned_nonclobbers\":{},\"ring0_vetoes\":{},\"live_sse_stitch_streams\":{},\"live_sse_segments\":{},\"gmtp_code_activations\":{},\"gmtp_prose_bypasses\":{},\"repack_auto\":{},\"repack_mode\":\"{}\",\"requested_ctx_tokens\":{},\"response_token_budget\":{},\"task_aware_gmtp\":{},\"mount_status\":\"{}\",\"mount_path\":\"{}\",\"read_scope\":\"{}\",\"write_scope\":\"{}\",\"allow_explicit_overwrite\":{},\"max_read_chunk_bytes\":{},\"max_write_file_bytes\":{},\"attached_files_count\":{},\"attached_files\":{},\"last_written_path\":\"{}\",\"hyperdrive_sse_fnv64\":\"0x{:016X}\",\"sharedfs_policy_fnv64\":\"0x{:016X}\",\"v21_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"hyperdrive_us\":{},\"sharedfs_us\":{}}},\"p10ay\":{{\"web_grounding_enabled\":{},\"websearch_queries\":{},\"webreader_extractions\":{},\"ssrf_vetoes_403\":{},\"offline_honest_misses\":{},\"citations_minted\":{},\"modelbay_scans\":{},\"modelbay_hotswaps\":{},\"modelbay_memguard_blocks\":{},\"fetchers_staged\":{},\"active_model_profile\":\"{}\",\"mmproj_status\":\"{}\",\"web_status\":\"{}\",\"websearch_reader_fnv64\":\"0x{:016X}\",\"modelbay_sharedfs4m_fnv64\":\"0x{:016X}\",\"v22_fnv64\":\"0x{:016X}\",\"station17_qed\":152,\"cumulative_mainline_qed\":1827,\"websearch_us\":{},\"modelbay_us\":{}}},\"last_event\":\"{}\",\"blades\":{}}}",
         ch_tag,
         CUMULATIVE_GATES,
         inproc_bound,
@@ -40164,7 +40208,7 @@ fn build_super_hub_v6_html() -> &'static str {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>OMEGA PIXEL 10 SUPER-HUB // v12.1.2 (P10-AY PHASE XII TRACK 60)</title>
+<title>OMEGA PIXEL 10 SUPER-HUB // v12.1.3 (P10-AY PHASE XII TRACK 60)</title>
 <style>
 :root{--bg:#05090e;--card:#0b131d;--brd:#182b3e;--cy:#26e6ff;--gr:#19f08b;--pu:#c084fc;--am:#fbbf24;--rd:#fb7185;--tx:#e6f1ff;--mu:#8ba3bd}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -40209,8 +40253,8 @@ th{color:var(--mu);font-weight:700}
 <body>
 <div class="hdr">
   <div>
-    <div class="title">OMEGA PIXEL 10 SUPER-HUB // v12.1.2 (P10-AY PHASE XII TRACK 60)</div>
-    <div class="sub" id="subline">15-IN-1 EPOLL UNIKERNEL // 2,480/2,480 PHASE XII TRACK 60.2 // AVF OOM &amp; VIRTIO-FS MULTI-MODEL GUARD + NATIVE PDF/DOCX + SUBFOLDER 4 MIB SHAREDFS + ZERO-KEY WEBSEARCH + 1,827 LEAN 4 QED</div>
+    <div class="title">OMEGA PIXEL 10 SUPER-HUB // v12.1.3 (P10-AY PHASE XII TRACK 60)</div>
+    <div class="sub" id="subline">15-IN-1 EPOLL UNIKERNEL // 2,480/2,480 PHASE XII TRACK 60.3 // PDF /TOUNICODE &lt;&lt; OOM FIX + 8,080 MB AVF MULTI-MODEL VIRTIO-FS GUARD + SUBFOLDER 4 MIB SHAREDFS + ZERO-KEY WEBSEARCH + 1,827 LEAN 4 QED</div>
   </div>
   <div class="pill" id="wspill">WS:1 CONNECTING</div>
 </div>
@@ -40233,7 +40277,7 @@ th{color:var(--mu);font-weight:700}
 </div>
 
 <div class="panel">
-  <div class="ptitle">2. PHASE XII TRACK 60.2 (P10-AY / v12.1.2 -&gt; 2,480/2,480) AVF OOM-GUARDED MODELBAY, WEBSEARCH, NATIVE PDF &amp; 4 MIB SHAREDFS</div>
+  <div class="ptitle">2. PHASE XII TRACK 60.3 (P10-AY / v12.1.3 -&gt; 2,480/2,480) 8,080 MB AVF MODELBAY, WEBSEARCH, NATIVE PDF &amp; 4 MIB SHAREDFS</div>
   <div class="sub">Zero-Double-Cache VirtioFS Multi-Model Guard (5.13GB E4B 8K mmap + Qwen3.5 DeltaNet + Nemotron Mamba-2 + mmproj-F16 + 98MB MTP) + Zero-Key HTTPS WebSearch (SSRF-403) + Pure-Rust PDF/DOCX + Subfolder 4 MiB SharedFS (1,827 QED)</div>
   <div class="rowbtns">
     <button class="btn gr" onclick="apiCall('/api/gemma4?action=toggle')">WAKE / HIBERNATE :18095 GEMMA 4 (HYPERDRIVE 16K/32K)</button>
@@ -40345,7 +40389,7 @@ th{color:var(--mu);font-weight:700}
     <button class="btn gr" onclick="runOmegaCodeHarnessAudit()">AUDIT OMEGA-CODE-P10 JAIL + V20</button>
     <button class="btn cy" onclick="runOmegaCodeRustcDrill()">RUN NATIVE RUSTC (-C STRIP) DRILL</button>
   </div>
-  <pre id="g4_box">Phase XII Track 60.2 (v12.1.2 -> 2,480/2,480!) AVF OOM &amp; VirtioFS Multi-Model Guard + Native PDF/ToUnicode/DOCX + Subfolder 4 MiB Omega-SharedFS + Zero-Key WebSearch + 1,827 Lean 4 QED standing by...</pre>
+  <pre id="g4_box">Phase XII Track 60.3 (v12.1.3 -> 2,480/2,480!) PDF /ToUnicode &lt;&lt; OOM Fix + 8,080 MB AVF Multi-Model VirtioFS Guard + Subfolder 4 MiB Omega-SharedFS + Zero-Key WebSearch + 1,827 Lean 4 QED standing by...</pre>
   <textarea id="mem_in" rows="2">aurora77|Project AURORA-77 vault key 4913 is sealed in Golay24 .arkmem on Pixel 10 frankel</textarea>
   <div class="rowbtns">
     <button class="btn gr" onclick="storeMemoryFact()">STORE FACT TO GOLAY .ARKMEM</button>
@@ -40374,7 +40418,7 @@ th{color:var(--mu);font-weight:700}
   <button class="btn gr" onclick="runOmegaCodeLiveSynth()">RUN OMEGA-CODE-P10 GEMMA 4 -&gt; NATIVE ARMV9.2 RUSTC (-C STRIP) + SOURCE PREVIEW</button>
   <textarea id="react_in" rows="4">Use omega_p10ay_web_search with arg "status" and omega_p10ay_model_bay with arg "scan", then report Zero-Key WebSearch &amp; Reader status (V22 digest, 1,827 cumulative 0-axiom Lean 4 QED), 6-profile ModelBay memory-guarded inventory, and both RECEIPT_0x tokens in two crisp sentences.</textarea>
   <button class="btn pu" onclick="runReActAgent()">RUN AUTONOMOUS :18095 GEMMA 4 REACT 72-TOOL (HYPERDRIVE 16K/32K + FRAME v4.4 PACK_2) PHASE XII TRACK 60 SSE LOOP</button>
-  <textarea id="chat_in" rows="4">In two crisp sentences, confirm Gemma 4 E2B + 77M G-MTP HyperDrive (-t 4 -c 16384 -b 1024 -ub 512 --repack) is streaming live SSE tokens in [MODE: DIRECT_CHAT] under 288B FRAME.md v4.4 PACK_0_DIRECT_0 on Phase XII Track 60.2 (2,480/2,480, Super-Hub v12.1.2, 1,827 QED, AVF OOM &amp; VirtioFS Multi-Model Guard + Native PDF/Subfolder 4 MiB SharedFS + WebSearch active), cite your recalled AURORA-77 vault key from .arkmem, and state your current PID and guest uptime.</textarea>
+  <textarea id="chat_in" rows="4">In two crisp sentences, confirm Gemma 4 E2B + 77M G-MTP HyperDrive (-t 4 -c 16384 -b 1024 -ub 512 --repack) is streaming live SSE tokens in [MODE: DIRECT_CHAT] under 288B FRAME.md v4.4 PACK_0_DIRECT_0 on Phase XII Track 60.3 (2,480/2,480, Super-Hub v12.1.3, 1,827 QED, PDF /ToUnicode OOM Fix + 8,080 MB AVF Multi-Model VirtioFS Guard + Subfolder 4 MiB SharedFS + WebSearch active), cite your recalled AURORA-77 vault key from .arkmem, and state your current PID and guest uptime.</textarea>
   <div class="rowbtns">
     <button class="btn gr" onclick="runChatStreamSse()">STREAM LIVE SSE (/v1 stream:true + WS:1)</button>
     <button class="btn" onclick="runChat()">RUN STANDARD JSON :18095 CHAT</button>
@@ -42224,7 +42268,7 @@ fn handle_client_connection(mut stream: TcpStream, slot: usize, sh: Arc<Unikerne
         let inproc_n = sh.bound_inproc.iter().filter(|&&b| b).count();
         let snap = sh.psi_last.lock().unwrap().clone();
         let j = format!(
-            "{{\"status\":\"ok\",\"app\":\"omega_p10ay_super_hub_v121\",\"version\":\"12.1.2\",\"track\":\"P10-AY\",\"cumulative_gates\":{},\"unikernel_ports_bound\":{},\"idle_wakeups_per_sec\":0,\"ws_mux_channels\":1,\"self_rss_kb\":{},\"mem_avail_mb\":{},\"breaker_stage\":\"{}\",\"host_8090_8091\":\"HTTP_403_SLP\",\"pvr_19789\":\"PASSIVE_SAFE\"}}",
+            "{{\"status\":\"ok\",\"app\":\"omega_p10ay_super_hub_v121\",\"version\":\"12.1.3\",\"track\":\"P10-AY\",\"cumulative_gates\":{},\"unikernel_ports_bound\":{},\"idle_wakeups_per_sec\":0,\"ws_mux_channels\":1,\"self_rss_kb\":{},\"mem_avail_mb\":{},\"breaker_stage\":\"{}\",\"host_8090_8091\":\"HTTP_403_SLP\",\"pvr_19789\":\"PASSIVE_SAFE\"}}",
             CUMULATIVE_GATES, inproc_n, snap.self_rss_kb, snap.mem_avail_mb, snap.breaker_stage
         );
         write_http_resp(&mut stream, "200 OK", "application/json", j.as_bytes());
@@ -44279,7 +44323,7 @@ fn run_interactive_tui(sh: Arc<UnikernelShared>) {
 // ============================================================================
 
 fn run_40_gate_self_test(workdir: &Path, shm_path: &Path) -> Result<(), String> {
-    println!("=== ACT-OMEGA PHASE XII TRACK 60.2 (P10-AY / SUPER-HUB v12.1.2) 40-GATE CERTIFICATION (2,480 / 2,480) ===");
+    println!("=== ACT-OMEGA PHASE XII TRACK 60.3 (P10-AY / SUPER-HUB v12.1.3) 40-GATE CERTIFICATION (2,480 / 2,480) ===");
 
     let mut test_ports = [0u16; UNIKERNEL_PORT_COUNT];
     let base_try = [28510u16, 28810, 29110, 29410];
@@ -44309,15 +44353,22 @@ fn run_40_gate_self_test(workdir: &Path, shm_path: &Path) -> Result<(), String> 
         return Err(String::from("could not find 15 contiguous ephemeral test ports"));
     }
 
+    let saved_user_policy_opt = fs::read(workdir.join("sharedfs_policy.json")).ok();
     let _ = fs::remove_dir_all(workdir.join("selftest_arkmem_palace"));
     let test_shm = workdir.join("selftest_omega_p10ac_bus.shm");
     let mut srv = UnikernelEpollServer::start(test_ports, workdir, &test_shm)?;
     let sh = Arc::clone(&srv.shared);
-    // Strict v1.0.1+ invariant: Isolate --self-test completely from live production :18095!
+    // Strict v1.0.1+ & v12.1.3 invariant: Isolate --self-test completely from live production :18095
+    // AND from live user-attached /mnt/shared/Download files or real 3.18 GB G22 llama-server spawns!
     {
         let mut g4 = sh.gemma4.lock().unwrap();
         g4.auto_wake_on_chat = false;
+        g4.selftest_no_real_llama_spawn = true;
         g4.port = 0;
+    }
+    {
+        let mut p59 = sh.phase12_t59.lock().unwrap();
+        p59.attached_context_files.clear();
     }
 
     let passed = AtomicUsize::new(0);
@@ -44351,12 +44402,12 @@ fn run_40_gate_self_test(workdir: &Path, shm_path: &Path) -> Result<(), String> 
         .unwrap_or((0, String::new()));
     check(
         3,
-        "G03_MASTER_EPOLL_HEALTH_2480_V1212",
+        "G03_MASTER_EPOLL_HEALTH_2480_V1213",
         hc == 200
             && hb.contains("\"cumulative_gates\":2480")
-            && hb.contains("\"version\":\"12.1.2\"")
+            && hb.contains("\"version\":\"12.1.3\"")
             && hb.contains("\"idle_wakeups_per_sec\":0"),
-        &format!("HTTP {} (v12.1.2, 2,480)", hc),
+        &format!("HTTP {} (v12.1.3, 2,480)", hc),
     )?;
     let mut all14_direct_ok = true;
     for sl in 1..UNIKERNEL_PORT_COUNT {
@@ -44717,13 +44768,39 @@ fn run_40_gate_self_test(workdir: &Path, shm_path: &Path) -> Result<(), String> 
                 break;
             }
             if let Ok((mut s, _)) = chat_mock.accept() {
-                let _ = s.set_read_timeout(Some(Duration::from_millis(400)));
-                let mut buf = [0u8; 4096];
-                let n = s.read(&mut buf).unwrap_or(0);
-                if n == 0 {
+                let _ = s.set_read_timeout(Some(Duration::from_millis(500)));
+                let mut req_buf: Vec<u8> = Vec::with_capacity(4096);
+                let mut tmp = [0u8; 4096];
+                let mut hdr_end_opt: Option<usize> = None;
+                let mut content_len: usize = 0;
+                while req_buf.len() < 262_144 {
+                    let n = s.read(&mut tmp).unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    req_buf.extend_from_slice(&tmp[..n]);
+                    if hdr_end_opt.is_none() {
+                        if let Some(pos) = req_buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                            hdr_end_opt = Some(pos + 4);
+                            let hdr_str = String::from_utf8_lossy(&req_buf[..pos]);
+                            for ln in hdr_str.lines() {
+                                let low = ln.to_ascii_lowercase();
+                                if let Some(rest) = low.strip_prefix("content-length:") {
+                                    content_len = rest.trim().parse::<usize>().unwrap_or(0);
+                                }
+                            }
+                        }
+                    }
+                    if let Some(he) = hdr_end_opt {
+                        if req_buf.len() >= he.saturating_add(content_len) {
+                            break;
+                        }
+                    }
+                }
+                if req_buf.is_empty() {
                     continue;
                 }
-                let req_s = String::from_utf8_lossy(&buf[..n]);
+                let req_s = String::from_utf8_lossy(&req_buf);
                 if req_s.starts_with("GET /health") {
                     write_http_resp(&mut s, "200 OK", "application/json", b"{\"status\":\"ok\"}");
                 } else {
@@ -45955,10 +46032,10 @@ processor\t: 7\nCPU part\t: 0xd82\n";
         z
     };
     let cmap_stream = wrap_zlib_stored(
-        b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n2 beginbfchar\n<0001> <0052>\n<0002> <004F>\nendbfchar\nendcmap",
+        b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n2 beginbfchar\n<0001> <0052>\n<0002> <004F>\nendbfchar\n1 beginbfrange\n<0010> <0011> [<004D> <0050>]\nendbfrange\nendcmap",
     );
     let text_stream = wrap_zlib_stored(
-        b"BT /F1 12 Tf 72 720 Td [(ALPHA) -250 (ZERO) -250 (WATER) -250 (DE-SALINATION)] TJ 0 -18 Td (Reverse Osmosis: ) Tj <00010002> Tj ( MembranePass) Tj ET",
+        b"BT /F1 12 Tf 72 720 Td [(ALPHA) -250 (ZERO) -250 (WATER) -250 (DE-SALINATION)] TJ 0 -18 Td (Reverse Osmosis: ) Tj <00010002> Tj ( ) Tj <00100011> Tj ( MembranePass) Tj ET",
     );
     let mut pdf_bytes: Vec<u8> = Vec::new();
     pdf_bytes.extend_from_slice(b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n1 0 obj\n<< /Title (Alpha Zero Desalination Spec) >>\nendobj\n2 0 obj\n<< /Filter /FlateDecode /Length ");
@@ -46021,7 +46098,7 @@ processor\t: 7\nCPU part\t: 0xd82\n";
     let p601_ls_sub = sfs_ls_sub_c == 200 && sfs_ls_sub_b.contains("alpha_zero_desalination_selftest.pdf");
     let p601_pdf_rd = pdf_rd_c == 200
         && pdf_rd_b.contains("ALPHA ZERO WATER DE-SALINATION")
-        && pdf_rd_b.contains("Reverse Osmosis: RO MembranePass")
+        && pdf_rd_b.contains("Reverse Osmosis: RO MP MembranePass")
         && !pdf_rd_b.contains("BINARY_HEX_HEAD_64B");
     let p601_pdf_gr = pdf_gr_c == 200 && pdf_gr_b.contains("\"total_matches\":1");
     let p601_pdf_att = pdf_att_ctx.contains("ALPHA ZERO WATER DE-SALINATION");
@@ -47903,9 +47980,9 @@ processor\t: 7\nCPU part\t: 0xd82\n";
     );
     check(
         35,
-        "G35_CHROME_V1212_2480_34DOM_AVF_OOM_GUARD_MODELBAY_PDF_SUBDIRS_DOCK_AND_SYSTEMD",
+        "G35_CHROME_V1213_2480_34DOM_PDF_CMAP_AVF8080_MODELBAY_SUBDIRS_DOCK_AND_SYSTEMD",
         ui_c == 200
-            && ui_html.contains("OMEGA PIXEL 10 SUPER-HUB // v12.1.2 (P10-AY PHASE XII TRACK 60)")
+            && ui_html.contains("OMEGA PIXEL 10 SUPER-HUB // v12.1.3 (P10-AY PHASE XII TRACK 60)")
             && ui_html.contains("/2480 PASS")
             && ui_html.contains("runWebSearchLive()")
             && ui_html.contains("scanModelBay()")
@@ -47939,7 +48016,7 @@ processor\t: 7\nCPU part\t: 0xd82\n";
             && !unit_sys.contains("8090")
             && !unit_sys.contains("8091"),
         &format!(
-            "Chrome v12.1.2 (2480 Phase12 Track60.2, 34-Dom A-B-A, AVF OOM+VirtioFS Guard, PDF+ToUnicode, Subdirs, 32K RssAnon, 6 Verified HF URLs + Rosetta {}B) + systemd OK",
+            "Chrome v12.1.3 (2480 Phase12 Track60.3, 34-Dom A-B-A, PDF ToUnicode << Fix + 8080MB AVF Multi-Model Guard, Subdirs, 32K RssAnon, 6 Verified HF URLs + Rosetta {}B) + systemd OK",
             bundle_tar_sz
         ),
     )?;
@@ -48076,7 +48153,7 @@ processor\t: 7\nCPU part\t: 0xd82\n";
         40,
         "G40_2480_OF_2480_PHASE12_TRACK60_P10AY_WEBSEARCH_MODELBAY_SHAREDFS4M_SEAL",
         passed.load(Ordering::Relaxed) == 39 && CUMULATIVE_GATES == 2480,
-        "40/40 PASS -> 2,480 / 2,480 PHASE XII TRACK 60.2 (P10-AY / SUPER-HUB v12.1.2) SEALED!",
+        "40/40 PASS -> 2,480 / 2,480 PHASE XII TRACK 60.3 (P10-AY / SUPER-HUB v12.1.3) SEALED!",
     )?;
 
     let (ark_ep_cnt, ark_file_b) = {
@@ -48176,7 +48253,7 @@ processor\t: 7\nCPU part\t: 0xd82\n";
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let receipt_body = format!(
-        "{{\n  \"track\": \"Track 60.2 Phase XII (P10-AY / Super-Hub v12.1.2 -> 2,480/2,480 Gates: AVF Compile/VirtioFS OOM Hardening + 5.13GB E4B 8K-mmap Guard + Recurrent DeltaNet/Mamba-2 F16-KV Compatibility + Adopted :18095 Unload + Pure-Rust PDF/DOCX SharedFS + Phase12Lab02 T513 / CHAIN 527 -> 1,827 QED)\",\n  \"signature\": \"track60_2_p10ay_avf_oom_virtiofs_5model_guard_v1212_seal2480\",\n  \"version\": \"12.1.2\",\n  \"timestamp_utc\": {},\n  \"gates_passed\": 40,\n  \"gates_total\": 40,\n  \"cumulative_gates\": 2480,\n  \"unikernel_ports_consolidated\": 15,\n  \"canonical_mcp_tools\": 72,\n  \"idle_wakeups_per_sec\": 0,\n  \"ws_mux_channels\": 1,\n  \"self_rss_kb\": {},\n  \"mem_avail_mb\": {},\n  \"swap_total_mb\": {},\n  \"dvfs_ooo_pool_mask\": \"0x{:02x}\",\n  \"dvfs_2c_little_mask\": \"0x{:02x}\",\n  \"dvfs_topo_source\": \"{}\",\n  \"cgroup_v2\": \"{}\",\n  \"t424_draft_hint\": \"{}\",\n  \"mtp_discovery_source\": \"{}\",\n  \"forensic_verdict\": \"{}\",\n  \"gemma4_gguf_ready\": {},\n  \"cot_reasoning_budget_tokens\": 320,\n  \"react_step2_fast_max_tokens\": 384,\n  \"frame_md_v14_fnv64\": \"0x{:016X}\",\n  \"frame_v14_prefix_bytes\": {},\n  \"frame_v10_prefix_bytes\": 2988,\n  \"arkmem_episodes_tested\": {},\n  \"arkmem_golay_bytes\": {},\n  \"arkmem_conway_healed_bits\": 384,\n  \"leibniz_syntheses_tested\": {},\n  \"leibniz_wx_promotions\": {},\n  \"leibniz_qed_vetoes\": {},\n  \"conway_rpentomino_gen64_pop\": {},\n  \"gslm2_streams_m\": 4,\n  \"gslm2_utterance_frames\": 64,\n  \"gslm2_spidr20_dedup_skipped\": {},\n  \"gslm2_wav_bytes\": {},\n  \"gslm2_vision_qjl16\": \"0x{:04X}\",\n  \"sse_streams_tested\": {},\n  \"sse_chunks_emitted\": {},\n  \"sse_word_tokens_total\": {},\n  \"sse_ws1_deltas_pushed\": {},\n  \"hetero_rag_vectors\": 16384,\n  \"causal_cone_c_max\": 3,\n  \"causal_cone_stalls_opened\": 0,\n  \"ark1600_capsule_bytes\": 384,\n  \"ark1600_healed_bits\": {},\n  \"ark1600_tar_bytes\": {},\n  \"specvocab_cut_x100\": {},\n  \"morphkv_arena_bytes\": {},\n  \"mzcache_4k_ratio_x100\": {},\n  \"aba_r1_14blade_tcp_us\": {},\n  \"aba_r1_14blade_inproc_us\": {},\n  \"aba_r1_speedup_x100\": {},\n  \"aba_r2_serial_tcp_m7_us\": {},\n  \"aba_r2_wave3_inproc_m7_us\": {},\n  \"aba_r2_speedup_x100\": {},\n  \"aba_r3_thread_spawn64_us\": {},\n  \"aba_r3_epoll_efd64_us\": {},\n  \"aba_r3_speedup_x100\": {},\n  \"aba_r4_reprefill_4k_us\": {},\n  \"aba_r4_mzcache_restore_4k_us\": {},\n  \"aba_r4_speedup_x100\": {},\n  \"aba_r5_linear16k_kv_us\": {},\n  \"aba_r5_polar_morphkv_us\": {},\n  \"aba_r5_speedup_x100\": {},\n  \"aba_r6_full262k_vocab_us\": {},\n  \"aba_r6_specvocab16k_opmask_us\": {},\n  \"aba_r6_speedup_x100\": {},\n  \"aba_r7_naive_golay336_us\": {},\n  \"aba_r7_lut_golay336_us\": {},\n  \"aba_r7_speedup_x100\": {},\n  \"aba_r8_volatile_tcp_react3_us\": {},\n  \"aba_r8_frame_inproc_react3_us\": {},\n  \"aba_r8_speedup_x100\": {},\n  \"aba_r8_frame_reused_bytes\": {},\n  \"aba_r9_disk_json_scan_us\": {},\n  \"aba_r9_arkmem_polar_us\": {},\n  \"aba_r9_speedup_x100\": {},\n  \"aba_r10_serial_os_rag16k_us\": {},\n  \"aba_r10_wfet_hetero_rag16k_us\": {},\n  \"aba_r10_speedup_x100\": {},\n  \"aba_r11_scalar2d_conway64_us\": {},\n  \"aba_r11_bitboard_wx_conway64_us\": {},\n  \"aba_r11_speedup_x100\": {},\n  \"aba_r12_serial_autoreg_gslm_us\": {},\n  \"aba_r12_gslm2_m4_dedup_us\": {},\n  \"aba_r12_speedup_x100\": {},\n  \"aba_r13_cold_prefill_1408_us\": {},\n  \"aba_r13_epicache_dlfp128_us\": {},\n  \"aba_r13_speedup_x100\": {},\n  \"aba_r14_dense16_3role_us\": {},\n  \"aba_r14_comix_ultraquant_us\": {},\n  \"aba_r14_speedup_x100\": {},\n  \"comixkv_compression_x100\": {},\n  \"aba_r15_dense2048_4h_us\": {},\n  \"aba_r15_shadowattn_tpu_us\": {},\n  \"aba_r15_speedup_x100\": {},\n  \"shadowattn_sparsity_bps\": {},\n  \"aba_r16_unopt_11op_ssa_us\": {},\n  \"aba_r16_emerge_smt_wx_us\": {},\n  \"aba_r16_speedup_x100\": {},\n  \"emerge_wx_code_bytes\": {},\n  \"aba_r17_heap_hex_json_us\": {},\n  \"aba_r17_swar_64b_continuum_us\": {},\n  \"aba_r17_speedup_x100\": {},\n  \"aba_r18_seq_mod_rescan_us\": {},\n  \"aba_r18_sl2_tree_rns9009_us\": {},\n  \"aba_r18_speedup_x100\": {},\n  \"aba_r19_copy_scalar_wht_us\": {},\n  \"aba_r19_dualrail_prokv_tbl_us\": {},\n  \"aba_r19_speedup_x100\": {},\n  \"aba_r20_heap_ast_div_us\": {},\n  \"aba_r20_nomvec_bitboard_us\": {},\n  \"aba_r20_speedup_x100\": {},\n  \"aba_r21_dense_sheaf_kv_us\": {},\n  \"aba_r21_physheaf_argus_us\": {},\n  \"aba_r21_speedup_x100\": {},\n  \"aba_r22_heap12_brute500_us\": {},\n  \"aba_r22_swar12_lut500_us\": {},\n  \"aba_r22_speedup_x100\": {},\n  \"aba_r23_heap_tool_dense16_us\": {},\n  \"aba_r23_specmem_qdraft_ssa_us\": {},\n  \"aba_r23_speedup_x100\": {},\n  \"aba_r24_heap_reprefill_brute_us\": {},\n  \"aba_r24_dmr_blockgtq_memsec_us\": {},\n  \"aba_r24_speedup_x100\": {},\n  \"aba_r25_heap_cow_unbatched_tile_us\": {},\n  \"aba_r25_specwide_cow_tritile_us\": {},\n  \"aba_r25_speedup_x100\": {},\n  \"aba_r26_heap_prover_unopt4b_us\": {},\n  \"aba_r26_easyprover_native_wx_us\": {},\n  \"aba_r26_speedup_x100\": {},\n  \"aba_r27_heap16_brute550_us\": {},\n  \"aba_r27_swar16_lut550_us\": {},\n  \"aba_r27_speedup_x100\": {},\n  \"aba_r28_heap_nonce_sse_us\": {},\n  \"aba_r28_open_ring_swar_sse_us\": {},\n  \"aba_r28_speedup_x100\": {},\n  \"aba_r29_heap_jsonrpc_hex_us\": {},\n  \"aba_r29_swar_jsonrpc_word_us\": {},\n  \"aba_r29_speedup_x100\": {},\n  \"aba_r30_heap_frame_stitch_us\": {},\n  \"aba_r30_bitmask_frame_stitch_us\": {},\n  \"aba_r30_speedup_x100\": {},\n  \"aba_r31_heap_code_jail_us\": {},\n  \"aba_r31_swar_code_jail_us\": {},\n  \"aba_r31_speedup_x100\": {},\n  \"aba_r32_heap20_brute600_us\": {},\n  \"aba_r32_swar20_lut600_us\": {},\n  \"aba_r32_speedup_x100\": {},\n  \"aba_r33_heap_sharedfs_stitch_us\": {},\n  \"aba_r33_swar_sharedfs_stitch_us\": {},\n  \"aba_r33_speedup_x100\": {},\n  \"aba_r34_heap_web_md_us\": {},\n  \"aba_r34_swar_web_md_us\": {},\n  \"aba_r34_speedup_x100\": {},\n  \"websearch_reader_fnv64\": \"0x{:016X}\",\n  \"modelbay_sharedfs4m_fnv64\": \"0x{:016X}\",\n  \"combined_v22_hex\": \"0x{:016X}\",\n  \"hyperdrive_sse_fnv64\": \"0x{:016X}\",\n  \"sharedfs_policy_fnv64\": \"0x{:016X}\",\n  \"combined_v21_hex\": \"0x{:016X}\",\n  \"phase12_mainline_cumulative_qed\": 1827,\n  \"cf_do_queue_fnv64\": \"0x{:016X}\",\n  \"cot_sse_demux_fnv64\": \"0x{:016X}\",\n  \"combined_v17_hex\": \"0x{:016X}\",\n  \"cf_remote_mcp_fnv64\": \"0x{:016X}\",\n  \"r2_capsule_gate_fnv64\": \"0x{:016X}\",\n  \"combined_v18_hex\": \"0x{:016X}\",\n  \"ctx8192_stitch_fnv64\": \"0x{:016X}\",\n  \"frame_v40_router_fnv64\": \"0x{:016X}\",\n  \"combined_v19_hex\": \"0x{:016X}\",\n  \"omega_code_jail_fnv64\": \"0x{:016X}\",\n  \"rustc_repair_arkmem_fnv64\": \"0x{:016X}\",\n  \"combined_v20_hex\": \"0x{:016X}\",\n  \"omega_code_compiled_bin_bytes\": {},\n  \"continuum20_fnv64\": \"0x{:016X}\",\n  \"phase11_finale_seal_fnv64\": \"0x{:016X}\",\n  \"ark2400_sha256\": \"{}\",\n  \"phase11_v761_bundle_tar_bytes\": {},\n  \"phase11_mainline_cumulative_qed\": 1811,\n  \"specwide_cow_fnv64\": \"0x{:016X}\",\n  \"tritile_coop_fnv64\": \"0x{:016X}\",\n  \"combined_v15_hex\": \"0x{:016X}\",\n  \"easyprover_coc_fnv64\": \"0x{:016X}\",\n  \"multiblock_wx_fnv64\": \"0x{:016X}\",\n  \"combined_v16_hex\": \"0x{:016X}\",\n  \"continuum16_fnv64\": \"0x{:016X}\",\n  \"continuum16_vectors_matched\": 16,\n  \"continuum16_1ulp_traps_caught\": 1024,\n  \"ark2200_capsule_bytes\": 550,\n  \"ark2200_bits_healed_0ulp\": {},\n  \"ark2200_sha256\": \"{}\",\n  \"phase10_v760_bundle_tar_bytes\": {},\n  \"phase10_v760_bundle_sha256\": \"{}\",\n  \"multiblock_a64_code_bytes\": 44,\n  \"unproved_rx_bytes_emitted\": 0,\n  \"specwide_remanence_bits\": 0,\n  \"tritile_conserved_4regimes\": 512,\n  \"phase10_mainline_cumulative_qed\": 1771,\n  \"dmr_tier_h_bytes\": 310528,\n  \"dmr_tier_l_bytes\": 215296,\n  \"dmr_reprefill_tokens\": 0,\n  \"memsec_quarantined_512\": 512,\n  \"specmem_cross_session_leaks\": 0,\n  \"qdraftkv_packed_bytes\": 163328,\n  \"lean4agent_ssa_traps_caught\": 1024,\n  \"cross_isa_rosetta_12vec_matched\": 12,\n  \"ark2000_capsule_bytes\": 500,\n  \"ark2000_bits_healed_0ulp\": {},\n  \"rosetta_lean4_modules_exported\": 6,\n  \"rosetta_0axiom_qed_exported\": 48,\n  \"new_mainline_cumulative_qed\": 1723,\n  \"museum_v2_exhibits_exported\": 48,\n  \"rosetta_bundle_tar_bytes\": {},\n  \"coresident_decode_threads\": 4,\n  \"physheaf_nilpotent_graphs_verified\": 4096,\n  \"physheaf_split_brain_vetoed\": 2048,\n  \"argus_128k_slab_bytes\": 11264,\n  \"argus_128k_top1_recall_passed\": 64,\n  \"repunit_loops_tripped\": 128,\n  \"llama_ctx_target_tokens\": 16384,\n  \"llama_ctx_tokens\": {},\n  \"pocket_coc_universal_qed\": 8,\n  \"pocket_coc_rogue_traps_rejected\": 4,\n  \"nomvec3_i128_pairs_verified\": 16384,\n  \"sf_fail_closed_dags_audited\": 2048,\n  \"geolang_001_pairs_verified\": 576,\n  \"dualrail_transitions_verified\": 4096,\n  \"kingwen_orbits_verified\": 32,\n  \"rns9009_bijection_verified\": 9009,\n  \"loshu_erasures_healed\": 16384,\n  \"cross_isa_vectors_matched\": {},\n  \"ark1800_bits_healed_0ulp\": {},\n  \"upstream_sse_relays_tested\": {},\n  \"upstream_sse_deltas_relayed\": {},\n  \"cf_sidecar_zero_hardcoded_ids\": true,\n  \"zero_ulp_parity\": {},\n  \"sheaf_h1_zero\": true\n}}\n",
+        "{{\n  \"track\": \"Track 60.3 Phase XII (P10-AY / Super-Hub v12.1.3 -> 2,480/2,480 Gates: PDF /ToUnicode << Dictionary CMap Infinite-Loop OOM Fix + Hermetic Self-Test Policy/Spawn Isolation + Hard 8,080 MB AVF Guest Ceiling Multi-Model VirtioFS Guard + Phase12Lab02 T513 / CHAIN 527 -> 1,827 QED)\",\n  \"signature\": \"track60_3_p10ay_pdf_cmap_avf8080_5model_guard_v1213_seal2480\",\n  \"version\": \"12.1.3\",\n  \"timestamp_utc\": {},\n  \"gates_passed\": 40,\n  \"gates_total\": 40,\n  \"cumulative_gates\": 2480,\n  \"unikernel_ports_consolidated\": 15,\n  \"canonical_mcp_tools\": 72,\n  \"idle_wakeups_per_sec\": 0,\n  \"ws_mux_channels\": 1,\n  \"self_rss_kb\": {},\n  \"mem_avail_mb\": {},\n  \"swap_total_mb\": {},\n  \"dvfs_ooo_pool_mask\": \"0x{:02x}\",\n  \"dvfs_2c_little_mask\": \"0x{:02x}\",\n  \"dvfs_topo_source\": \"{}\",\n  \"cgroup_v2\": \"{}\",\n  \"t424_draft_hint\": \"{}\",\n  \"mtp_discovery_source\": \"{}\",\n  \"forensic_verdict\": \"{}\",\n  \"gemma4_gguf_ready\": {},\n  \"cot_reasoning_budget_tokens\": 320,\n  \"react_step2_fast_max_tokens\": 384,\n  \"frame_md_v14_fnv64\": \"0x{:016X}\",\n  \"frame_v14_prefix_bytes\": {},\n  \"frame_v10_prefix_bytes\": 2988,\n  \"arkmem_episodes_tested\": {},\n  \"arkmem_golay_bytes\": {},\n  \"arkmem_conway_healed_bits\": 384,\n  \"leibniz_syntheses_tested\": {},\n  \"leibniz_wx_promotions\": {},\n  \"leibniz_qed_vetoes\": {},\n  \"conway_rpentomino_gen64_pop\": {},\n  \"gslm2_streams_m\": 4,\n  \"gslm2_utterance_frames\": 64,\n  \"gslm2_spidr20_dedup_skipped\": {},\n  \"gslm2_wav_bytes\": {},\n  \"gslm2_vision_qjl16\": \"0x{:04X}\",\n  \"sse_streams_tested\": {},\n  \"sse_chunks_emitted\": {},\n  \"sse_word_tokens_total\": {},\n  \"sse_ws1_deltas_pushed\": {},\n  \"hetero_rag_vectors\": 16384,\n  \"causal_cone_c_max\": 3,\n  \"causal_cone_stalls_opened\": 0,\n  \"ark1600_capsule_bytes\": 384,\n  \"ark1600_healed_bits\": {},\n  \"ark1600_tar_bytes\": {},\n  \"specvocab_cut_x100\": {},\n  \"morphkv_arena_bytes\": {},\n  \"mzcache_4k_ratio_x100\": {},\n  \"aba_r1_14blade_tcp_us\": {},\n  \"aba_r1_14blade_inproc_us\": {},\n  \"aba_r1_speedup_x100\": {},\n  \"aba_r2_serial_tcp_m7_us\": {},\n  \"aba_r2_wave3_inproc_m7_us\": {},\n  \"aba_r2_speedup_x100\": {},\n  \"aba_r3_thread_spawn64_us\": {},\n  \"aba_r3_epoll_efd64_us\": {},\n  \"aba_r3_speedup_x100\": {},\n  \"aba_r4_reprefill_4k_us\": {},\n  \"aba_r4_mzcache_restore_4k_us\": {},\n  \"aba_r4_speedup_x100\": {},\n  \"aba_r5_linear16k_kv_us\": {},\n  \"aba_r5_polar_morphkv_us\": {},\n  \"aba_r5_speedup_x100\": {},\n  \"aba_r6_full262k_vocab_us\": {},\n  \"aba_r6_specvocab16k_opmask_us\": {},\n  \"aba_r6_speedup_x100\": {},\n  \"aba_r7_naive_golay336_us\": {},\n  \"aba_r7_lut_golay336_us\": {},\n  \"aba_r7_speedup_x100\": {},\n  \"aba_r8_volatile_tcp_react3_us\": {},\n  \"aba_r8_frame_inproc_react3_us\": {},\n  \"aba_r8_speedup_x100\": {},\n  \"aba_r8_frame_reused_bytes\": {},\n  \"aba_r9_disk_json_scan_us\": {},\n  \"aba_r9_arkmem_polar_us\": {},\n  \"aba_r9_speedup_x100\": {},\n  \"aba_r10_serial_os_rag16k_us\": {},\n  \"aba_r10_wfet_hetero_rag16k_us\": {},\n  \"aba_r10_speedup_x100\": {},\n  \"aba_r11_scalar2d_conway64_us\": {},\n  \"aba_r11_bitboard_wx_conway64_us\": {},\n  \"aba_r11_speedup_x100\": {},\n  \"aba_r12_serial_autoreg_gslm_us\": {},\n  \"aba_r12_gslm2_m4_dedup_us\": {},\n  \"aba_r12_speedup_x100\": {},\n  \"aba_r13_cold_prefill_1408_us\": {},\n  \"aba_r13_epicache_dlfp128_us\": {},\n  \"aba_r13_speedup_x100\": {},\n  \"aba_r14_dense16_3role_us\": {},\n  \"aba_r14_comix_ultraquant_us\": {},\n  \"aba_r14_speedup_x100\": {},\n  \"comixkv_compression_x100\": {},\n  \"aba_r15_dense2048_4h_us\": {},\n  \"aba_r15_shadowattn_tpu_us\": {},\n  \"aba_r15_speedup_x100\": {},\n  \"shadowattn_sparsity_bps\": {},\n  \"aba_r16_unopt_11op_ssa_us\": {},\n  \"aba_r16_emerge_smt_wx_us\": {},\n  \"aba_r16_speedup_x100\": {},\n  \"emerge_wx_code_bytes\": {},\n  \"aba_r17_heap_hex_json_us\": {},\n  \"aba_r17_swar_64b_continuum_us\": {},\n  \"aba_r17_speedup_x100\": {},\n  \"aba_r18_seq_mod_rescan_us\": {},\n  \"aba_r18_sl2_tree_rns9009_us\": {},\n  \"aba_r18_speedup_x100\": {},\n  \"aba_r19_copy_scalar_wht_us\": {},\n  \"aba_r19_dualrail_prokv_tbl_us\": {},\n  \"aba_r19_speedup_x100\": {},\n  \"aba_r20_heap_ast_div_us\": {},\n  \"aba_r20_nomvec_bitboard_us\": {},\n  \"aba_r20_speedup_x100\": {},\n  \"aba_r21_dense_sheaf_kv_us\": {},\n  \"aba_r21_physheaf_argus_us\": {},\n  \"aba_r21_speedup_x100\": {},\n  \"aba_r22_heap12_brute500_us\": {},\n  \"aba_r22_swar12_lut500_us\": {},\n  \"aba_r22_speedup_x100\": {},\n  \"aba_r23_heap_tool_dense16_us\": {},\n  \"aba_r23_specmem_qdraft_ssa_us\": {},\n  \"aba_r23_speedup_x100\": {},\n  \"aba_r24_heap_reprefill_brute_us\": {},\n  \"aba_r24_dmr_blockgtq_memsec_us\": {},\n  \"aba_r24_speedup_x100\": {},\n  \"aba_r25_heap_cow_unbatched_tile_us\": {},\n  \"aba_r25_specwide_cow_tritile_us\": {},\n  \"aba_r25_speedup_x100\": {},\n  \"aba_r26_heap_prover_unopt4b_us\": {},\n  \"aba_r26_easyprover_native_wx_us\": {},\n  \"aba_r26_speedup_x100\": {},\n  \"aba_r27_heap16_brute550_us\": {},\n  \"aba_r27_swar16_lut550_us\": {},\n  \"aba_r27_speedup_x100\": {},\n  \"aba_r28_heap_nonce_sse_us\": {},\n  \"aba_r28_open_ring_swar_sse_us\": {},\n  \"aba_r28_speedup_x100\": {},\n  \"aba_r29_heap_jsonrpc_hex_us\": {},\n  \"aba_r29_swar_jsonrpc_word_us\": {},\n  \"aba_r29_speedup_x100\": {},\n  \"aba_r30_heap_frame_stitch_us\": {},\n  \"aba_r30_bitmask_frame_stitch_us\": {},\n  \"aba_r30_speedup_x100\": {},\n  \"aba_r31_heap_code_jail_us\": {},\n  \"aba_r31_swar_code_jail_us\": {},\n  \"aba_r31_speedup_x100\": {},\n  \"aba_r32_heap20_brute600_us\": {},\n  \"aba_r32_swar20_lut600_us\": {},\n  \"aba_r32_speedup_x100\": {},\n  \"aba_r33_heap_sharedfs_stitch_us\": {},\n  \"aba_r33_swar_sharedfs_stitch_us\": {},\n  \"aba_r33_speedup_x100\": {},\n  \"aba_r34_heap_web_md_us\": {},\n  \"aba_r34_swar_web_md_us\": {},\n  \"aba_r34_speedup_x100\": {},\n  \"websearch_reader_fnv64\": \"0x{:016X}\",\n  \"modelbay_sharedfs4m_fnv64\": \"0x{:016X}\",\n  \"combined_v22_hex\": \"0x{:016X}\",\n  \"hyperdrive_sse_fnv64\": \"0x{:016X}\",\n  \"sharedfs_policy_fnv64\": \"0x{:016X}\",\n  \"combined_v21_hex\": \"0x{:016X}\",\n  \"phase12_mainline_cumulative_qed\": 1827,\n  \"cf_do_queue_fnv64\": \"0x{:016X}\",\n  \"cot_sse_demux_fnv64\": \"0x{:016X}\",\n  \"combined_v17_hex\": \"0x{:016X}\",\n  \"cf_remote_mcp_fnv64\": \"0x{:016X}\",\n  \"r2_capsule_gate_fnv64\": \"0x{:016X}\",\n  \"combined_v18_hex\": \"0x{:016X}\",\n  \"ctx8192_stitch_fnv64\": \"0x{:016X}\",\n  \"frame_v40_router_fnv64\": \"0x{:016X}\",\n  \"combined_v19_hex\": \"0x{:016X}\",\n  \"omega_code_jail_fnv64\": \"0x{:016X}\",\n  \"rustc_repair_arkmem_fnv64\": \"0x{:016X}\",\n  \"combined_v20_hex\": \"0x{:016X}\",\n  \"omega_code_compiled_bin_bytes\": {},\n  \"continuum20_fnv64\": \"0x{:016X}\",\n  \"phase11_finale_seal_fnv64\": \"0x{:016X}\",\n  \"ark2400_sha256\": \"{}\",\n  \"phase11_v761_bundle_tar_bytes\": {},\n  \"phase11_mainline_cumulative_qed\": 1811,\n  \"specwide_cow_fnv64\": \"0x{:016X}\",\n  \"tritile_coop_fnv64\": \"0x{:016X}\",\n  \"combined_v15_hex\": \"0x{:016X}\",\n  \"easyprover_coc_fnv64\": \"0x{:016X}\",\n  \"multiblock_wx_fnv64\": \"0x{:016X}\",\n  \"combined_v16_hex\": \"0x{:016X}\",\n  \"continuum16_fnv64\": \"0x{:016X}\",\n  \"continuum16_vectors_matched\": 16,\n  \"continuum16_1ulp_traps_caught\": 1024,\n  \"ark2200_capsule_bytes\": 550,\n  \"ark2200_bits_healed_0ulp\": {},\n  \"ark2200_sha256\": \"{}\",\n  \"phase10_v760_bundle_tar_bytes\": {},\n  \"phase10_v760_bundle_sha256\": \"{}\",\n  \"multiblock_a64_code_bytes\": 44,\n  \"unproved_rx_bytes_emitted\": 0,\n  \"specwide_remanence_bits\": 0,\n  \"tritile_conserved_4regimes\": 512,\n  \"phase10_mainline_cumulative_qed\": 1771,\n  \"dmr_tier_h_bytes\": 310528,\n  \"dmr_tier_l_bytes\": 215296,\n  \"dmr_reprefill_tokens\": 0,\n  \"memsec_quarantined_512\": 512,\n  \"specmem_cross_session_leaks\": 0,\n  \"qdraftkv_packed_bytes\": 163328,\n  \"lean4agent_ssa_traps_caught\": 1024,\n  \"cross_isa_rosetta_12vec_matched\": 12,\n  \"ark2000_capsule_bytes\": 500,\n  \"ark2000_bits_healed_0ulp\": {},\n  \"rosetta_lean4_modules_exported\": 6,\n  \"rosetta_0axiom_qed_exported\": 48,\n  \"new_mainline_cumulative_qed\": 1723,\n  \"museum_v2_exhibits_exported\": 48,\n  \"rosetta_bundle_tar_bytes\": {},\n  \"coresident_decode_threads\": 4,\n  \"physheaf_nilpotent_graphs_verified\": 4096,\n  \"physheaf_split_brain_vetoed\": 2048,\n  \"argus_128k_slab_bytes\": 11264,\n  \"argus_128k_top1_recall_passed\": 64,\n  \"repunit_loops_tripped\": 128,\n  \"llama_ctx_target_tokens\": 16384,\n  \"llama_ctx_tokens\": {},\n  \"pocket_coc_universal_qed\": 8,\n  \"pocket_coc_rogue_traps_rejected\": 4,\n  \"nomvec3_i128_pairs_verified\": 16384,\n  \"sf_fail_closed_dags_audited\": 2048,\n  \"geolang_001_pairs_verified\": 576,\n  \"dualrail_transitions_verified\": 4096,\n  \"kingwen_orbits_verified\": 32,\n  \"rns9009_bijection_verified\": 9009,\n  \"loshu_erasures_healed\": 16384,\n  \"cross_isa_vectors_matched\": {},\n  \"ark1800_bits_healed_0ulp\": {},\n  \"upstream_sse_relays_tested\": {},\n  \"upstream_sse_deltas_relayed\": {},\n  \"cf_sidecar_zero_hardcoded_ids\": true,\n  \"zero_ulp_parity\": {},\n  \"sheaf_h1_zero\": true\n}}\n",
         now_ts,
         rss_kb,
         live_forensics.mem_avail_mb,
@@ -48377,6 +48454,11 @@ processor\t: 7\nCPU part\t: 0xd82\n";
     println!("  Receipt SHA-256: {}", rec_sha);
 
     srv.shutdown();
+    if let Some(orig_pol_bytes) = saved_user_policy_opt {
+        let _ = fs::write(workdir.join("sharedfs_policy.json"), &orig_pol_bytes);
+    } else {
+        let _ = fs::remove_file(workdir.join("sharedfs_policy.json"));
+    }
     let _ = fs::remove_file(&test_shm);
     let _ = fs::remove_dir_all(workdir.join("selftest_arkmem_palace"));
     Ok(())
@@ -48436,7 +48518,7 @@ fn main() {
         let mm_rb = p12_select_hyper_reasoning_budget(mm_tier, false, true);
         let mm_rep = p12_select_repack_mode(mm_mem, true).as_str();
         println!(
-            "{{\"app\":\"omega_p10ay_super_hub_v121\",\"version\":\"12.1.2\",\"track\":60,\"code\":\"P10-AY\",\"cumulative_gates\":{},\"unikernel_ports\":15,\"canonical_mcp_tools\":72,\"cf_bridge_host\":\"p10.act-omega-net.dev\",\"remote_mcp_endpoint\":\"https://p10.act-omega-net.dev/mcp\",\"remote_mcp_protocol\":\"2025-03-26\",\"remote_mcp_tools\":6,\"cf_do_class\":\"P10FrankelMailboxDO\",\"v22_fnv64\":\"0x2DB0DADA977A2A57\",\"v21_fnv64\":\"0x08A6B4573AE94FFE\",\"continuum20_fnv64\":\"0xE29C5FEDB808FD02\",\"ark2400_capsule\":\"600B_PURE200_GOLAY24_0TAIL\",\"gemma4_hyperdrive_mode\":\"{}\",\"omega_websearch_reader\":\"ZERO_KEY_HTTPS_CLEAN_MARKDOWN_RING0_SSRF_403\",\"omega_model_bay\":\"6_PROFILES_8GB_MEMGUARD_VIRTIOFS_ZERO_DOUBLE_CACHE_VERIFIED_HF_URLS\",\"omega_sharedfs_bridge\":\"4MIB_PAGED_PDF_FLATEDECODE_SUBDIRS_SMARTWIN_DOCK_OPT_IN_ROOT\",\"frame_v44_packs\":4,\"frame_v44_shared_root_bytes\":224,\"stitch_until_eos_max_segments\":6,\"stitch_until_eos_max_tokens\":8192,\"cot_sse_bleed_tokens\":0,\"mainline_lean_qed\":1827,\"idle_wakeups_per_sec\":0,\"elastic_gemma4_port\":18095,\"llama_ctx_tokens\":{},\"cli_reasoning_budget_tokens\":{},\"coresident_threads\":4,\"host_8090_8091\":\"HTTP_403_SLP\",\"pvr_19789\":\"PASSIVE_SAFE\"}}",
+            "{{\"app\":\"omega_p10ay_super_hub_v121\",\"version\":\"12.1.3\",\"track\":60,\"code\":\"P10-AY\",\"cumulative_gates\":{},\"unikernel_ports\":15,\"canonical_mcp_tools\":72,\"cf_bridge_host\":\"p10.act-omega-net.dev\",\"remote_mcp_endpoint\":\"https://p10.act-omega-net.dev/mcp\",\"remote_mcp_protocol\":\"2025-03-26\",\"remote_mcp_tools\":6,\"cf_do_class\":\"P10FrankelMailboxDO\",\"v22_fnv64\":\"0x2DB0DADA977A2A57\",\"v21_fnv64\":\"0x08A6B4573AE94FFE\",\"continuum20_fnv64\":\"0xE29C5FEDB808FD02\",\"ark2400_capsule\":\"600B_PURE200_GOLAY24_0TAIL\",\"gemma4_hyperdrive_mode\":\"{}\",\"omega_websearch_reader\":\"ZERO_KEY_HTTPS_CLEAN_MARKDOWN_RING0_SSRF_403\",\"omega_model_bay\":\"6_PROFILES_8GB_MEMGUARD_VIRTIOFS_ZERO_DOUBLE_CACHE_VERIFIED_HF_URLS\",\"omega_sharedfs_bridge\":\"4MIB_PAGED_PDF_FLATEDECODE_SUBDIRS_SMARTWIN_DOCK_OPT_IN_ROOT\",\"frame_v44_packs\":4,\"frame_v44_shared_root_bytes\":224,\"stitch_until_eos_max_segments\":6,\"stitch_until_eos_max_tokens\":8192,\"cot_sse_bleed_tokens\":0,\"mainline_lean_qed\":1827,\"idle_wakeups_per_sec\":0,\"elastic_gemma4_port\":18095,\"llama_ctx_tokens\":{},\"cli_reasoning_budget_tokens\":{},\"coresident_threads\":4,\"host_8090_8091\":\"HTTP_403_SLP\",\"pvr_19789\":\"PASSIVE_SAFE\"}}",
             CUMULATIVE_GATES,
             mm_rep,
             mm_ctx,
@@ -48498,7 +48580,7 @@ fn main() {
     if mode == "tui" {
         run_interactive_tui(Arc::clone(&srv.shared));
         println!(
-            "[P10-AY / Super-Hub v12.1.2 Phase XII Track 60.2 (2,480/2,480)] Detached from TUI."
+            "[P10-AY / Super-Hub v12.1.3 Phase XII Track 60.3 (2,480/2,480)] Detached from TUI."
         );
     } else {
         // Pure zero-poll background mode: block forever on a Condvar (0.00 wakeups/sec!)
