@@ -1,5 +1,5 @@
 #!/bin/sh
-# Station 17 Phase XII Track 61 (P10-AZ / Super-Hub v12.2.0 -> 2,520 / 2,520 Gates)
+# Station 17 Phase XII Track 61.1 (P10-AZ / Super-Hub v12.2.1 -> 2,520 / 2,520 Gates)
 # Reproducible Zero-Gradle, Zero-Python POSIX Android 18 Beta 1 APK Builder
 # Target: com.actomega.p10workbench (Side-by-Side; 0 touches to com.actomega.manifold)
 # Enforces 16 KB ELF/Page Alignment (zipalign -f -P 16 4) + APK Signature Scheme v2 + v3

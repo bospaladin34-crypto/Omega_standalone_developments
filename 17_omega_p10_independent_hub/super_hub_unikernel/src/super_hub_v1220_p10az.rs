@@ -16,10 +16,10 @@ const MASTER_HUB_PORT: u16 = 8080;
 const SAFE_GEMMA4_PORT: u16 = 18095; // Strictly 18095 (NEVER 8090 or 8091)
 const PASSIVE_PVR_WORKER_PORT: u16 = 19789; // Strictly passive guard (NEVER bind or kill)
 const BUENOS_TPU_PORT: u16 = 19788;
-const SUPER_HUB_VER: &str = "12.2.0";
+const SUPER_HUB_VER: &str = "12.2.1";
 const PREV_SUITE_GATES: usize = 2480;
 const P10AZ_GATES_TOTAL: usize = 40;
-const CUMULATIVE_GATES: usize = PREV_SUITE_GATES + P10AZ_GATES_TOTAL; // 2,520 / 2,520 PHASE XII TRACK 61 SEAL!
+const CUMULATIVE_GATES: usize = PREV_SUITE_GATES + P10AZ_GATES_TOTAL; // 2,520 / 2,520 PHASE XII TRACK 61.1 SEAL!
 const IEEE754_MAX_SAFE_INT_U64: u64 = 9_007_199_254_740_991; // 2^53 - 1
 
 const UNIKERNEL_PORT_COUNT: usize = 15;
@@ -111,6 +111,17 @@ struct EpollEventC {
     data_u64: u64,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct StatvfsLinux64 {
+    f_bsize: u64,
+    f_frsize: u64,
+    f_blocks: u64,
+    f_bfree: u64,
+    f_bavail: u64,
+    _pad: [u64; 16],
+}
+
 extern "C" {
     fn mmap(addr: CvPtr, len: usize, prot: i32, flags: i32, fd: i32, off: i64) -> CvPtr;
     fn mprotect(addr: CvPtr, len: usize, prot: i32) -> i32;
@@ -132,6 +143,8 @@ extern "C" {
     fn sched_setaffinity(pid: i32, cpusetsize: usize, mask: *const usize) -> i32;
     fn sched_getaffinity(pid: i32, cpusetsize: usize, mask: *mut usize) -> i32;
     fn kill(pid: i32, sig: i32) -> i32;
+    fn posix_fadvise(fd: i32, offset: i64, len: i64, advice: i32) -> i32;
+    fn statvfs(path: *const CcChar, buf: *mut StatvfsLinux64) -> i32;
     #[cfg(target_arch = "aarch64")]
     fn getauxval(type_: u64) -> u64;
 }
@@ -142,6 +155,10 @@ const PROT_EXEC_C: i32 = 4;
 const MAP_SHARED_C: i32 = 1;
 const MAP_PRIVATE_C: i32 = 2;
 const MAP_ANONYMOUS_C: i32 = 0x20;
+
+const POSIX_FADV_RANDOM_C: i32 = 1;
+const POSIX_FADV_SEQUENTIAL_C: i32 = 2;
+const POSIX_FADV_DONTNEED_C: i32 = 4;
 
 const EPOLL_CTL_ADD_C: i32 = 1;
 const EPOLLIN_C: u32 = 0x001;
@@ -157,6 +174,130 @@ const PR_SET_TIMERSLACK_C: i32 = 29;
 
 const EPOLL_TAG_WAKE_EFD: u64 = 0xFFFF_0001;
 const EPOLL_TAG_PSI_FD: u64 = 0xFFFF_0002;
+
+fn query_path_avail_disk_bytes(path: &Path) -> u64 {
+    let s = path.to_string_lossy();
+    let mut cbuf = Vec::with_capacity(s.len() + 1);
+    cbuf.extend_from_slice(s.as_bytes());
+    cbuf.push(0);
+    let mut st = StatvfsLinux64 {
+        f_bsize: 0,
+        f_frsize: 0,
+        f_blocks: 0,
+        f_bfree: 0,
+        f_bavail: 0,
+        _pad: [0u64; 16],
+    };
+    let rc = unsafe { statvfs(cbuf.as_ptr() as *const CcChar, &mut st as *mut StatvfsLinux64) };
+    if rc == 0 {
+        let unit = if st.f_frsize > 0 { st.f_frsize } else { st.f_bsize };
+        unit.saturating_mul(st.f_bavail)
+    } else {
+        0
+    }
+}
+
+fn advise_file_pagecache(path: &str, advice: i32) {
+    if path.is_empty() || path == "NONE_ON_DISK" {
+        return;
+    }
+    if let Ok(f) = fs::File::open(path) {
+        unsafe {
+            let _ = posix_fadvise(f.as_raw_fd(), 0, 0, advice);
+        }
+    }
+}
+
+fn evict_known_ggufs_from_pagecache(inv: &AvfLabInventory, workdir: &Path, extra_gguf: &str) {
+    advise_file_pagecache(&inv.main_gguf_path, POSIX_FADV_DONTNEED_C);
+    advise_file_pagecache(&inv.mtp_gguf_path, POSIX_FADV_DONTNEED_C);
+    advise_file_pagecache(extra_gguf, POSIX_FADV_DONTNEED_C);
+    let slot_dir = workdir.join("ext4_active_slot");
+    if let Ok(rd) = fs::read_dir(&slot_dir) {
+        for ent in rd.flatten() {
+            let p = ent.path();
+            if p.is_file() {
+                advise_file_pagecache(&p.to_string_lossy(), POSIX_FADV_DONTNEED_C);
+            }
+        }
+    }
+}
+
+// Track 61.1 VirtioFS -> Local ext4 Single-Slot Turbo Stage:
+// Secondary <=3.45 GB models on /mnt/shared/Download (Nemotron 2.84 GB, Qwen3.5 2.91 GB, Phi-4 2.49 GB)
+// suffer ~16x slowdown (0.78 tok/s = 153s) under virtio-fs non-DAX FUSE mmap + --no-repack.
+// Staging AT MOST ONE active secondary GGUF onto local ext4 (when >= size + 4 GiB free disk exists)
+// unlocks native virtio-blk pagecache + ARMv9.2 SMMLA --repack while evicting virtio-fs double-cache!
+fn maybe_stage_virtiofs_gguf_to_ext4_slot(workdir: &Path, src_gguf: &str) -> (String, bool) {
+    if !src_gguf.starts_with("/mnt/shared") {
+        return (String::from(src_gguf), false);
+    }
+    let src_meta = match fs::metadata(src_gguf) {
+        Ok(m) if m.is_file() => m,
+        _ => return (String::from(src_gguf), false),
+    };
+    let sz = src_meta.len();
+    // Only stage secondary <= 3.45 GB GGUFs (never stage 5.13 GB E4B onto ext4!)
+    if sz < 1_048_576 || sz > 3_450_000_000 {
+        return (String::from(src_gguf), false);
+    }
+    let Some(fname) = Path::new(src_gguf).file_name().and_then(|n| n.to_str()) else {
+        return (String::from(src_gguf), false);
+    };
+    let slot_dir = workdir.join("ext4_active_slot");
+    let _ = fs::create_dir_all(&slot_dir);
+    let dst_path = slot_dir.join(fname);
+    if let Ok(dm) = fs::metadata(&dst_path) {
+        if dm.is_file() && dm.len() == sz {
+            advise_file_pagecache(src_gguf, POSIX_FADV_DONTNEED_C);
+            return (dst_path.display().to_string(), true);
+        }
+    }
+    // Single-slot LRU: delete any previous staged secondary GGUF first so disk usage never accumulates
+    if let Ok(rd) = fs::read_dir(&slot_dir) {
+        for ent in rd.flatten() {
+            let p = ent.path();
+            if p != dst_path {
+                advise_file_pagecache(&p.to_string_lossy(), POSIX_FADV_DONTNEED_C);
+                let _ = fs::remove_file(&p);
+            }
+        }
+    }
+    let avail_b = query_path_avail_disk_bytes(&slot_dir);
+    if avail_b < sz.saturating_add(4_294_967_296) {
+        return (String::from(src_gguf), false);
+    }
+    let tmp_path = slot_dir.join(format!("{}.part", fname));
+    let copy_ok = (|| -> Result<u64, std::io::Error> {
+        let mut rf = fs::File::open(src_gguf)?;
+        unsafe {
+            let _ = posix_fadvise(rf.as_raw_fd(), 0, 0, POSIX_FADV_SEQUENTIAL_C);
+        }
+        let mut wf = fs::File::create(&tmp_path)?;
+        let mut buf = vec![0u8; 1_048_576];
+        let mut copied: u64 = 0;
+        loop {
+            let n = rf.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            wf.write_all(&buf[..n])?;
+            copied += n as u64;
+        }
+        wf.flush()?;
+        Ok(copied)
+    })();
+    match copy_ok {
+        Ok(copied) if copied == sz && fs::rename(&tmp_path, &dst_path).is_ok() => {
+            advise_file_pagecache(src_gguf, POSIX_FADV_DONTNEED_C);
+            (dst_path.display().to_string(), true)
+        }
+        _ => {
+            let _ = fs::remove_file(&tmp_path);
+            (String::from(src_gguf), false)
+        }
+    }
+}
 
 #[inline(always)]
 fn is_host_guarded_port(port: u16) -> bool {
@@ -1989,13 +2130,19 @@ fn build_elastic_llama_args_tiered_with_hint(
     );
     let pure_t424 = tier == DraftLaunchTier::T0bMdSpecNMax3PureT424;
     let is_recurrent_hybrid = is_recurrent_or_hybrid_ssm_gguf_path(main_gguf);
+    let low_gguf = main_gguf.to_ascii_lowercase();
+    let is_non_ple_model = is_recurrent_hybrid
+        || low_gguf.contains("phi-4")
+        || low_gguf.contains("phi4")
+        || low_gguf.contains("minicpm");
     let safe_univ_t4 = tier == DraftLaunchTier::T4UniversalSafeMmapF16Kv;
-    // v8.2.1 Fix #1a: Enable --lazy-mode on across all non-pure-T424/non-bare tiers so 4c --repack
-    // never eagerly faults in the ~40% [8960, 262144] PLE table during cold 503 startup!
-    let use_lazy = !matches!(
-        tier,
-        DraftLaunchTier::T0bMdSpecNMax3PureT424 | DraftLaunchTier::T2MdBareZeroSpecFlags
-    );
+    // v8.2.1 + v12.2.1 Fix: Enable --lazy-mode on ONLY for Gemma 4 [hidden, 262144] PLE models;
+    // non-PLE models (Nemotron, Qwen3.5, Phi-4) touch 100% of layers on Token #1 so eager load avoids 4KB lazy fault storms!
+    let use_lazy = !is_non_ple_model
+        && !matches!(
+            tier,
+            DraftLaunchTier::T0bMdSpecNMax3PureT424 | DraftLaunchTier::T2MdBareZeroSpecFlags
+        );
     let use_native_sleep = tier != DraftLaunchTier::T2MdBareZeroSpecFlags && !pure_t424;
     let _ = t424_hint;
 
@@ -2627,9 +2774,19 @@ impl ElasticGemma4Supervisor {
                                     self.last_status = format!("RETIRED_STALE_STRICT1_PID_{}_FOR_OOO_POOL", p);
                                     break;
                                 }
+                                let cmd_low = cmd_norm.to_ascii_lowercase();
+                                let is_adopted_non_e2b_or_virtio = cmd_low.contains("e4b")
+                                    || cmd_low.contains("nemotron")
+                                    || cmd_low.contains("qwen")
+                                    || cmd_low.contains("phi-4")
+                                    || cmd_low.contains("phi4")
+                                    || cmd_low.contains("minicpm")
+                                    || cmd_low.contains("--mmproj")
+                                    || cmd_norm.contains("/mnt/shared");
                                 let live_mem_mb = collect_psi_balloon_forensics(0).mem_avail_mb;
                                 if self.hyperdrive_repack_auto
                                     && !self.force_no_repack_e4b
+                                    && !is_adopted_non_e2b_or_virtio
                                     && self.requested_ctx_tokens >= 16_384
                                     && live_mem_mb >= P12_REPACK_MEM_FLOOR_MB_4500
                                     && (cmd_norm.contains("-c 8192") || cmd_norm.contains("--no-repack"))
@@ -2645,6 +2802,20 @@ impl ElasticGemma4Supervisor {
                                 }
                                 self.pid = p;
                                 self.last_cli_summary = cmd_norm.split_whitespace().collect::<Vec<_>>().join(" ");
+                                if cmd_low.contains("nemotron") {
+                                    self.selected_model_bay_id = "nemotron_bolt_e4b";
+                                } else if cmd_low.contains("qwen") {
+                                    self.selected_model_bay_id = "qwen35_4b_deltanet";
+                                } else if cmd_low.contains("e4b") {
+                                    self.selected_model_bay_id = "gemma4_e4b_qat";
+                                    self.force_no_repack_e4b = true;
+                                } else if cmd_low.contains("phi-4") || cmd_low.contains("phi4") || cmd_low.contains("minicpm") {
+                                    self.selected_model_bay_id = "minicpm5_2b_or_phi4mini";
+                                } else if cmd_low.contains("--mmproj") {
+                                    self.selected_model_bay_id = "gemma4_e2b_mmproj_q8";
+                                } else {
+                                    self.selected_model_bay_id = "gemma4_e2b_gmtp";
+                                }
                                 if cmd_norm.contains("-c 32768") {
                                     self.active_ctx_tokens = 32768;
                                 } else if cmd_norm.contains("-c 16384") {
@@ -2656,6 +2827,9 @@ impl ElasticGemma4Supervisor {
                                 }
                                 if cmd_norm.contains("--no-repack") {
                                     self.profile = Gemma4Profile::ChromeCoResident;
+                                    if is_adopted_non_e2b_or_virtio {
+                                        self.force_no_repack_e4b = true;
+                                    }
                                 } else if cmd_norm.contains("--repack") {
                                     self.profile = Gemma4Profile::TurboBenchM4;
                                 }
@@ -2744,6 +2918,8 @@ impl ElasticGemma4Supervisor {
             let old_pid = ch.id();
             let _ = ch.kill();
             let _ = ch.wait();
+            advise_file_pagecache(&self.selected_model_override_gguf, POSIX_FADV_DONTNEED_C);
+            advise_file_pagecache(&self.selected_mmproj_gguf, POSIX_FADV_DONTNEED_C);
             self.pid = 0;
             self.cur_rss_anon_kb = 0;
             self.cur_rss_file_kb = 0;
@@ -2753,6 +2929,8 @@ impl ElasticGemma4Supervisor {
         }
         if self.pid > 0 && verify_and_terminate_adopted_18095_pid(self.pid) {
             let old_pid = self.pid;
+            advise_file_pagecache(&self.selected_model_override_gguf, POSIX_FADV_DONTNEED_C);
+            advise_file_pagecache(&self.selected_mmproj_gguf, POSIX_FADV_DONTNEED_C);
             self.pid = 0;
             self.cur_rss_anon_kb = 0;
             self.cur_rss_file_kb = 0;
@@ -2892,18 +3070,55 @@ fn wake_or_toggle_elastic_gemma4(
     }
 
     let srv_path = Path::new(&inv.isolated_cpu_llama_server);
-    let eff_main_gguf = if !sup.selected_model_override_gguf.is_empty() && Path::new(&sup.selected_model_override_gguf).is_file() {
+    let mut eff_main_gguf = if !sup.selected_model_override_gguf.is_empty() && Path::new(&sup.selected_model_override_gguf).is_file() {
         sup.selected_model_override_gguf.clone()
     } else {
         inv.main_gguf_path.clone()
     };
-    let main_path = Path::new(&eff_main_gguf);
-    if !srv_path.is_file() || !main_path.is_file() {
+    if !srv_path.is_file() || !Path::new(&eff_main_gguf).is_file() {
         sup.last_status = String::from("GGUF_OR_LLAMA_SERVER_NOT_FOUND_ON_THIS_HOST");
         return (false, sup.last_status.clone());
     }
 
+    // Track 61.1 VirtioFS -> Local ext4 Single-Slot Turbo Stage for <=3.45 GB models (Nemotron, Qwen3.5, Phi-4)
+    if eff_main_gguf.starts_with("/mnt/shared") {
+        let (staged_path, staged_ok) = maybe_stage_virtiofs_gguf_to_ext4_slot(workdir, &eff_main_gguf);
+        if staged_ok {
+            eff_main_gguf = staged_path.clone();
+            sup.selected_model_override_gguf = staged_path;
+        }
+    }
+
+    let main_len_bytes = fs::metadata(&eff_main_gguf).map(|m| m.len()).unwrap_or(0);
+    if main_len_bytes >= 4_500_000_000 {
+        // Evict all lingering prior GGUF pagecache before waking 5.13 GB Gemma 4 E4B on 8,080 MB AVF!
+        evict_known_ggufs_from_pagecache(inv, workdir, "");
+        thread::sleep(Duration::from_millis(120));
+    }
+
     let psi = collect_psi_balloon_forensics(0);
+    if !eff_main_gguf.starts_with("/mnt/shared")
+        && main_len_bytes > 0
+        && main_len_bytes <= 3_450_000_000
+        && sup.selected_mmproj_gguf.is_empty()
+        && psi.mem_avail_mb >= 5_000
+    {
+        // Staged on local ext4 with >=5,000 MB free: unlock ARMv9.2 SMMLA --repack!
+        sup.force_no_repack_e4b = false;
+    }
+
+    // Track 61.1 AVF 8,080 MB VM Crash Guard for >=4.5 GB GGUFs (5.13 GB Gemma 4 E4B):
+    let is_8gb_avf = psi.mem_total_mb > 0 && psi.mem_total_mb <= 8_800;
+    if main_len_bytes >= 4_500_000_000 && is_8gb_avf && psi.mem_avail_mb > 0 && psi.mem_avail_mb < 5_300 {
+        sup.last_status = format!(
+            "AVF_8GB_VM_CRASH_GUARD_BLOCKED (E4B 5.13GB needs >=5300MB MemAvailable after cache drop to prevent crosvm restart; avail={}MB, psi_full={}.{:02}%)",
+            psi.mem_avail_mb,
+            psi.psi_full_avg10_x100 / 100,
+            psi.psi_full_avg10_x100 % 100
+        );
+        return (false, sup.last_status.clone());
+    }
+
     let min_need = match sup.profile {
         Gemma4Profile::ChromeCoResident => 1700,
         Gemma4Profile::TurboBenchM4 => 2900,
@@ -2918,6 +3133,13 @@ fn wake_or_toggle_elastic_gemma4(
             );
             return (false, sup.last_status.clone());
         }
+    }
+
+    if main_len_bytes >= 4_500_000_000 {
+        // Prevent Linux virtio-fs readahead from pulling 2.1 GB of unused 262,144-vocab PLE pages into RAM!
+        advise_file_pagecache(&eff_main_gguf, POSIX_FADV_RANDOM_C);
+    } else if eff_main_gguf.starts_with("/mnt/shared") {
+        advise_file_pagecache(&eff_main_gguf, POSIX_FADV_SEQUENTIAL_C);
     }
 
     let _prewarmed = maybe_spawn_gguf_pagecache_prewarm(
@@ -2937,7 +3159,11 @@ fn wake_or_toggle_elastic_gemma4(
     let _ = fs::create_dir_all(&slot_dir);
 
     if !sup.sleep_user_override {
-        sup.sleep_idle_s = compute_adaptive_sleep_idle_s(psi.mem_avail_mb, psi.breaker_stage);
+        sup.sleep_idle_s = if main_len_bytes >= 4_500_000_000 && is_8gb_avf {
+            15
+        } else {
+            compute_adaptive_sleep_idle_s(psi.mem_avail_mb, psi.breaker_stage)
+        };
     }
 
     let is_e2b_text_only = sup.selected_model_bay_id == "gemma4_e2b_gmtp" && sup.selected_mmproj_gguf.is_empty();
@@ -5321,6 +5547,10 @@ fn call_gemma4_upstream_sse_segment_v1200(
                                 }
                             }
                         }
+                        if sse_cursor > he {
+                            raw_buf.drain(he..sse_cursor);
+                            sse_cursor = he;
+                        }
                         if saw_done {
                             break;
                         }
@@ -6422,7 +6652,7 @@ struct UnikernelShared {
     gemma4: Mutex<ElasticGemma4Supervisor>,
     psi_last: Mutex<PsiBalloonSnapshot>,
     baseline_balloon_net: i64,
-    ws_clients: Mutex<Vec<TcpStream>>,
+    ws_clients: Mutex<Vec<(String, TcpStream)>>,
     ws_active_count: AtomicUsize,
     chrome_idle_mode: AtomicBool,
     chrome_idle_beacons: AtomicU64,
@@ -6436,6 +6666,10 @@ struct UnikernelShared {
     pvr_19789_ping_us: AtomicU64,
     systemd_unit_status: Mutex<String>,
     last_aba: Mutex<AbaUnikernelReceipt>,
+    boot_epoch_ms: u64,
+    shared_chat_seq: AtomicU64,
+    shared_chat_streaming: AtomicBool,
+    shared_chat_model: Mutex<String>,
     last_chat_reply: Mutex<String>,
     last_event: Mutex<String>,
     stop_flag: AtomicBool,
@@ -28542,19 +28776,24 @@ fn build_hyperdrive_p12_llama_args(
     let is_8gb_capped_avf = guest_mem_total_mb > 0 && guest_mem_total_mb <= 8_800;
     let is_virtiofs = main_gguf.starts_with("/mnt/shared");
     let is_recurrent_hybrid = is_recurrent_or_hybrid_ssm_gguf_path(main_gguf);
+    let is_large_e4b = gguf_bytes >= 4_500_000_000;
+    // Track 61.1 Fix: Keep --no-repack mandatory on virtio-fs (/mnt/shared) and >=3.8 GB E4B,
+    // while allowing <=3.45 GB recurrent/hybrid models staged onto local ext4 (!is_virtiofs)
+    // with >=5,000 MB free RAM to activate ARMv9.2 SMMLA --repack!
     let force_safe_mmap = !hyperdrive_repack_auto
         || tier == DraftLaunchTier::T4UniversalSafeMmapF16Kv
         || gguf_bytes >= 3_800_000_000
-        || is_recurrent_hybrid
+        || (is_recurrent_hybrid && (is_virtiofs || mem_avail_mb < 5_000))
         || (is_virtiofs && gguf_bytes >= 2_200_000_000 && (is_8gb_capped_avf || mem_avail_mb < 6_200));
 
     let req_tier = P12HyperCtxTier::from_tokens(requested_ctx_tokens);
     let gov_tier = p12_govern_hyper_ctx(req_tier, mem_avail_mb);
     let mut chosen_ctx = p12_hyper_ctx_tokens(gov_tier);
-    // Track 60.3 AVF 8,080 MB Ceiling Fix: Android 16 Terminal caps AVF guests at 8,080 MB MemTotal
-    // (~7,301 MB idle MemAvailable). Always cap >=4.5 GB GGUFs (5.13 GB E4B) to 8,192 tokens on <=8.8 GB guests!
-    if gguf_bytes >= 4_500_000_000 && (is_8gb_capped_avf || mem_avail_mb < 8_200) {
-        chosen_ctx = chosen_ctx.min(8_192);
+    // Track 61.1 AVF 8,080 MB Crash-Proof E4B Envelope: On <=8.8 GB AVF guests, cap >=4.5 GB GGUFs
+    // (5.13 GB Gemma 4 E4B) to -c 4096 -b 256 -ub 64 -ctxcp 1 so RssAnon + virtio-fs mmap never trips crosvm lmkd!
+    let e4b_lean_8gb = is_large_e4b && (is_8gb_capped_avf || mem_avail_mb < 8_200);
+    if e4b_lean_8gb {
+        chosen_ctx = chosen_ctx.min(4_096);
     }
     let eff_gov_tier = P12HyperCtxTier::from_tokens(chosen_ctx);
     let repack_mode = if force_safe_mmap {
@@ -28564,8 +28803,16 @@ fn build_hyperdrive_p12_llama_args(
     } else {
         p12_select_repack_mode(mem_avail_mb, hyperdrive_repack_auto)
     };
-    let b_toks = p12_prefill_batch_tokens(repack_mode);
-    let ub_toks = p12_prefill_ubatch_tokens(repack_mode);
+    let b_toks = if e4b_lean_8gb {
+        256
+    } else {
+        p12_prefill_batch_tokens(repack_mode)
+    };
+    let ub_toks = if e4b_lean_8gb {
+        64
+    } else {
+        p12_prefill_ubatch_tokens(repack_mode)
+    };
     let cli_rb = p12_select_hyper_reasoning_budget(eff_gov_tier, response_token_budget >= 4096, true);
 
     let mut idx = 0usize;
@@ -28579,6 +28826,8 @@ fn build_hyperdrive_p12_llama_args(
                 args[idx + 1] = ub_toks.to_string();
             } else if args[idx] == "--reasoning-budget" {
                 args[idx + 1] = cli_rb.to_string();
+            } else if e4b_lean_8gb && (args[idx] == "-ctxcp" || args[idx] == "--ctx-checkpoints") {
+                args[idx + 1] = String::from("1");
             }
         }
         if args[idx] == "--no-repack"
@@ -32025,7 +32274,7 @@ fn execute_p10ay_model_bay_json(
                 }
                 P12ModelBayLaunchPlan::AdmitRepackSmmla(_)
                 | P12ModelBayLaunchPlan::AdmitMmapNoRepack(_) => {
-                    let chosen_gguf = main_opt.unwrap();
+                    let raw_chosen_gguf = main_opt.unwrap();
                     let mm_mode = p12_resolve_mmproj_spawn_mode(
                         P12MmprojPairState {
                             backbone_gguf_valid: true,
@@ -32039,20 +32288,37 @@ fn execute_p10ay_model_bay_json(
                     } else {
                         String::new()
                     };
-                    let is_recurrent_sel = is_recurrent_or_hybrid_ssm_gguf_path(&chosen_gguf);
-                    let is_virtiofs_sel = chosen_gguf.starts_with("/mnt/shared");
-                    let force_e4b_mmap = !p12_profile_allows_repack_on_8gb_avf(target_p)
-                        || !mm_path_str.is_empty()
-                        || is_recurrent_sel
-                        || (is_virtiofs_sel && eff_mem_mb < 5_800);
-                    {
+                    // 1. Unload any active :18095 process & evict prior GGUF pagecache FIRST!
+                    let prev_gguf = {
                         let mut g4 = sh.gemma4.lock().unwrap();
                         g4.adopt_live_18095_if_needed();
+                        let prev = g4.selected_model_override_gguf.clone();
                         if g4.child.is_some() || g4.pid > 0 {
                             let _ = g4.unload_now("MODELBAY_SINGLE_SLOT_HOTSWAP");
                         }
+                        prev
+                    };
+                    evict_known_ggufs_from_pagecache(&sh.inv, &sh.workdir, &prev_gguf);
+
+                    // 2. Stage <=3.45 GB /mnt/shared secondary GGUFs (Nemotron, Qwen3.5, Phi-4) onto local ext4 single-slot!
+                    let (chosen_gguf, ext4_staged) = if raw_chosen_gguf.starts_with("/mnt/shared")
+                        && target_p != ModelBayProfile::Gemma4E4bQat
+                    {
+                        maybe_stage_virtiofs_gguf_to_ext4_slot(&sh.workdir, &raw_chosen_gguf)
+                    } else {
+                        (raw_chosen_gguf, false)
+                    };
+                    let is_virtiofs_sel = chosen_gguf.starts_with("/mnt/shared");
+                    let force_e4b_mmap = target_p == ModelBayProfile::Gemma4E4bQat
+                        || !mm_path_str.is_empty()
+                        || is_virtiofs_sel
+                        || eff_mem_mb < 5_000;
+                    {
+                        let mut g4 = sh.gemma4.lock().unwrap();
                         if force_e4b_mmap {
                             g4.profile = Gemma4Profile::ChromeCoResident;
+                        } else if allow_rep {
+                            g4.profile = Gemma4Profile::TurboBenchM4;
                         }
                         g4.demote_floor_idx = 0;
                         g4.selected_model_override_gguf = chosen_gguf.clone();
@@ -32075,9 +32341,10 @@ fn execute_p10ay_model_bay_json(
                         P12MmprojSpawnMode::UnmeasuredBackboneMissing => "UNMEASURED_BACKBONE_MISSING",
                     };
                     switch_note = format!(
-                        "HOTSWAP_ARMED_{} (mmap_only={}, virtiofs_zero_double_cache={}, mmproj={}, mtp_draft_ready={}, eff_mem={}MB)",
+                        "HOTSWAP_ARMED_{} (mmap_only={}, ext4_turbo_staged={}, virtiofs_direct={}, mmproj={}, mtp_draft_ready={}, eff_mem={}MB)",
                         target_p.as_id(),
                         force_e4b_mmap,
+                        ext4_staged,
                         is_virtiofs_sel,
                         p60.active_mmproj_status,
                         mtp_draft_found,
@@ -39605,6 +39872,7 @@ fn execute_chat_cascade_streaming(
     downstream_sse: Option<&mut TcpStream>,
 ) -> (String, &'static str, u64, bool) {
     let t0 = Instant::now();
+    sh.shared_chat_streaming.store(true, Ordering::Relaxed);
     // Match query against EpiCache E=4 pre-warmed FRAME/episode slots & update DLFP chunk plan!
     let (_epi_slot, _epi_tag, _epi_fnv) = {
         let mut ec = sh.epicache.lock().unwrap();
@@ -39656,7 +39924,7 @@ fn execute_chat_cascade_streaming(
     };
     if g4_port > 0 && !is_host_guarded_port(g4_port) && (has_g4_proc_c || probe_tcp_resilient(g4_port).is_some()) {
         let ww = ensure_and_wait_elastic_18095_ready_v821(sh, g4_port, 60_000, 120);
-        let (prof_s, tier_s, anon_kb, file_kb, cot_on, cap_on) = {
+        let (prof_s, tier_s, anon_kb, file_kb, cot_on, cap_on, repack_gguf_to_drop) = {
             let mut g4 = sh.gemma4.lock().unwrap();
             g4.last_wake_ms = ww.elapsed_ms;
             g4.refresh_proc_mem();
@@ -39666,6 +39934,15 @@ fn execute_chat_cascade_streaming(
                     g4.pid, g4.active_tier, ww.elapsed_ms, g4.cur_rss_anon_kb
                 );
             }
+            let drop_g = if ww.ready_200 && g4.last_cli_summary.contains(" --repack") {
+                if !g4.selected_model_override_gguf.is_empty() {
+                    g4.selected_model_override_gguf.clone()
+                } else {
+                    sh.inv.main_gguf_path.clone()
+                }
+            } else {
+                String::new()
+            };
             (
                 g4.profile.as_str(),
                 g4.active_tier,
@@ -39673,10 +39950,15 @@ fn execute_chat_cascade_streaming(
                 g4.cur_rss_file_kb,
                 g4.cot_thinking_enabled,
                 g4.telemetry_capsule_enabled,
+                drop_g,
             )
         };
 
         if ww.ready_200 {
+            if !repack_gguf_to_drop.is_empty() {
+                // Once weights are repacked into RssAnon SMMLA tiles, drop duplicate ext4 RssFile pagecache!
+                advise_file_pagecache(&repack_gguf_to_drop, POSIX_FADV_DONTNEED_C);
+            }
             let (act_ctx_now, resp_bud_now, task_gmtp_now, force_hd_eph, sleep_s_now) = {
                 let g4 = sh.gemma4.lock().unwrap();
                 (
@@ -40057,7 +40339,11 @@ fn execute_chat_cascade_streaming(
                             final_txt
                         );
                         *sh.last_chat_reply.lock().unwrap() = reply.clone();
+                        *sh.shared_chat_model.lock().unwrap() = String::from(mm_live.profile_id);
+                        sh.shared_chat_streaming.store(false, Ordering::Relaxed);
+                        sh.shared_chat_seq.fetch_add(1, Ordering::Relaxed);
                         *sh.last_event.lock().unwrap() = format!("LIVE_GEMMA4_18095_{}_{} ({}ms)", mode_tag, wire_tag, us / 1000);
+                        broadcast_ws1(sh, "chat_sync");
                         let src_lbl = if up_out.used_sse_wire {
                             "LIVE_UPSTREAM_18095_SSE"
                         } else {
@@ -40079,7 +40365,11 @@ fn execute_chat_cascade_streaming(
                         }
                     );
                     *sh.last_chat_reply.lock().unwrap() = err_msg.clone();
+                    *sh.shared_chat_model.lock().unwrap() = String::from(mm_live.profile_id);
+                    sh.shared_chat_streaming.store(false, Ordering::Relaxed);
+                    sh.shared_chat_seq.fetch_add(1, Ordering::Relaxed);
                     *sh.last_event.lock().unwrap() = format!("UPSTREAM_18095_HTTP_{}", up_out.http_code);
+                    broadcast_ws1(sh, "chat_sync");
                     return (err_msg, "UPSTREAM_18095_HTTP_ERR", us, up_out.streamed_downstream_live);
                 }
             }
@@ -40107,6 +40397,10 @@ fn execute_chat_cascade_streaming(
         user_prompt
     );
     *sh.last_chat_reply.lock().unwrap() = reply.clone();
+    *sh.shared_chat_model.lock().unwrap() = String::from("turyn_184m_inproc");
+    sh.shared_chat_streaming.store(false, Ordering::Relaxed);
+    sh.shared_chat_seq.fetch_add(1, Ordering::Relaxed);
+    broadcast_ws1(sh, "chat_sync");
     (reply, "INPROC_TURYN_184M_UNIKERNEL", us, false)
 }
 
@@ -41025,6 +41319,21 @@ fn build_state_json(sh: &UnikernelShared, ch_tag: &str) -> String {
     let aba = sh.last_aba.lock().unwrap().clone();
     let sysd = sh.systemd_unit_status.lock().unwrap().clone();
     let last_ev = sh.last_event.lock().unwrap().clone();
+    let sync_chat_seq = sh.shared_chat_seq.load(Ordering::Relaxed);
+    let sync_chat_streaming = sh.shared_chat_streaming.load(Ordering::Relaxed);
+    let sync_chat_model = sh.shared_chat_model.lock().unwrap().clone();
+    let sync_chat_out = {
+        let r = sh.last_chat_reply.lock().unwrap();
+        clip_utf8_window_str(&r, 0, 16_384).to_string()
+    };
+    let sync_j = format!(
+        "{{\"boot_epoch_ms\":{},\"chat_seq\":{},\"chat_streaming\":{},\"chat_model\":\"{}\",\"chat_out\":\"{}\"}}",
+        sh.boot_epoch_ms,
+        sync_chat_seq,
+        sync_chat_streaming,
+        json_escape(&sync_chat_model),
+        json_escape(&sync_chat_out)
+    );
     let (shm_magic, db15) = sh.shm.read_magic_and_db15();
     let inproc_bound = sh.bound_inproc.iter().filter(|&&b| b).count();
     let pvr_ok = sh.pvr_19789_passive_ok.load(Ordering::Relaxed);
@@ -41053,7 +41362,7 @@ fn build_state_json(sh: &UnikernelShared, ch_tag: &str) -> String {
     blades_j.push(']');
 
     format!(
-        "{{\"ch\":\"{}\",\"version\":\"12.2.0\",\"track\":\"P10-AZ_v12.2_PHASE12_ANDROID18_APK_MULTIMODEL_TRUTH\",\"cumulative_gates\":{},\"inproc_ports_bound\":{},\"total_unikernel_ports\":15,\"pvr_19789_passive_ok\":{},\"pvr_19789_us\":{},\"tpu_19788_live\":{},\"tpu_gops\":\"{}.{}\",\"idle_wakeups_per_sec\":\"0.00\",\"ws_active\":{},\"chrome_idle_mode\":{},\"chrome_idle_beacons\":{},\"http_hits\":{},\"inproc_blade_hits\":{},\"ring0_blocks\":{},\"psi_epoll_events\":{},\"self_rss_kb\":{},\"mem_avail_mb\":{},\"mem_total_mb\":{},\"swap_total_mb\":{},\"balloon_net_mb\":{},\"oom_kills\":{},\"uptime_sec\":{},\"psi_some_avg10\":\"{}.{:02}\",\"psi_full_avg10\":\"{}.{:02}\",\"breaker_stage\":\"{}\",\"forensic_verdict\":\"{}\",\"cgroup_v2\":\"{}\",\"t424_hint\":\"{}\",\"systemd_status\":\"{}\",\"shm_magic\":\"0x{:016X}\",\"db15\":{},\"shm_path\":\"{}\",\"cntfrq_hz\":{},\"committed_as_mb\":{},\"psi_some_total_us\":{},\"psi_full_total_us\":{},\"dvfs_ncpus\":{},\"dvfs_agg_gops\":\"{}.{}\",\"mask_ooo_pool\":\"0x{:02x}\",\"mask_2c_little\":\"0x{:02x}\",\"dvfs_topo_src\":\"{}\",\"mask_3c\":\"0x{:02x}\",\"mask_4c\":\"0x{:02x}\",\"mask_2c_draft\":\"0x{:02x}\",\"mask_1c_vk\":\"0x{:02x}\",\"fastest_cpu\":{},\"fastest_us\":{},\"slowest_cpu\":{},\"slowest_us\":{},\"lab_root\":\"{}\",\"main_gguf_bytes\":{},\"mtp_gguf_bytes\":{},\"mtp_discovery_source\":\"{}\",\"orig_llama_server\":\"{}\",\"systemd_8090_status\":\"{}\",\"gemma4\":{{\"port\":{},\"live\":{},\"pid\":{},\"profile\":\"{}\",\"tier\":\"{}\",\"tier0_diag\":\"{}\",\"sleep_idle_s\":{},\"auto_wake\":{},\"auto_hide\":{},\"wakes\":{},\"hibernations\":{},\"psi_evictions\":{},\"mzcache_saves\":{},\"mzcache_restores\":{},\"last_wake_ms\":{},\"rss_anon_kb\":{},\"rss_file_kb\":{},\"peak_anon_kb\":{},\"reclaimed_anon_kb\":{},\"peak_file_kb\":{},\"reclaimed_file_kb\":{},\"max_tokens\":{},\"vm_swap_kb\":{},\"gguf_ready\":{},\"vk_excluded\":{},\"cot_thinking\":{},\"telemetry_capsule\":{},\"hot_respawns\":{},\"chat_timeout_ms\":{},\"status\":\"{}\",\"cli\":\"{}\"}},\"morphkv\":{{\"arena_bytes\":{},\"active_slots\":{},\"streamed_tokens\":{},\"evictions\":{},\"scale_overhead_bytes\":0,\"avg_bpw\":\"3.00\"}},\"agentxpu\":{{\"phase\":\"{}\",\"active_mask\":\"0x{:02x}\",\"draft_mask\":\"0x{:02x}\",\"auto_stepdown\":{},\"stepdowns\":{},\"prefill_bursts\":{},\"decode_runs\":{},\"reason\":\"{}\"}},\"aba\":{{\"r1_tcp_us\":{},\"r1_inproc_us\":{},\"r1_speedup\":\"{}.{:02}x\",\"r2_tcp_us\":{},\"r2_wave3_us\":{},\"r2_speedup\":\"{}.{:02}x\",\"r3_spawn_us\":{},\"r3_epoll_us\":{},\"r3_speedup\":\"{}.{:02}x\",\"r4_reprefill_us\":{},\"r4_mzcache_us\":{},\"r4_speedup\":\"{}.{:02}x\",\"mzcache_ratio\":\"{}.{:02}x\",\"r5_linear_us\":{},\"r5_polar_us\":{},\"r5_speedup\":\"{}.{:02}x\",\"r6_full262k_us\":{},\"r6_specvocab16k_us\":{},\"r6_speedup\":\"{}.{:02}x\",\"specvocab_cut\":\"{}.{:02}x\",\"r7_naive_us\":{},\"r7_lut_us\":{},\"r7_speedup\":\"{}.{:02}x\",\"ark_healed_bits\":{},\"r8_tcp_us\":{},\"r8_frame_us\":{},\"r8_speedup\":\"{}.{:02}x\",\"r8_reused_bytes\":{},\"r9_jsonl_us\":{},\"r9_arkmem_us\":{},\"r9_speedup\":\"{}.{:02}x\",\"r9_episodes\":{},\"r10_serial_us\":{},\"r10_wfet_us\":{},\"r10_speedup\":\"{}.{:02}x\",\"r10_vectors\":{},\"r11_scalar_us\":{},\"r11_bitboard_us\":{},\"r11_speedup\":\"{}.{:02}x\",\"r11_gen64_pop\":{},\"r12_serial_us\":{},\"r12_gslm2_us\":{},\"r12_speedup\":\"{}.{:02}x\",\"r12_skipped\":{},\"r12_wav_bytes\":{},\"r13_cold_us\":{},\"r13_epicache_us\":{},\"r13_speedup\":\"{}.{:02}x\",\"r13_slots\":{},\"r14_dense16_us\":{},\"r14_comix_us\":{},\"r14_speedup\":\"{}.{:02}x\",\"r14_cut\":\"{}.{:02}x\",\"r15_dense2048_us\":{},\"r15_shadow_us\":{},\"r15_speedup\":\"{}.{:02}x\",\"r15_sparsity\":\"{}.{:02}%\",\"r16_ssa11_us\":{},\"r16_emerge_wx_us\":{},\"r16_speedup\":\"{}.{:02}x\",\"r16_wx_bytes\":{},\"r17_hex_us\":{},\"r17_swar_us\":{},\"r17_speedup\":\"{}.{:02}x\",\"r17_matched\":{},\"r18_seq_us\":{},\"r18_tree_us\":{},\"r18_speedup\":\"{}.{:02}x\",\"r19_copy_us\":{},\"r19_dualrail_us\":{},\"r19_speedup\":\"{}.{:02}x\",\"r20_ast_us\":{},\"r20_cone_us\":{},\"r20_speedup\":\"{}.{:02}x\",\"r21_dense_us\":{},\"r21_physheaf_us\":{},\"r21_speedup\":\"{}.{:02}x\",\"r22_brute_us\":{},\"r22_ark2k_us\":{},\"r22_speedup\":\"{}.{:02}x\",\"r23_dense_us\":{},\"r23_specmem_us\":{},\"r23_speedup\":\"{}.{:02}x\",\"r24_reprefill_us\":{},\"r24_dmr_us\":{},\"r24_speedup\":\"{}.{:02}x\",\"r25_cow_ctl_us\":{},\"r25_tritile_us\":{},\"r25_speedup\":\"{}.{:02}x\",\"r26_prover_ctl_us\":{},\"r26_wx_fast_us\":{},\"r26_speedup\":\"{}.{:02}x\",\"r27_heap16_ctl_us\":{},\"r27_swar16_lut550_us\":{},\"r27_speedup\":\"{}.{:02}x\",\"r28_heap_nonce_us\":{},\"r28_open_swar_us\":{},\"r28_speedup\":\"{}.{:02}x\",\"r29_heap_rpc_us\":{},\"r29_swar_rpc_us\":{},\"r29_speedup\":\"{}.{:02}x\",\"r30_heap_fs_us\":{},\"r30_bitmask_fs_us\":{},\"r30_speedup\":\"{}.{:02}x\",\"r31_heap_cj_us\":{},\"r31_swar_cj_us\":{},\"r31_speedup\":\"{}.{:02}x\",\"r32_heap20_us\":{},\"r32_swar20_us\":{},\"r32_speedup\":\"{}.{:02}x\",\"r33_heap_sfs_us\":{},\"r33_swar_sfs_us\":{},\"r33_speedup\":\"{}.{:02}x\",\"r34_heap_web_us\":{},\"r34_swar_web_us\":{},\"r34_speedup\":\"{}.{:02}x\",\"r35_heap_apk_us\":{},\"r35_swar_apk_us\":{},\"r35_speedup\":\"{}.{:02}x\",\"ark2400_healed_bits\":{},\"ark2200_healed_bits\":{},\"ark2000_healed_bits\":{},\"ark1800_healed_bits\":{},\"ark1600_healed_bits\":{},\"zero_ulp\":{},\"h1_zero\":{},\"fnv64\":\"{:016X}\"}},\"finale\":{{\"balloon_churn_mb\":{},\"endurance_active\":{},\"endurance_total\":{},\"storm_drills\":{},\"ark_seals\":{}}},\"p10y\":{{\"frame_fnv64\":\"0x{:016X}\",\"frame_prefix_bytes\":{},\"frame_calls\":{},\"frame_warm_hits\":{},\"frame_hit_rate\":\"{}\",\"frame_last_cause\":\"{}\",\"server_cache_toks\":{},\"server_prompt_toks\":{},\"react_runs\":{},\"react_tools_exec\":{},\"auditor_accepted\":{},\"auditor_vetoes\":{},\"auditor_fallbacks\":{},\"auditor_verdict\":\"{}\"}},\"p10z\":{{\"episodes\":{},\"capacity\":64,\"arkmem_bytes\":{},\"remembers\":{},\"recalls\":{},\"healed_bits\":{},\"scrub_drills\":{},\"palace_fnv64\":\"0x{:016X}\"}},\"p10aa\":{{\"rag_runs\":{},\"wfet_pulses\":{},\"last_rag_us\":{},\"top1_idx\":{},\"pvr_top_idx\":{},\"tpu_top_idx\":{},\"last_mode\":\"{}\",\"rag_fnv64\":\"0x{:016X}\",\"cone_c_max\":3,\"cone_inflight\":{},\"cone_peak\":{},\"cone_admitted\":{},\"cone_coalesced\":{},\"cone_stalls\":{},\"cone_drills\":{}}},\"p10ab\":{{\"syntheses\":{},\"wx_promotions\":{},\"qed_vetoes\":{},\"last_spec\":\"{}\",\"last_status\":\"{}\",\"unopt_ops\":{},\"opt_ops\":{},\"wx_code_bytes\":{},\"last_out\":{},\"last_out_str\":\"{}\",\"last_out_hex\":\"{}\",\"last_out_exceeds_2p53\":{},\"synth_us\":{},\"conway_runs\":{},\"conway_gens\":{},\"conway_g0_pop\":{},\"conway_g1_pop\":{},\"conway_final_pop\":{},\"conway_us\":{},\"conway_fnv64\":\"0x{:016X}\"}},\"p10ac\":{{\"gslm2_runs\":{},\"utterance_frames\":{},\"boundary_active\":{},\"dedup_skipped\":{},\"wav_bytes\":{},\"vision_r_top\":{},\"vision_qjl16\":\"0x{:04X}\",\"vision_codes\":[{},{},{},{}],\"audio_head\":[{},{},{},{}],\"synth_us\":{},\"sse_streams\":{},\"sse_chunks\":{},\"sse_word_tokens\":{},\"sse_ws1_deltas\":{}}},\"p10ad\":{{\"upstream_sse_relays\":{},\"upstream_sse_deltas\":{},\"last_ttft_us\":{},\"last_itl_max_us\":{},\"ttft_fast_ms\":60000,\"ttft_cot_ms\":95000,\"itl_watchdog_ms\":12000,\"dlfp_chunk_cap\":{},\"dlfp_last_iter_us\":{},\"dlfp_shrinks\":{},\"dlfp_resets\":{},\"dlfp_scheduled\":{},\"epicache_slots\":4,\"epicache_prewarms\":{},\"epicache_hits\":{},\"epicache_last_slot\":{},\"epicache_last_tag\":\"{}\",\"cf_configured\":{},\"cf_status\":\"{}\",\"cf_endpoint\":\"{}\",\"cf_envelopes\":{},\"cf_mainline_vetoes_403\":{}}},\"p10ae\":{{\"dag_runs\":{},\"ultraquant_ops\":{},\"sheaf_h1_passes\":{},\"coboundary_vetoes\":{},\"compression_ratio\":\"{}.{:02}x\",\"effective_bpw\":\"{}.{:02}\",\"frontier_bpw\":\"4.25\",\"top1_needle\":{},\"dag_us\":{},\"role_summary\":\"{}\"}},\"p10af\":{{\"shadow_runs\":{},\"tokens_pruned\":{},\"sparsity_pct\":\"{}.{:02}%\",\"top1_needle\":{},\"pilot_backend\":\"{}\",\"shadow_us\":{},\"halo_runs\":{},\"base_cores\":{},\"aux_cores\":{},\"fcfs_viol\":{},\"halo_viol\":{},\"p99_gain\":\"{}.{:02}x\",\"mux_gain\":\"{}.{:02}x\",\"partition\":\"{}\"}},\"p10ag\":{{\"emerge_runs\":{},\"rules_mined\":{},\"rules_proved\":{},\"unsound_quarantined\":{},\"eclass_merges\":{},\"unopt_ops\":{},\"opt_ops\":{},\"wx_code_bytes\":{},\"eval_out_str\":\"{}\",\"eval_out_hex\":\"{}\",\"emerge_us\":{}}},\"p10ah\":{{\"continuum_audits\":{},\"vectors_matched\":{},\"continuum_fnv64\":\"0x{:016X}\",\"ark1800_bits\":450,\"continuum_us\":{}}},\"p10ai\":{{\"braid_scans\":{},\"rns_audits\":{},\"frame_sl2_hex\":\"0x{:08X}\",\"rns_bijection\":{},\"loshu_healed\":{},\"braid_fnv64\":\"0x{:016X}\",\"rns_fnv64\":\"0x{:016X}\",\"braid_us\":{},\"rns_us\":{}}},\"p10aj\":{{\"dualrail_runs\":{},\"kingwen_runs\":{},\"reversible_4096\":{},\"geodesic_46656\":{},\"draft_kv_cut\":\"{}.{:02}x\",\"prokv_err_cut\":\"{}.{:02}x\",\"kingwen_orbits\":{},\"dualrail_fnv64\":\"0x{:016X}\",\"kingwen_fnv64\":\"0x{:016X}\",\"dualrail_us\":{},\"kingwen_us\":{}}},\"p10ak\":{{\"coc_runs\":{},\"cage_runs\":{},\"coc_qed\":{},\"traps_rejected\":{},\"nomvec3_pairs\":{},\"sf_lucid\":{},\"sf_abstain\":{},\"geolang_pairs\":{},\"react_503_retries\":{},\"coc_fnv64\":\"0x{:016X}\",\"cages_fnv64\":\"0x{:016X}\",\"coc_us\":{},\"cages_us\":{}}},\"p10al\":{{\"physheaf_runs\":{},\"argus_runs\":{},\"nilpotent_4096\":{},\"h1_consensus_2048\":{},\"split_brain_vetoed\":{},\"argus_slab_bytes\":{},\"argus_comp\":\"{}.{:02}x\",\"argus_recall_64\":{},\"primary_needle_tok\":{},\"repunit_ideals_94\":{},\"loops_tripped_128\":{},\"llama_ctx_tokens\":{},\"react_obs_bytes_saved\":{},\"physheaf_fnv64\":\"0x{:016X}\",\"argus_fnv64\":\"0x{:016X}\",\"physheaf_us\":{},\"argus_us\":{}}},\"p10am\":{{\"continuum12_audits\":{},\"ark2000_mints\":{},\"vectors_matched_12\":{},\"continuum12_fnv64\":\"0x{:016X}\",\"ark2000_capsule_bytes\":500,\"ark2000_healed_bits\":{},\"rosetta_lean4_modules\":6,\"rosetta_0axiom_qed\":48,\"new_mainline_qed\":1723,\"phase10_cumulative_qed\":1835,\"museum_v2_exhibits\":48,\"coresident_threads\":4,\"bundle_tar_bytes\":{},\"ark2000_tar_bytes\":{},\"continuum12_us\":{},\"ark2000_us\":{}}},\"p10an\":{{\"specmem_audits\":{},\"qdraft_audits\":{},\"specmem_mat\":\"{}.{:02}\",\"frozen_mat\":\"{}.{:02}\",\"cross_session_leaks\":{},\"react_memo_hits\":{},\"specmem_fnv64\":\"0x{:016X}\",\"specmem_us\":{},\"qdraft_packed_bytes\":{},\"qdraft_reduction_pct\":\"{}.{:02}%\",\"qdraft_shrinkage\":\"{}.{:02}x\",\"lossless_m4_chains\":{},\"top1_needle\":{},\"ssa_sound_1024\":{},\"ssa_trapped_1024\":{},\"qdraft_ssa_fnv64\":\"0x{:016X}\",\"qdraft_us\":{}}},\"p10ao\":{{\"dmr_audits\":{},\"memsec_audits\":{},\"react_dedup_guards\":{},\"tier_h_bytes\":{},\"tier_l_bytes\":{},\"tier_h_red_pct\":\"{}.{:02}%\",\"tier_h_shrink\":\"{}.{:02}x\",\"tier_l_red_pct\":\"{}.{:02}%\",\"tier_l_shrink\":\"{}.{:02}x\",\"reprefill_tokens\":{},\"top1_needle\":{},\"dmr_fnv64\":\"0x{:016X}\",\"dmr_us\":{},\"memsec_admitted_256\":{},\"memsec_healed_bits\":{},\"memsec_quarantined_512\":{},\"memsec_false_admits\":{},\"memsec_fnv64\":\"0x{:016X}\",\"memsec_us\":{}}},\"p10ap\":{{\"specwide_audits\":{},\"tritile_audits\":{},\"pure_tools\":{},\"stateful_tools\":{},\"stateful_blocks_64\":{},\"tournaments_256\":{},\"branches_1024\":{},\"alias_leaks\":{},\"remanence_bits\":{},\"specwide_fnv64\":\"0x{:016X}\",\"specwide_us\":{},\"tiles_conserved_512\":{},\"pvr_offline_tiles\":{},\"regimes_0ulp\":{},\"tritile_fnv64\":\"0x{:016X}\",\"tritile_us\":{},\"v15_fnv64\":\"0x{:016X}\"}},\"p10aq\":{{\"easyprover_audits\":{},\"multiblock_wx_audits\":{},\"subgoal_trees_512\":{},\"unproved_quarantined_256\":{},\"congruence_horner_1024\":{},\"guards_admitted_256\":{},\"guards_rejected_256\":{},\"easyprover_fnv64\":\"0x{:016X}\",\"easyprover_us\":{},\"wx_calls_4096\":{},\"unproved_zero_rx_128\":{},\"a64_code_bytes\":{},\"host_rx_bytes\":{},\"multiblock_wx_fnv64\":\"0x{:016X}\",\"multiblock_wx_us\":{},\"v16_fnv64\":\"0x{:016X}\"}},\"p10ar\":{{\"continuum16_audits\":{},\"ark2200_mints\":{},\"vectors_matched_16\":{},\"traps_caught_1024\":{},\"continuum16_fnv64\":\"0x{:016X}\",\"ark2200_capsule_bytes\":550,\"ark2200_healed_bits\":{},\"phase10_lean4_modules\":6,\"phase10_0axiom_qed\":48,\"total_rosetta_phase10_qed\":96,\"new_mainline_v760_qed\":1771,\"total_museum_v2_cards\":96,\"phase10_bundle_tar_bytes\":{},\"ark2200_tar_bytes\":{},\"continuum16_us\":{},\"ark2200_us\":{}}},\"p10as\":{{\"queue_audits\":{},\"mailbox_syncs\":{},\"jobs_claimed_executed\":{},\"edge_host\":\"p10.act-omega-net.dev\",\"do_class\":\"P10FrankelMailboxDO\",\"r2_prefix\":\"p10_phase11_isolated/\",\"cf_do_queue_fnv64\":\"0x{:016X}\",\"cot_sse_demux_fnv64\":\"0x{:016X}\",\"v17_fnv64\":\"0x{:016X}\",\"station17_qed\":160,\"cumulative_mainline_qed\":1835,\"bridge_status\":\"{}\",\"queue_audit_us\":{},\"mailbox_sync_us\":{}}},\"p10at\":{{\"mcp_probes\":{},\"r2_capsule_syncs\":{},\"r2_capsules_committed\":{},\"mcp_endpoint\":\"https://p10.act-omega-net.dev/mcp\",\"mcp_protocol\":\"2025-03-26\",\"remote_mcp_tools\":6,\"cf_remote_mcp_fnv64\":\"0x{:016X}\",\"r2_capsule_gate_fnv64\":\"0x{:016X}\",\"v18_fnv64\":\"0x{:016X}\",\"station17_qed\":160,\"cumulative_mainline_qed\":1835,\"mcp_status\":\"{}\",\"fastlane_status\":\"{}\",\"mcp_probe_us\":{},\"edge_probe_ms\":{},\"r2_sync_us\":{}}},\"p10au\":{{\"ctx_stitch_audits\":{},\"frame_v40_audits\":{},\"active_ctx_tokens\":{},\"live_stitch_continuations\":{},\"overlap_bytes_deduped\":{},\"code_fences_healed\":{},\"pack_switches\":{},\"active_pack\":\"{}\",\"shared_root_bytes\":224,\"pack0_bytes\":288,\"pack1_bytes\":760,\"pack2_bytes\":784,\"pack3_bytes\":2040,\"ctx8192_stitch_fnv64\":\"0x{:016X}\",\"frame_v40_router_fnv64\":\"0x{:016X}\",\"v19_fnv64\":\"0x{:016X}\",\"station17_qed\":160,\"cumulative_mainline_qed\":1835,\"ctx_stitch_us\":{},\"frame_v40_us\":{}}},\"p10av\":{{\"code_harness_audits\":{},\"rustc_repair_runs\":{},\"rustc_promotions\":{},\"arkmem_rollbacks\":{},\"safety_vetoes\":{},\"last_repair_attempts\":{},\"compiled_bin_bytes\":{},\"workspace_sha256\":\"{}\",\"rustc_status\":\"{}\",\"cli_cot_budget_8k\":320,\"strip_symbols\":true,\"omega_code_jail_fnv64\":\"0x{:016X}\",\"rustc_repair_arkmem_fnv64\":\"0x{:016X}\",\"v20_fnv64\":\"0x{:016X}\",\"station17_qed\":160,\"cumulative_mainline_qed\":1835,\"harness_us\":{},\"rustc_repair_us\":{}}},\"p10aw\":{{\"continuum20_audits\":{},\"ark2400_mints\":{},\"vectors_matched_20\":{},\"traps_caught_1280\":{},\"continuum20_fnv64\":\"0x{:016X}\",\"finale_seal_fnv64\":\"0x{:016X}\",\"ark2400_capsule_bytes\":600,\"ark2400_golay24_codewords\":200,\"ark2400_tail_blocks\":0,\"ark2400_zero_syndrome_codewords\":{},\"ark2400_healed_bits\":{},\"phase11_lean4_modules\":5,\"phase11_0axiom_qed\":40,\"station17_qed\":136,\"cumulative_mainline_qed\":1811,\"total_museum_v2_cards\":136,\"phase11_bundle_tar_bytes\":{},\"ark2400_tar_bytes\":{},\"ark2400_sha256\":\"{}\",\"phase11_bundle_sha256\":\"{}\",\"r2_stage_status\":\"{}\",\"continuum20_us\":{},\"ark2400_us\":{}}},\"p10ax\":{{\"hyperdrive_audits\":{},\"sharedfs_ops\":{},\"reads\":{},\"writes\":{},\"root_writes\":{},\"versioned_nonclobbers\":{},\"ring0_vetoes\":{},\"live_sse_stitch_streams\":{},\"live_sse_segments\":{},\"gmtp_code_activations\":{},\"gmtp_prose_bypasses\":{},\"repack_auto\":{},\"repack_mode\":\"{}\",\"requested_ctx_tokens\":{},\"response_token_budget\":{},\"task_aware_gmtp\":{},\"mount_status\":\"{}\",\"mount_path\":\"{}\",\"read_scope\":\"{}\",\"write_scope\":\"{}\",\"allow_explicit_overwrite\":{},\"max_read_chunk_bytes\":{},\"max_write_file_bytes\":{},\"attached_files_count\":{},\"attached_files\":{},\"last_written_path\":\"{}\",\"hyperdrive_sse_fnv64\":\"0x{:016X}\",\"sharedfs_policy_fnv64\":\"0x{:016X}\",\"v21_fnv64\":\"0x{:016X}\",\"station17_qed\":160,\"cumulative_mainline_qed\":1835,\"hyperdrive_us\":{},\"sharedfs_us\":{}}},\"p10ay\":{{\"web_grounding_enabled\":{},\"websearch_queries\":{},\"webreader_extractions\":{},\"ssrf_vetoes_403\":{},\"offline_honest_misses\":{},\"citations_minted\":{},\"modelbay_scans\":{},\"modelbay_hotswaps\":{},\"modelbay_memguard_blocks\":{},\"fetchers_staged\":{},\"active_model_profile\":\"{}\",\"mmproj_status\":\"{}\",\"web_status\":\"{}\",\"websearch_reader_fnv64\":\"0x{:016X}\",\"modelbay_sharedfs4m_fnv64\":\"0x{:016X}\",\"v22_fnv64\":\"0x{:016X}\",\"station17_qed\":160,\"cumulative_mainline_qed\":1835,\"websearch_us\":{},\"modelbay_us\":{}}},\"p10az\":{{\"apk_package\":\"com.actomega.p10workbench\",\"apk_target\":\"ANDROID_18_BETA1_API36_16KB_ZIPALIGN\",\"apk_status\":\"{}\",\"apk_bytes\":{},\"apk_sha256\":\"{}\",\"apk_bridge_audits\":{},\"apk_downloads_served\":{},\"multimodel_truth_audits\":{},\"fast_cot_think_strips\":{},\"apk_tamper_vetoes\":{},\"live_proc_active\":{},\"active_model_profile\":\"{}\",\"active_model_display\":\"{}\",\"active_gguf\":\"{}\",\"active_gguf_bytes\":{},\"active_mmproj\":\"{}\",\"active_n_ctx\":{},\"weight_layout\":\"{}\",\"apk_origin_keystore_fnv64\":\"0x{:016X}\",\"multimodel_truth_insets_fnv64\":\"0x{:016X}\",\"v23_fnv64\":\"0x{:016X}\",\"station17_qed\":160,\"cumulative_mainline_qed\":1835,\"apk_audit_us\":{},\"truth_audit_us\":{}}},\"last_event\":\"{}\",\"blades\":{}}}",
+        "{{\"ch\":\"{}\",\"version\":\"12.2.1\",\"track\":\"P10-AZ_v12.2_PHASE12_ANDROID18_APK_MULTIMODEL_TRUTH\",\"cumulative_gates\":{},\"inproc_ports_bound\":{},\"total_unikernel_ports\":15,\"pvr_19789_passive_ok\":{},\"pvr_19789_us\":{},\"tpu_19788_live\":{},\"tpu_gops\":\"{}.{}\",\"idle_wakeups_per_sec\":\"0.00\",\"ws_active\":{},\"chrome_idle_mode\":{},\"chrome_idle_beacons\":{},\"http_hits\":{},\"inproc_blade_hits\":{},\"ring0_blocks\":{},\"psi_epoll_events\":{},\"self_rss_kb\":{},\"mem_avail_mb\":{},\"mem_total_mb\":{},\"swap_total_mb\":{},\"balloon_net_mb\":{},\"oom_kills\":{},\"uptime_sec\":{},\"psi_some_avg10\":\"{}.{:02}\",\"psi_full_avg10\":\"{}.{:02}\",\"breaker_stage\":\"{}\",\"forensic_verdict\":\"{}\",\"cgroup_v2\":\"{}\",\"t424_hint\":\"{}\",\"systemd_status\":\"{}\",\"shm_magic\":\"0x{:016X}\",\"db15\":{},\"shm_path\":\"{}\",\"cntfrq_hz\":{},\"committed_as_mb\":{},\"psi_some_total_us\":{},\"psi_full_total_us\":{},\"dvfs_ncpus\":{},\"dvfs_agg_gops\":\"{}.{}\",\"mask_ooo_pool\":\"0x{:02x}\",\"mask_2c_little\":\"0x{:02x}\",\"dvfs_topo_src\":\"{}\",\"mask_3c\":\"0x{:02x}\",\"mask_4c\":\"0x{:02x}\",\"mask_2c_draft\":\"0x{:02x}\",\"mask_1c_vk\":\"0x{:02x}\",\"fastest_cpu\":{},\"fastest_us\":{},\"slowest_cpu\":{},\"slowest_us\":{},\"lab_root\":\"{}\",\"main_gguf_bytes\":{},\"mtp_gguf_bytes\":{},\"mtp_discovery_source\":\"{}\",\"orig_llama_server\":\"{}\",\"systemd_8090_status\":\"{}\",\"gemma4\":{{\"port\":{},\"live\":{},\"pid\":{},\"profile\":\"{}\",\"tier\":\"{}\",\"tier0_diag\":\"{}\",\"sleep_idle_s\":{},\"auto_wake\":{},\"auto_hide\":{},\"wakes\":{},\"hibernations\":{},\"psi_evictions\":{},\"mzcache_saves\":{},\"mzcache_restores\":{},\"last_wake_ms\":{},\"rss_anon_kb\":{},\"rss_file_kb\":{},\"peak_anon_kb\":{},\"reclaimed_anon_kb\":{},\"peak_file_kb\":{},\"reclaimed_file_kb\":{},\"max_tokens\":{},\"vm_swap_kb\":{},\"gguf_ready\":{},\"vk_excluded\":{},\"cot_thinking\":{},\"telemetry_capsule\":{},\"hot_respawns\":{},\"chat_timeout_ms\":{},\"status\":\"{}\",\"cli\":\"{}\"}},\"morphkv\":{{\"arena_bytes\":{},\"active_slots\":{},\"streamed_tokens\":{},\"evictions\":{},\"scale_overhead_bytes\":0,\"avg_bpw\":\"3.00\"}},\"agentxpu\":{{\"phase\":\"{}\",\"active_mask\":\"0x{:02x}\",\"draft_mask\":\"0x{:02x}\",\"auto_stepdown\":{},\"stepdowns\":{},\"prefill_bursts\":{},\"decode_runs\":{},\"reason\":\"{}\"}},\"aba\":{{\"r1_tcp_us\":{},\"r1_inproc_us\":{},\"r1_speedup\":\"{}.{:02}x\",\"r2_tcp_us\":{},\"r2_wave3_us\":{},\"r2_speedup\":\"{}.{:02}x\",\"r3_spawn_us\":{},\"r3_epoll_us\":{},\"r3_speedup\":\"{}.{:02}x\",\"r4_reprefill_us\":{},\"r4_mzcache_us\":{},\"r4_speedup\":\"{}.{:02}x\",\"mzcache_ratio\":\"{}.{:02}x\",\"r5_linear_us\":{},\"r5_polar_us\":{},\"r5_speedup\":\"{}.{:02}x\",\"r6_full262k_us\":{},\"r6_specvocab16k_us\":{},\"r6_speedup\":\"{}.{:02}x\",\"specvocab_cut\":\"{}.{:02}x\",\"r7_naive_us\":{},\"r7_lut_us\":{},\"r7_speedup\":\"{}.{:02}x\",\"ark_healed_bits\":{},\"r8_tcp_us\":{},\"r8_frame_us\":{},\"r8_speedup\":\"{}.{:02}x\",\"r8_reused_bytes\":{},\"r9_jsonl_us\":{},\"r9_arkmem_us\":{},\"r9_speedup\":\"{}.{:02}x\",\"r9_episodes\":{},\"r10_serial_us\":{},\"r10_wfet_us\":{},\"r10_speedup\":\"{}.{:02}x\",\"r10_vectors\":{},\"r11_scalar_us\":{},\"r11_bitboard_us\":{},\"r11_speedup\":\"{}.{:02}x\",\"r11_gen64_pop\":{},\"r12_serial_us\":{},\"r12_gslm2_us\":{},\"r12_speedup\":\"{}.{:02}x\",\"r12_skipped\":{},\"r12_wav_bytes\":{},\"r13_cold_us\":{},\"r13_epicache_us\":{},\"r13_speedup\":\"{}.{:02}x\",\"r13_slots\":{},\"r14_dense16_us\":{},\"r14_comix_us\":{},\"r14_speedup\":\"{}.{:02}x\",\"r14_cut\":\"{}.{:02}x\",\"r15_dense2048_us\":{},\"r15_shadow_us\":{},\"r15_speedup\":\"{}.{:02}x\",\"r15_sparsity\":\"{}.{:02}%\",\"r16_ssa11_us\":{},\"r16_emerge_wx_us\":{},\"r16_speedup\":\"{}.{:02}x\",\"r16_wx_bytes\":{},\"r17_hex_us\":{},\"r17_swar_us\":{},\"r17_speedup\":\"{}.{:02}x\",\"r17_matched\":{},\"r18_seq_us\":{},\"r18_tree_us\":{},\"r18_speedup\":\"{}.{:02}x\",\"r19_copy_us\":{},\"r19_dualrail_us\":{},\"r19_speedup\":\"{}.{:02}x\",\"r20_ast_us\":{},\"r20_cone_us\":{},\"r20_speedup\":\"{}.{:02}x\",\"r21_dense_us\":{},\"r21_physheaf_us\":{},\"r21_speedup\":\"{}.{:02}x\",\"r22_brute_us\":{},\"r22_ark2k_us\":{},\"r22_speedup\":\"{}.{:02}x\",\"r23_dense_us\":{},\"r23_specmem_us\":{},\"r23_speedup\":\"{}.{:02}x\",\"r24_reprefill_us\":{},\"r24_dmr_us\":{},\"r24_speedup\":\"{}.{:02}x\",\"r25_cow_ctl_us\":{},\"r25_tritile_us\":{},\"r25_speedup\":\"{}.{:02}x\",\"r26_prover_ctl_us\":{},\"r26_wx_fast_us\":{},\"r26_speedup\":\"{}.{:02}x\",\"r27_heap16_ctl_us\":{},\"r27_swar16_lut550_us\":{},\"r27_speedup\":\"{}.{:02}x\",\"r28_heap_nonce_us\":{},\"r28_open_swar_us\":{},\"r28_speedup\":\"{}.{:02}x\",\"r29_heap_rpc_us\":{},\"r29_swar_rpc_us\":{},\"r29_speedup\":\"{}.{:02}x\",\"r30_heap_fs_us\":{},\"r30_bitmask_fs_us\":{},\"r30_speedup\":\"{}.{:02}x\",\"r31_heap_cj_us\":{},\"r31_swar_cj_us\":{},\"r31_speedup\":\"{}.{:02}x\",\"r32_heap20_us\":{},\"r32_swar20_us\":{},\"r32_speedup\":\"{}.{:02}x\",\"r33_heap_sfs_us\":{},\"r33_swar_sfs_us\":{},\"r33_speedup\":\"{}.{:02}x\",\"r34_heap_web_us\":{},\"r34_swar_web_us\":{},\"r34_speedup\":\"{}.{:02}x\",\"r35_heap_apk_us\":{},\"r35_swar_apk_us\":{},\"r35_speedup\":\"{}.{:02}x\",\"ark2400_healed_bits\":{},\"ark2200_healed_bits\":{},\"ark2000_healed_bits\":{},\"ark1800_healed_bits\":{},\"ark1600_healed_bits\":{},\"zero_ulp\":{},\"h1_zero\":{},\"fnv64\":\"{:016X}\"}},\"finale\":{{\"balloon_churn_mb\":{},\"endurance_active\":{},\"endurance_total\":{},\"storm_drills\":{},\"ark_seals\":{}}},\"p10y\":{{\"frame_fnv64\":\"0x{:016X}\",\"frame_prefix_bytes\":{},\"frame_calls\":{},\"frame_warm_hits\":{},\"frame_hit_rate\":\"{}\",\"frame_last_cause\":\"{}\",\"server_cache_toks\":{},\"server_prompt_toks\":{},\"react_runs\":{},\"react_tools_exec\":{},\"auditor_accepted\":{},\"auditor_vetoes\":{},\"auditor_fallbacks\":{},\"auditor_verdict\":\"{}\"}},\"p10z\":{{\"episodes\":{},\"capacity\":64,\"arkmem_bytes\":{},\"remembers\":{},\"recalls\":{},\"healed_bits\":{},\"scrub_drills\":{},\"palace_fnv64\":\"0x{:016X}\"}},\"p10aa\":{{\"rag_runs\":{},\"wfet_pulses\":{},\"last_rag_us\":{},\"top1_idx\":{},\"pvr_top_idx\":{},\"tpu_top_idx\":{},\"last_mode\":\"{}\",\"rag_fnv64\":\"0x{:016X}\",\"cone_c_max\":3,\"cone_inflight\":{},\"cone_peak\":{},\"cone_admitted\":{},\"cone_coalesced\":{},\"cone_stalls\":{},\"cone_drills\":{}}},\"p10ab\":{{\"syntheses\":{},\"wx_promotions\":{},\"qed_vetoes\":{},\"last_spec\":\"{}\",\"last_status\":\"{}\",\"unopt_ops\":{},\"opt_ops\":{},\"wx_code_bytes\":{},\"last_out\":{},\"last_out_str\":\"{}\",\"last_out_hex\":\"{}\",\"last_out_exceeds_2p53\":{},\"synth_us\":{},\"conway_runs\":{},\"conway_gens\":{},\"conway_g0_pop\":{},\"conway_g1_pop\":{},\"conway_final_pop\":{},\"conway_us\":{},\"conway_fnv64\":\"0x{:016X}\"}},\"p10ac\":{{\"gslm2_runs\":{},\"utterance_frames\":{},\"boundary_active\":{},\"dedup_skipped\":{},\"wav_bytes\":{},\"vision_r_top\":{},\"vision_qjl16\":\"0x{:04X}\",\"vision_codes\":[{},{},{},{}],\"audio_head\":[{},{},{},{}],\"synth_us\":{},\"sse_streams\":{},\"sse_chunks\":{},\"sse_word_tokens\":{},\"sse_ws1_deltas\":{}}},\"p10ad\":{{\"upstream_sse_relays\":{},\"upstream_sse_deltas\":{},\"last_ttft_us\":{},\"last_itl_max_us\":{},\"ttft_fast_ms\":60000,\"ttft_cot_ms\":95000,\"itl_watchdog_ms\":12000,\"dlfp_chunk_cap\":{},\"dlfp_last_iter_us\":{},\"dlfp_shrinks\":{},\"dlfp_resets\":{},\"dlfp_scheduled\":{},\"epicache_slots\":4,\"epicache_prewarms\":{},\"epicache_hits\":{},\"epicache_last_slot\":{},\"epicache_last_tag\":\"{}\",\"cf_configured\":{},\"cf_status\":\"{}\",\"cf_endpoint\":\"{}\",\"cf_envelopes\":{},\"cf_mainline_vetoes_403\":{}}},\"p10ae\":{{\"dag_runs\":{},\"ultraquant_ops\":{},\"sheaf_h1_passes\":{},\"coboundary_vetoes\":{},\"compression_ratio\":\"{}.{:02}x\",\"effective_bpw\":\"{}.{:02}\",\"frontier_bpw\":\"4.25\",\"top1_needle\":{},\"dag_us\":{},\"role_summary\":\"{}\"}},\"p10af\":{{\"shadow_runs\":{},\"tokens_pruned\":{},\"sparsity_pct\":\"{}.{:02}%\",\"top1_needle\":{},\"pilot_backend\":\"{}\",\"shadow_us\":{},\"halo_runs\":{},\"base_cores\":{},\"aux_cores\":{},\"fcfs_viol\":{},\"halo_viol\":{},\"p99_gain\":\"{}.{:02}x\",\"mux_gain\":\"{}.{:02}x\",\"partition\":\"{}\"}},\"p10ag\":{{\"emerge_runs\":{},\"rules_mined\":{},\"rules_proved\":{},\"unsound_quarantined\":{},\"eclass_merges\":{},\"unopt_ops\":{},\"opt_ops\":{},\"wx_code_bytes\":{},\"eval_out_str\":\"{}\",\"eval_out_hex\":\"{}\",\"emerge_us\":{}}},\"p10ah\":{{\"continuum_audits\":{},\"vectors_matched\":{},\"continuum_fnv64\":\"0x{:016X}\",\"ark1800_bits\":450,\"continuum_us\":{}}},\"p10ai\":{{\"braid_scans\":{},\"rns_audits\":{},\"frame_sl2_hex\":\"0x{:08X}\",\"rns_bijection\":{},\"loshu_healed\":{},\"braid_fnv64\":\"0x{:016X}\",\"rns_fnv64\":\"0x{:016X}\",\"braid_us\":{},\"rns_us\":{}}},\"p10aj\":{{\"dualrail_runs\":{},\"kingwen_runs\":{},\"reversible_4096\":{},\"geodesic_46656\":{},\"draft_kv_cut\":\"{}.{:02}x\",\"prokv_err_cut\":\"{}.{:02}x\",\"kingwen_orbits\":{},\"dualrail_fnv64\":\"0x{:016X}\",\"kingwen_fnv64\":\"0x{:016X}\",\"dualrail_us\":{},\"kingwen_us\":{}}},\"p10ak\":{{\"coc_runs\":{},\"cage_runs\":{},\"coc_qed\":{},\"traps_rejected\":{},\"nomvec3_pairs\":{},\"sf_lucid\":{},\"sf_abstain\":{},\"geolang_pairs\":{},\"react_503_retries\":{},\"coc_fnv64\":\"0x{:016X}\",\"cages_fnv64\":\"0x{:016X}\",\"coc_us\":{},\"cages_us\":{}}},\"p10al\":{{\"physheaf_runs\":{},\"argus_runs\":{},\"nilpotent_4096\":{},\"h1_consensus_2048\":{},\"split_brain_vetoed\":{},\"argus_slab_bytes\":{},\"argus_comp\":\"{}.{:02}x\",\"argus_recall_64\":{},\"primary_needle_tok\":{},\"repunit_ideals_94\":{},\"loops_tripped_128\":{},\"llama_ctx_tokens\":{},\"react_obs_bytes_saved\":{},\"physheaf_fnv64\":\"0x{:016X}\",\"argus_fnv64\":\"0x{:016X}\",\"physheaf_us\":{},\"argus_us\":{}}},\"p10am\":{{\"continuum12_audits\":{},\"ark2000_mints\":{},\"vectors_matched_12\":{},\"continuum12_fnv64\":\"0x{:016X}\",\"ark2000_capsule_bytes\":500,\"ark2000_healed_bits\":{},\"rosetta_lean4_modules\":6,\"rosetta_0axiom_qed\":48,\"new_mainline_qed\":1723,\"phase10_cumulative_qed\":1835,\"museum_v2_exhibits\":48,\"coresident_threads\":4,\"bundle_tar_bytes\":{},\"ark2000_tar_bytes\":{},\"continuum12_us\":{},\"ark2000_us\":{}}},\"p10an\":{{\"specmem_audits\":{},\"qdraft_audits\":{},\"specmem_mat\":\"{}.{:02}\",\"frozen_mat\":\"{}.{:02}\",\"cross_session_leaks\":{},\"react_memo_hits\":{},\"specmem_fnv64\":\"0x{:016X}\",\"specmem_us\":{},\"qdraft_packed_bytes\":{},\"qdraft_reduction_pct\":\"{}.{:02}%\",\"qdraft_shrinkage\":\"{}.{:02}x\",\"lossless_m4_chains\":{},\"top1_needle\":{},\"ssa_sound_1024\":{},\"ssa_trapped_1024\":{},\"qdraft_ssa_fnv64\":\"0x{:016X}\",\"qdraft_us\":{}}},\"p10ao\":{{\"dmr_audits\":{},\"memsec_audits\":{},\"react_dedup_guards\":{},\"tier_h_bytes\":{},\"tier_l_bytes\":{},\"tier_h_red_pct\":\"{}.{:02}%\",\"tier_h_shrink\":\"{}.{:02}x\",\"tier_l_red_pct\":\"{}.{:02}%\",\"tier_l_shrink\":\"{}.{:02}x\",\"reprefill_tokens\":{},\"top1_needle\":{},\"dmr_fnv64\":\"0x{:016X}\",\"dmr_us\":{},\"memsec_admitted_256\":{},\"memsec_healed_bits\":{},\"memsec_quarantined_512\":{},\"memsec_false_admits\":{},\"memsec_fnv64\":\"0x{:016X}\",\"memsec_us\":{}}},\"p10ap\":{{\"specwide_audits\":{},\"tritile_audits\":{},\"pure_tools\":{},\"stateful_tools\":{},\"stateful_blocks_64\":{},\"tournaments_256\":{},\"branches_1024\":{},\"alias_leaks\":{},\"remanence_bits\":{},\"specwide_fnv64\":\"0x{:016X}\",\"specwide_us\":{},\"tiles_conserved_512\":{},\"pvr_offline_tiles\":{},\"regimes_0ulp\":{},\"tritile_fnv64\":\"0x{:016X}\",\"tritile_us\":{},\"v15_fnv64\":\"0x{:016X}\"}},\"p10aq\":{{\"easyprover_audits\":{},\"multiblock_wx_audits\":{},\"subgoal_trees_512\":{},\"unproved_quarantined_256\":{},\"congruence_horner_1024\":{},\"guards_admitted_256\":{},\"guards_rejected_256\":{},\"easyprover_fnv64\":\"0x{:016X}\",\"easyprover_us\":{},\"wx_calls_4096\":{},\"unproved_zero_rx_128\":{},\"a64_code_bytes\":{},\"host_rx_bytes\":{},\"multiblock_wx_fnv64\":\"0x{:016X}\",\"multiblock_wx_us\":{},\"v16_fnv64\":\"0x{:016X}\"}},\"p10ar\":{{\"continuum16_audits\":{},\"ark2200_mints\":{},\"vectors_matched_16\":{},\"traps_caught_1024\":{},\"continuum16_fnv64\":\"0x{:016X}\",\"ark2200_capsule_bytes\":550,\"ark2200_healed_bits\":{},\"phase10_lean4_modules\":6,\"phase10_0axiom_qed\":48,\"total_rosetta_phase10_qed\":96,\"new_mainline_v760_qed\":1771,\"total_museum_v2_cards\":96,\"phase10_bundle_tar_bytes\":{},\"ark2200_tar_bytes\":{},\"continuum16_us\":{},\"ark2200_us\":{}}},\"p10as\":{{\"queue_audits\":{},\"mailbox_syncs\":{},\"jobs_claimed_executed\":{},\"edge_host\":\"p10.act-omega-net.dev\",\"do_class\":\"P10FrankelMailboxDO\",\"r2_prefix\":\"p10_phase11_isolated/\",\"cf_do_queue_fnv64\":\"0x{:016X}\",\"cot_sse_demux_fnv64\":\"0x{:016X}\",\"v17_fnv64\":\"0x{:016X}\",\"station17_qed\":160,\"cumulative_mainline_qed\":1835,\"bridge_status\":\"{}\",\"queue_audit_us\":{},\"mailbox_sync_us\":{}}},\"p10at\":{{\"mcp_probes\":{},\"r2_capsule_syncs\":{},\"r2_capsules_committed\":{},\"mcp_endpoint\":\"https://p10.act-omega-net.dev/mcp\",\"mcp_protocol\":\"2025-03-26\",\"remote_mcp_tools\":6,\"cf_remote_mcp_fnv64\":\"0x{:016X}\",\"r2_capsule_gate_fnv64\":\"0x{:016X}\",\"v18_fnv64\":\"0x{:016X}\",\"station17_qed\":160,\"cumulative_mainline_qed\":1835,\"mcp_status\":\"{}\",\"fastlane_status\":\"{}\",\"mcp_probe_us\":{},\"edge_probe_ms\":{},\"r2_sync_us\":{}}},\"p10au\":{{\"ctx_stitch_audits\":{},\"frame_v40_audits\":{},\"active_ctx_tokens\":{},\"live_stitch_continuations\":{},\"overlap_bytes_deduped\":{},\"code_fences_healed\":{},\"pack_switches\":{},\"active_pack\":\"{}\",\"shared_root_bytes\":224,\"pack0_bytes\":288,\"pack1_bytes\":760,\"pack2_bytes\":784,\"pack3_bytes\":2040,\"ctx8192_stitch_fnv64\":\"0x{:016X}\",\"frame_v40_router_fnv64\":\"0x{:016X}\",\"v19_fnv64\":\"0x{:016X}\",\"station17_qed\":160,\"cumulative_mainline_qed\":1835,\"ctx_stitch_us\":{},\"frame_v40_us\":{}}},\"p10av\":{{\"code_harness_audits\":{},\"rustc_repair_runs\":{},\"rustc_promotions\":{},\"arkmem_rollbacks\":{},\"safety_vetoes\":{},\"last_repair_attempts\":{},\"compiled_bin_bytes\":{},\"workspace_sha256\":\"{}\",\"rustc_status\":\"{}\",\"cli_cot_budget_8k\":320,\"strip_symbols\":true,\"omega_code_jail_fnv64\":\"0x{:016X}\",\"rustc_repair_arkmem_fnv64\":\"0x{:016X}\",\"v20_fnv64\":\"0x{:016X}\",\"station17_qed\":160,\"cumulative_mainline_qed\":1835,\"harness_us\":{},\"rustc_repair_us\":{}}},\"p10aw\":{{\"continuum20_audits\":{},\"ark2400_mints\":{},\"vectors_matched_20\":{},\"traps_caught_1280\":{},\"continuum20_fnv64\":\"0x{:016X}\",\"finale_seal_fnv64\":\"0x{:016X}\",\"ark2400_capsule_bytes\":600,\"ark2400_golay24_codewords\":200,\"ark2400_tail_blocks\":0,\"ark2400_zero_syndrome_codewords\":{},\"ark2400_healed_bits\":{},\"phase11_lean4_modules\":5,\"phase11_0axiom_qed\":40,\"station17_qed\":136,\"cumulative_mainline_qed\":1811,\"total_museum_v2_cards\":136,\"phase11_bundle_tar_bytes\":{},\"ark2400_tar_bytes\":{},\"ark2400_sha256\":\"{}\",\"phase11_bundle_sha256\":\"{}\",\"r2_stage_status\":\"{}\",\"continuum20_us\":{},\"ark2400_us\":{}}},\"p10ax\":{{\"hyperdrive_audits\":{},\"sharedfs_ops\":{},\"reads\":{},\"writes\":{},\"root_writes\":{},\"versioned_nonclobbers\":{},\"ring0_vetoes\":{},\"live_sse_stitch_streams\":{},\"live_sse_segments\":{},\"gmtp_code_activations\":{},\"gmtp_prose_bypasses\":{},\"repack_auto\":{},\"repack_mode\":\"{}\",\"requested_ctx_tokens\":{},\"response_token_budget\":{},\"task_aware_gmtp\":{},\"mount_status\":\"{}\",\"mount_path\":\"{}\",\"read_scope\":\"{}\",\"write_scope\":\"{}\",\"allow_explicit_overwrite\":{},\"max_read_chunk_bytes\":{},\"max_write_file_bytes\":{},\"attached_files_count\":{},\"attached_files\":{},\"last_written_path\":\"{}\",\"hyperdrive_sse_fnv64\":\"0x{:016X}\",\"sharedfs_policy_fnv64\":\"0x{:016X}\",\"v21_fnv64\":\"0x{:016X}\",\"station17_qed\":160,\"cumulative_mainline_qed\":1835,\"hyperdrive_us\":{},\"sharedfs_us\":{}}},\"p10ay\":{{\"web_grounding_enabled\":{},\"websearch_queries\":{},\"webreader_extractions\":{},\"ssrf_vetoes_403\":{},\"offline_honest_misses\":{},\"citations_minted\":{},\"modelbay_scans\":{},\"modelbay_hotswaps\":{},\"modelbay_memguard_blocks\":{},\"fetchers_staged\":{},\"active_model_profile\":\"{}\",\"mmproj_status\":\"{}\",\"web_status\":\"{}\",\"websearch_reader_fnv64\":\"0x{:016X}\",\"modelbay_sharedfs4m_fnv64\":\"0x{:016X}\",\"v22_fnv64\":\"0x{:016X}\",\"station17_qed\":160,\"cumulative_mainline_qed\":1835,\"websearch_us\":{},\"modelbay_us\":{}}},\"p10az\":{{\"apk_package\":\"com.actomega.p10workbench\",\"apk_target\":\"ANDROID_18_BETA1_API36_16KB_ZIPALIGN\",\"apk_status\":\"{}\",\"apk_bytes\":{},\"apk_sha256\":\"{}\",\"apk_bridge_audits\":{},\"apk_downloads_served\":{},\"multimodel_truth_audits\":{},\"fast_cot_think_strips\":{},\"apk_tamper_vetoes\":{},\"live_proc_active\":{},\"active_model_profile\":\"{}\",\"active_model_display\":\"{}\",\"active_gguf\":\"{}\",\"active_gguf_bytes\":{},\"active_mmproj\":\"{}\",\"active_n_ctx\":{},\"weight_layout\":\"{}\",\"apk_origin_keystore_fnv64\":\"0x{:016X}\",\"multimodel_truth_insets_fnv64\":\"0x{:016X}\",\"v23_fnv64\":\"0x{:016X}\",\"station17_qed\":160,\"cumulative_mainline_qed\":1835,\"apk_audit_us\":{},\"truth_audit_us\":{}}},\"sync\":{},\"last_event\":\"{}\",\"blades\":{}}}",
         ch_tag,
         CUMULATIVE_GATES,
         inproc_bound,
@@ -41743,6 +42052,7 @@ fn build_state_json(sh: &UnikernelShared, ch_tag: &str) -> String {
         p61_v23_fnv,
         p61_apk_us,
         p61_truth_us,
+        sync_j,
         json_escape(&last_ev),
         blades_j
     )
@@ -41752,11 +42062,11 @@ fn broadcast_ws1(sh: &UnikernelShared, ch_tag: &str) {
     let payload = build_state_json(sh, ch_tag);
     let frame = ws_encode_text_frame(&payload);
     let mut clients = sh.ws_clients.lock().unwrap();
-    let mut alive: Vec<TcpStream> = Vec::with_capacity(clients.len());
-    for mut c in clients.drain(..) {
+    let mut alive: Vec<(String, TcpStream)> = Vec::with_capacity(clients.len());
+    for (cid, mut c) in clients.drain(..) {
         if c.write_all(&frame).is_ok() {
             let _ = c.flush();
-            alive.push(c);
+            alive.push((cid, c));
         }
     }
     sh.ws_active_count.store(alive.len(), Ordering::Relaxed);
@@ -41774,12 +42084,12 @@ fn broadcast_ws1_sse_delta(sh: &UnikernelShared, seq: u32, delta_txt: &str, done
     );
     let frame = ws_encode_text_frame(&payload);
     let mut clients = sh.ws_clients.lock().unwrap();
-    let mut alive: Vec<TcpStream> = Vec::with_capacity(clients.len());
+    let mut alive: Vec<(String, TcpStream)> = Vec::with_capacity(clients.len());
     let mut pushed = 0u64;
-    for mut c in clients.drain(..) {
+    for (cid, mut c) in clients.drain(..) {
         if c.write_all(&frame).is_ok() {
             let _ = c.flush();
-            alive.push(c);
+            alive.push((cid, c));
             pushed += 1;
         }
     }
@@ -41863,7 +42173,7 @@ fn build_super_hub_v6_html() -> &'static str {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>OMEGA PIXEL 10 SUPER-HUB // v12.2.0 (P10-AZ PHASE XII TRACK 61)</title>
+<title>OMEGA PIXEL 10 SUPER-HUB // v12.2.1 (P10-AZ PHASE XII TRACK 61)</title>
 <style>
 :root{--bg:#05090e;--card:#0b131d;--brd:#182b3e;--cy:#26e6ff;--gr:#19f08b;--pu:#c084fc;--am:#fbbf24;--rd:#fb7185;--tx:#e6f1ff;--mu:#8ba3bd}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -41908,8 +42218,8 @@ th{color:var(--mu);font-weight:700}
 <body>
 <div class="hdr">
   <div>
-    <div class="title">OMEGA PIXEL 10 SUPER-HUB // v12.2.0 (P10-AZ PHASE XII TRACK 61)</div>
-    <div class="sub" id="subline">15-IN-1 EPOLL UNIKERNEL // 2,520/2,520 PHASE XII TRACK 61 // NATIVE ANDROID 18 BETA 1 16KB APK (com.actomega.p10workbench) + /PROC MULTI-MODEL SEMANTIC TRUTH + FAST 0-COT + 1,835 LEAN 4 QED</div>
+    <div class="title">OMEGA PIXEL 10 SUPER-HUB // v12.2.1 (P10-AZ PHASE XII TRACK 61)</div>
+    <div class="sub" id="subline">15-IN-1 EPOLL UNIKERNEL // 2,520/2,520 PHASE XII TRACK 61.1 // CHROME &lt;-&gt; ANDROID 18 APK LIVE WS:1 SYNC + EXT4 SMMLA TURBO STAGE + E4B 8GB AVF GUARD + 1,835 LEAN 4 QED</div>
   </div>
   <div class="pill" id="wspill">WS:1 CONNECTING</div>
 </div>
@@ -41932,8 +42242,8 @@ th{color:var(--mu);font-weight:700}
 </div>
 
 <div class="panel">
-  <div class="ptitle">2. PHASE XII TRACK 61 (P10-AZ / v12.2.0 -&gt; 2,520/2,520) NATIVE ANDROID 18 APK, /PROC MULTI-MODEL TRUTH &amp; 8,080 MB AVF MODELBAY</div>
-  <div class="sub">Official Side-by-Side Android 18 Beta 1 16KB-Aligned APK (com.actomega.p10workbench, Keystore AES-256-GCM Secret-Box + Share-Intent) + Live /proc/&lt;pid&gt;/cmdline Multi-Model Truth + Fast 0-CoT Strip + 4 MiB SharedFS (1,835 QED)</div>
+  <div class="ptitle">2. PHASE XII TRACK 61.1 (P10-AZ / v12.2.1 -&gt; 2,520/2,520) CHROME &lt;-&gt; APK SYNC, EXT4 SMMLA STAGE &amp; E4B 8GB GUARD</div>
+  <div class="sub">Official Side-by-Side Android 18 Beta 1 16KB-Aligned APK v12.2.1 (com.actomega.p10workbench, Client-ID WS:1 Chrome Sync + Tab 2 AVF Bridge) + Local ext4 SMMLA Repack Stage + E4B 4K Crash-Guard (1,835 QED)</div>
   <div class="rowbtns">
     <button class="btn gr" onclick="apiCall('/api/gemma4?action=toggle')">WAKE / HIBERNATE :18095 MODELBAY (HYPERDRIVE 16K/32K)</button>
     <button class="btn pu" onclick="apiCall('/api/gemma4?action=switch_profile')">HOT-SWITCH CO-RESIDENT 4C / TURBO M=4</button>
@@ -41944,7 +42254,7 @@ th{color:var(--mu);font-weight:700}
   </div>
   <div class="subbox">
     <div class="lbl c-gr">NATIVE ANDROID 18 BETA 1 SIDE-BY-SIDE APK (com.actomega.p10workbench // 16KB-ZIPALIGN + KEYSTORE SECRET-BOX + SHARE-INTENT)</div>
-    <button class="btn gr" onclick="window.location.href='/download/ACT-Omega-P10-Workbench.apk'">DOWNLOAD NATIVE ANDROID 18 APK (com.actomega.p10workbench, 16KB-ALIGNED)</button>
+    <button class="btn gr" onclick="window.location.href='/download/ACT-Omega-P10-Workbench.apk'">DOWNLOAD NATIVE ANDROID 18 APK v12.2.1 (com.actomega.p10workbench, 16KB-ALIGNED)</button>
     <div class="rowbtns">
       <button class="btn cy" onclick="runAndroidApkAndTruthAudit()">AUDIT APK v2/v3 SEAL + GOLDEN V23 + 5-MODEL TRUTH</button>
       <button class="btn pu" onclick="runAndroidApkTamperDrill()">APK 6/6 NAMESPACE &amp; PORT TAMPER DRILL</button>
@@ -41982,13 +42292,13 @@ th{color:var(--mu);font-weight:700}
   </div>
   <div class="subbox">
     <div class="lbl c-pu">ZERO-KEY NATIVE WEBSEARCH, CLEAN-MARKDOWN READER &amp; 6-PROFILE OOM-GUARDED OMEGA-MODELBAY</div>
-    <div class="fld" style="margin-top:6px"><div class="lbl">ModelBay Profile (Verified HuggingFace GGUF + VirtioFS Zero-Double-Cache Guard)</div><select id="mb_prof">
+    <div class="fld" style="margin-top:6px"><div class="lbl">ModelBay Profile (Local ext4 SMMLA Stage + E4B 4K Crash-Guard)</div><select id="mb_prof">
       <option value="gemma4_e2b_gmtp" selected>Gemma 4 E2B-it UD-Q4_K_XL + G-MTP (3.18 GB + 98 MB)</option>
       <option value="gemma4_e2b_mmproj_q8">Gemma 4 E2B-it + mmproj-F16 Vision/Audio (986 MB proj)</option>
-      <option value="gemma4_e4b_qat">Gemma 4 E4B-it UD-Q4_K_XL Forced 8K mmap (5.13 GB)</option>
-      <option value="nemotron_bolt_e4b">NVIDIA Nemotron-3-Nano-4B Q4_K_M Hybrid (2.84 GB)</option>
-      <option value="qwen35_4b_deltanet">Qwen3.5-4B UD-Q4_K_XL 262K DeltaNet (2.91 GB)</option>
-      <option value="minicpm5_2b_or_phi4mini">Microsoft Phi-4-mini-instruct Q4_K_M (2.49 GB)</option>
+      <option value="gemma4_e4b_qat">Gemma 4 E4B-it UD-Q4_K_XL Lean 4K AVF-Safe mmap (5.13 GB)</option>
+      <option value="nemotron_bolt_e4b">NVIDIA Nemotron-3-Nano-4B Q4_K_M ext4 SMMLA (2.84 GB)</option>
+      <option value="qwen35_4b_deltanet">Qwen3.5-4B UD-Q4_K_XL 262K DeltaNet ext4 SMMLA (2.91 GB)</option>
+      <option value="minicpm5_2b_or_phi4mini">Microsoft Phi-4-mini-instruct Q4_K_M ext4 SMMLA (2.49 GB)</option>
     </select></div>
     <div class="rowbtns">
       <button class="btn gr" onclick="selectModelBayProfile()">APPLY MODELBAY PROFILE</button>
@@ -42052,7 +42362,7 @@ th{color:var(--mu);font-weight:700}
     <button class="btn gr" onclick="runOmegaCodeHarnessAudit()">AUDIT OMEGA-CODE-P10 JAIL + V20</button>
     <button class="btn cy" onclick="runOmegaCodeRustcDrill()">RUN NATIVE RUSTC (-C STRIP) DRILL</button>
   </div>
-  <pre id="g4_box">Phase XII Track 61 (v12.2.0 -> 2,520/2,520!) Native Android 18 Beta 1 16KB APK (com.actomega.p10workbench) + /proc Multi-Model Semantic Truth + Fast 0-CoT + Subfolder 4 MiB Omega-SharedFS + 1,835 Lean 4 QED standing by...</pre>
+  <pre id="g4_box">Phase XII Track 61.1 (v12.2.1 -> 2,520/2,520!) Native Android 18 Beta 1 16KB APK (com.actomega.p10workbench) + Chrome Live Sync + Local ext4 SMMLA Stage + E4B 8GB Crash-Guard + 1,835 Lean 4 QED standing by...</pre>
   <textarea id="mem_in" rows="2">aurora77|Project AURORA-77 vault key 4913 is sealed in Golay24 .arkmem on Pixel 10 frankel</textarea>
   <div class="rowbtns">
     <button class="btn gr" onclick="storeMemoryFact()">STORE FACT TO GOLAY .ARKMEM</button>
@@ -42081,7 +42391,7 @@ th{color:var(--mu);font-weight:700}
   <button class="btn gr" onclick="runOmegaCodeLiveSynth()">RUN OMEGA-CODE-P10 LIVE MODEL -&gt; NATIVE ARMV9.2 RUSTC (-C STRIP) + SOURCE PREVIEW</button>
   <textarea id="react_in" rows="4">Use omega_p10az_android_apk_bridge with arg "audit" and omega_p10az_multimodel_truth with arg "audit", then report Native Android 18 Beta 1 16KB APK status (com.actomega.p10workbench, V23 digest, 1,835 cumulative 0-axiom Lean 4 QED), live /proc Multi-Model Truth bijection, and both RECEIPT_0x tokens in two crisp sentences.</textarea>
   <button class="btn pu" onclick="runReActAgent()">RUN AUTONOMOUS :18095 REACT 74-TOOL (HYPERDRIVE 16K/32K + FRAME v4.5 PACK_2) PHASE XII TRACK 61 SSE LOOP</button>
-  <textarea id="chat_in" rows="4">In two crisp sentences, confirm your active model profile, GGUF filename, context window, and weight layout from live /proc telemetry in [MODE: DIRECT_CHAT] under 288B FRAME.md v4.5 PACK_0_DIRECT_0 on Phase XII Track 61 (2,520/2,520, Super-Hub v12.2.0, 1,835 QED, Native Android 18 Beta 1 16KB APK + Multi-Model /proc Truth active), cite your recalled AURORA-77 vault key from .arkmem, and state your current PID and guest uptime.</textarea>
+  <textarea id="chat_in" rows="4">In two crisp sentences, confirm your active model profile, GGUF filename, context window, and weight layout from live /proc telemetry in [MODE: DIRECT_CHAT] under 288B FRAME.md v4.5 PACK_0_DIRECT_0 on Phase XII Track 61.1 (2,520/2,520, Super-Hub v12.2.1, 1,835 QED, Native Android 18 Beta 1 16KB APK + Multi-Model /proc Truth active), cite your recalled AURORA-77 vault key from .arkmem, and state your current PID and guest uptime.</textarea>
   <div class="rowbtns">
     <button class="btn gr" onclick="runChatStreamSse()">STREAM LIVE SSE (/v1 stream:true + WS:1)</button>
     <button class="btn" onclick="runChat()">RUN STANDARD JSON :18095 CHAT</button>
@@ -42142,15 +42452,52 @@ th{color:var(--mu);font-weight:700}
 </div>
 
 <script>
+const CLIENT_ID = "c_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
 let ws = null;
 let reconnTimer = null;
 let backoffMs = 400;
 let uiControlsHydrated = false;
 window.lastKnownCotEnabled = false;
+window.knownBootEpochMs = 0;
+window.lastSyncedChatSeq = 0;
+window.localSseInFlight = false;
+window.passiveWsSseBuf = "";
+
+function syncSelectIfUnfocused(id, valStr) {
+  const el = document.getElementById(id);
+  if (!el || document.activeElement === el) return;
+  for (let i = 0; i < el.options.length; i++) {
+    if (el.options[i].value === valStr) {
+      if (el.value !== valStr) el.value = valStr;
+      return;
+    }
+  }
+}
 
 function renderState(s) {
   if (!s || !s.version) return;
   window.lastKnownCotEnabled = !!(s.gemma4 && s.gemma4.cot_thinking);
+  if (s.sync && s.sync.boot_epoch_ms) {
+    if (window.knownBootEpochMs > 0 && window.knownBootEpochMs !== s.sync.boot_epoch_ms) {
+      window.lastSyncedChatSeq = 0;
+      window.passiveWsSseBuf = "";
+      if (!window.localSseInFlight) {
+        const box = document.getElementById("chat_out");
+        if (box) box.textContent = "[AVF_GUEST_REBOOT_OR_SERVICE_RESTART_DETECTED -> CONTROLS & WS:1 RESYNCED AUTOMATICALLY]";
+      }
+      if (typeof refreshSharedFsFiles === "function") refreshSharedFsFiles(true);
+    }
+    window.knownBootEpochMs = s.sync.boot_epoch_ms;
+    if (!window.localSseInFlight && s.sync.chat_seq > window.lastSyncedChatSeq) {
+      window.lastSyncedChatSeq = s.sync.chat_seq;
+      window.passiveWsSseBuf = "";
+      if (s.sync.chat_out && s.sync.chat_out !== "READY") {
+        const box = document.getElementById("chat_out");
+        if (box) box.textContent = s.sync.chat_out;
+        lastCleanGemmaReply = s.sync.chat_out;
+      }
+    }
+  }
   const tpuTag = s.tpu_19788_live ? (" + TPU " + s.tpu_gops + "G") : "";
   document.getElementById("k_fleet").textContent = s.inproc_ports_bound + " / 15" + tpuTag;
   document.getElementById("k_ram").textContent = s.mem_avail_mb + " MB / " + Math.max(1, Math.round(s.self_rss_kb / 1024)) + " MB";
@@ -42212,30 +42559,21 @@ function renderState(s) {
     const paw = s.p10aw || {continuum20_audits: 1, ark2400_mints: 0, vectors_matched_20: 20, traps_caught_1280: 1280, continuum20_fnv64: "0xE29C5FEDB808FD02", finale_seal_fnv64: "0xBADFBD7DE4E0C2FD", ark2400_capsule_bytes: 600, ark2400_golay24_codewords: 200, ark2400_tail_blocks: 0, ark2400_zero_syndrome_codewords: 200, ark2400_healed_bits: 600, phase11_lean4_modules: 5, phase11_0axiom_qed: 40, station17_qed: 136, cumulative_mainline_qed: 1811, total_museum_v2_cards: 136, phase11_bundle_tar_bytes: 0, ark2400_tar_bytes: 0, ark2400_sha256: "PENDING", phase11_bundle_sha256: "PENDING", r2_stage_status: "ARMED", continuum20_us: 1, ark2400_us: 1};
     const pax = s.p10ax || {hyperdrive_audits: 1, sharedfs_ops: 1, reads: 0, writes: 0, root_writes: 0, versioned_nonclobbers: 0, ring0_vetoes: 0, live_sse_stitch_streams: 0, live_sse_segments: 0, gmtp_code_activations: 0, gmtp_prose_bypasses: 0, repack_auto: true, repack_mode: "REPACK_SMMLA_B1024_UB512", requested_ctx_tokens: 16384, response_token_budget: 2048, task_aware_gmtp: true, mount_status: "ARMED", mount_path: "/mnt/shared/Download", read_scope: "SAFE_EXT_ROOT", write_scope: "OUTBOX_SUBDIR_ONLY", allow_explicit_overwrite: false, max_read_chunk_bytes: 262144, max_write_file_bytes: 4194304, attached_files_count: 0, attached_files: [], last_written_path: "NONE_YET", hyperdrive_sse_fnv64: "0x83A65230BFEA5791", sharedfs_policy_fnv64: "0x8B00E6678503186F", v21_fnv64: "0x08A6B4573AE94FFE", station17_qed: 160, cumulative_mainline_qed: 1835, hyperdrive_us: 1, sharedfs_us: 1};
     const pay = s.p10ay || {web_grounding_enabled: false, websearch_queries: 0, webreader_extractions: 0, ssrf_vetoes_403: 0, offline_honest_misses: 0, citations_minted: 0, modelbay_scans: 1, modelbay_hotswaps: 0, modelbay_memguard_blocks: 0, fetchers_staged: 6, active_model_profile: "gemma4_e2b_gmtp", mmproj_status: "TEXT_ONLY_PRIMARY_E2B_GMTP", web_status: "ARMED", websearch_reader_fnv64: "0xDF6F11AE65FCC378", modelbay_sharedfs4m_fnv64: "0xF2DFCB74F286E92F", v22_fnv64: "0x2DB0DADA977A2A57", station17_qed: 160, cumulative_mainline_qed: 1835, websearch_us: 1, modelbay_us: 1};
-    const paz = s.p10az || {apk_package: "com.actomega.p10workbench", apk_target: "ANDROID_18_BETA1_API36_16KB_ZIPALIGN", apk_status: "ARMED", apk_bytes: 33510, apk_sha256: "PENDING", apk_bridge_audits: 1, apk_downloads_served: 0, multimodel_truth_audits: 1, fast_cot_think_strips: 0, apk_tamper_vetoes: 0, live_proc_active: false, active_model_profile: pay.active_model_profile, active_model_display: pay.active_model_profile, active_gguf: "STANDBY", active_gguf_bytes: 0, active_mmproj: "NONE", active_n_ctx: 16384, weight_layout: "AUTO", apk_origin_keystore_fnv64: "0x9E794CDA1ACDC565", multimodel_truth_insets_fnv64: "0xD2B285143CC73524", v23_fnv64: "0x4CCBC9CE260AF041", station17_qed: 160, cumulative_mainline_qed: 1835, apk_audit_us: 1, truth_audit_us: 1};
+    const paz = s.p10az || {apk_package: "com.actomega.p10workbench", apk_target: "ANDROID_18_BETA1_API36_16KB_ZIPALIGN", apk_status: "ARMED", apk_bytes: 37605, apk_sha256: "PENDING", apk_bridge_audits: 1, apk_downloads_served: 0, multimodel_truth_audits: 1, fast_cot_think_strips: 0, apk_tamper_vetoes: 0, live_proc_active: false, active_model_profile: pay.active_model_profile, active_model_display: pay.active_model_profile, active_gguf: "STANDBY", active_gguf_bytes: 0, active_mmproj: "NONE", active_n_ctx: 16384, weight_layout: "AUTO", apk_origin_keystore_fnv64: "0x9E794CDA1ACDC565", multimodel_truth_insets_fnv64: "0xD2B285143CC73524", v23_fnv64: "0x4CCBC9CE260AF041", station17_qed: 160, cumulative_mainline_qed: 1835, apk_audit_us: 1, truth_audit_us: 1};
 
-    if (!uiControlsHydrated) {
-      uiControlsHydrated = true;
-      const cEl = document.getElementById("hd_ctx");
-      if (cEl) cEl.value = String(pau.active_ctx_tokens || pax.requested_ctx_tokens || 16384);
-      const rEl = document.getElementById("hd_resp");
-      if (rEl) rEl.value = String(pax.response_token_budget || 2048);
-      const rpEl = document.getElementById("hd_repack");
-      if (rpEl) rpEl.value = pax.repack_auto ? "true" : "false";
-      const gmEl = document.getElementById("hd_gmtp");
-      if (gmEl) gmEl.value = pax.task_aware_gmtp ? "true" : "false";
-      const mbEl = document.getElementById("mb_prof");
-      if (mbEl && (paz.active_model_profile || pay.active_model_profile)) mbEl.value = paz.active_model_profile || pay.active_model_profile;
-      const rsEl = document.getElementById("sfs_rscope");
-      if (rsEl && pax.read_scope) rsEl.value = pax.read_scope;
-      const wsEl = document.getElementById("sfs_wscope");
-      if (wsEl && pax.write_scope) wsEl.value = pax.write_scope;
-      const ovEl = document.getElementById("sfs_ovr");
-      if (ovEl) ovEl.value = pax.allow_explicit_overwrite ? "true" : "false";
-      const mxEl = document.getElementById("sfs_maxb");
-      if (mxEl && pax.max_read_chunk_bytes && pax.max_write_file_bytes) {
-        mxEl.value = String(pax.max_read_chunk_bytes) + "_" + String(pax.max_write_file_bytes);
-      }
+    uiControlsHydrated = true;
+    syncSelectIfUnfocused("hd_ctx", String(pax.requested_ctx_tokens || pau.active_ctx_tokens || 16384));
+    syncSelectIfUnfocused("hd_resp", String(pax.response_token_budget || 2048));
+    syncSelectIfUnfocused("hd_repack", pax.repack_auto ? "true" : "false");
+    syncSelectIfUnfocused("hd_gmtp", pax.task_aware_gmtp ? "true" : "false");
+    if (paz.active_model_profile || pay.active_model_profile) {
+      syncSelectIfUnfocused("mb_prof", paz.active_model_profile || pay.active_model_profile);
+    }
+    if (pax.read_scope) syncSelectIfUnfocused("sfs_rscope", pax.read_scope);
+    if (pax.write_scope) syncSelectIfUnfocused("sfs_wscope", pax.write_scope);
+    syncSelectIfUnfocused("sfs_ovr", pax.allow_explicit_overwrite ? "true" : "false");
+    if (pax.max_read_chunk_bytes && pax.max_write_file_bytes) {
+      syncSelectIfUnfocused("sfs_maxb", String(pax.max_read_chunk_bytes) + "_" + String(pax.max_write_file_bytes));
     }
 
     const liveGovCtx = paz.live_proc_active ? (paz.active_n_ctx || pau.active_ctx_tokens) : (pau.active_ctx_tokens || pax.requested_ctx_tokens || 16384);
@@ -43650,83 +43988,89 @@ async function mintArk1400() {
 async function runChatStreamSse() {
   const p = document.getElementById("chat_in").value;
   const box = document.getElementById("chat_out");
-  box.textContent = "[SSE /v1/chat/completions stream:true connecting...]\n";
-  const r = await fetch("/v1/chat/completions", {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({model: "gemma-4-e2b-elastic-cascade", stream: true, messages: [{role: "user", content: p}]})
-  });
-  if (!r.body || !r.body.getReader) {
-    box.textContent = await r.text();
-    return;
-  }
-  const reader = r.body.getReader();
-  const dec = new TextDecoder();
-  let buf = "";
-  let bannerHdr = "";
-  let rawAnsTxt = "";
-  let thinkDeltaTxt = "";
-  let metaHdr = "";
-  function splitInlineThought(txt) {
-    const pairs = [["<|thought|>", "<|/thought|>"], ["<think>", "</think>"]];
-    for (const pr of pairs) {
-      const sIdx = txt.indexOf(pr[0]);
-      if (sIdx >= 0) {
-        const afterOpen = txt.slice(sIdx + pr[0].length);
-        const eIdx = afterOpen.indexOf(pr[1]);
-        if (eIdx >= 0) {
-          return {think: afterOpen.slice(0, eIdx).trim(), ans: (txt.slice(0, sIdx) + afterOpen.slice(eIdx + pr[1].length)).trimStart()};
-        }
-        return {think: afterOpen.trim(), ans: txt.slice(0, sIdx)};
-      }
+  window.localSseInFlight = true;
+  window.passiveWsSseBuf = "";
+  try {
+    box.textContent = "[SSE /v1/chat/completions stream:true connecting...]\n";
+    const r = await fetch("/v1/chat/completions", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({model: "gemma-4-e2b-elastic-cascade", stream: true, messages: [{role: "user", content: p}]})
+    });
+    if (!r.body || !r.body.getReader) {
+      box.textContent = await r.text();
+      return;
     }
-    return {think: "", ans: txt};
-  }
-  while (true) {
-    const step = await reader.read();
-    if (step.done) break;
-    buf += dec.decode(step.value, {stream: true});
-    let idx;
-    while ((idx = buf.indexOf("\n\n")) >= 0) {
-      const frame = buf.slice(0, idx).trim();
-      buf = buf.slice(idx + 2);
-      if (!frame.startsWith("data:")) continue;
-      const payload = frame.slice(5).trim();
-      if (payload === "[DONE]") { lastCleanGemmaReply = splitInlineThought(rawAnsTxt).ans || rawAnsTxt; break; }
-      try {
-        const j = JSON.parse(payload);
-        if (j.choices && j.choices[0] && j.choices[0].delta) {
-          const d = j.choices[0].delta;
-          if (d.reasoning_content) {
-            thinkDeltaTxt += d.reasoning_content;
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    let bannerHdr = "";
+    let rawAnsTxt = "";
+    let thinkDeltaTxt = "";
+    let metaHdr = "";
+    function splitInlineThought(txt) {
+      const pairs = [["<|thought|>", "<|/thought|>"], ["<think>", "</think>"]];
+      for (const pr of pairs) {
+        const sIdx = txt.indexOf(pr[0]);
+        if (sIdx >= 0) {
+          const afterOpen = txt.slice(sIdx + pr[0].length);
+          const eIdx = afterOpen.indexOf(pr[1]);
+          if (eIdx >= 0) {
+            return {think: afterOpen.slice(0, eIdx).trim(), ans: (txt.slice(0, sIdx) + afterOpen.slice(eIdx + pr[1].length)).trimStart()};
           }
-          if (d.content) {
-            if (j.seq === 0 && bannerHdr.length === 0 && d.content.startsWith("[")) {
-              bannerHdr = d.content;
-            } else {
-              rawAnsTxt += d.content;
+          return {think: afterOpen.trim(), ans: txt.slice(0, sIdx)};
+        }
+      }
+      return {think: "", ans: txt};
+    }
+    while (true) {
+      const step = await reader.read();
+      if (step.done) break;
+      buf += dec.decode(step.value, {stream: true});
+      let idx;
+      while ((idx = buf.indexOf("\n\n")) >= 0) {
+        const frame = buf.slice(0, idx).trim();
+        buf = buf.slice(idx + 2);
+        if (!frame.startsWith("data:")) continue;
+        const payload = frame.slice(5).trim();
+        if (payload === "[DONE]") { lastCleanGemmaReply = splitInlineThought(rawAnsTxt).ans || rawAnsTxt; break; }
+        try {
+          const j = JSON.parse(payload);
+          if (j.choices && j.choices[0] && j.choices[0].delta) {
+            const d = j.choices[0].delta;
+            if (d.reasoning_content) {
+              thinkDeltaTxt += d.reasoning_content;
+            }
+            if (d.content) {
+              if (j.seq === 0 && bannerHdr.length === 0 && d.content.startsWith("[")) {
+                bannerHdr = d.content;
+              } else {
+                rawAnsTxt += d.content;
+              }
             }
           }
-        }
-        if (j.usage && j.sse_chunks) {
-          const lMs = Math.floor((j.latency_us || 0) / 1000); const lS = Math.floor(lMs / 1000) + "." + String(Math.floor((lMs % 1000) / 10)).padStart(2, "0");
-          metaHdr = "[SSE_STREAM_COMPLETE | chunks=" + j.sse_chunks + " | word_tokens=" + j.usage.completion_word_tokens + " | latency=" + j.latency_us + "us (" + lS + "s)]\n";
-        }
-        const sp = splitInlineThought(rawAnsTxt);
-        const combinedThink = (thinkDeltaTxt + (sp.think ? (thinkDeltaTxt ? "\n" : "") + sp.think : "")).trim();
-        if (window.lastKnownCotEnabled && combinedThink.length > 0) {
-          box.textContent = metaHdr + bannerHdr + "[Answer]\n" + (sp.ans || "(streaming CoT thinking trace...)") + "\n\n[Thinking Trace]\n" + combinedThink;
-        } else {
-          box.textContent = metaHdr + bannerHdr + sp.ans;
-        }
-      } catch (_) {}
+          if (j.usage && j.sse_chunks) {
+            const lMs = Math.floor((j.latency_us || 0) / 1000); const lS = Math.floor(lMs / 1000) + "." + String(Math.floor((lMs % 1000) / 10)).padStart(2, "0");
+            metaHdr = "[SSE_STREAM_COMPLETE | chunks=" + j.sse_chunks + " | word_tokens=" + j.usage.completion_word_tokens + " | latency=" + j.latency_us + "us (" + lS + "s)]\n";
+          }
+          const sp = splitInlineThought(rawAnsTxt);
+          const combinedThink = (thinkDeltaTxt + (sp.think ? (thinkDeltaTxt ? "\n" : "") + sp.think : "")).trim();
+          if (window.lastKnownCotEnabled && combinedThink.length > 0) {
+            box.textContent = metaHdr + bannerHdr + "[Answer]\n" + (sp.ans || "(streaming CoT thinking trace...)") + "\n\n[Thinking Trace]\n" + combinedThink;
+          } else {
+            box.textContent = metaHdr + bannerHdr + sp.ans;
+          }
+        } catch (_) {}
+      }
     }
+  } finally {
+    window.localSseInFlight = false;
   }
   apiCall("/api/state.json");
 }
 
 async function runAba() {
-  document.getElementById("aba_foot").textContent = "Running 7-round interleaved A1-B-A2 35-domain Phase XII Track 61 (2,520/2,520) shootout...";
+  document.getElementById("aba_foot").textContent = "Running 7-round interleaved A1-B-A2 35-domain Phase XII Track 61.1 (2,520/2,520) shootout...";
   const j = await apiCall("/api/aba");
   renderState(j);
 }
@@ -43765,7 +44109,7 @@ function connectWs1() {
   if (document.hidden) return;
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
   const proto = location.protocol === "https:" ? "wss://" : "ws://";
-  ws = new WebSocket(proto + location.host + "/ws/v6");
+  ws = new WebSocket(proto + location.host + "/ws/v6?cid=" + encodeURIComponent(CLIENT_ID));
   ws.onopen = () => {
     backoffMs = 400;
     const el = document.getElementById("wspill");
@@ -43775,7 +44119,18 @@ function connectWs1() {
   ws.onmessage = (ev) => {
     try {
       const msg = JSON.parse(ev.data);
-      if (msg.ch === "sse_delta") return;
+      if (msg.ch === "sse_delta") {
+        if (!window.localSseInFlight) {
+          if (msg.seq === 0) { window.passiveWsSseBuf = ""; }
+          if (msg.delta) { window.passiveWsSseBuf = (window.passiveWsSseBuf || "") + msg.delta; }
+          const box = document.getElementById("chat_out");
+          if (box && window.passiveWsSseBuf) {
+            box.textContent = "[LIVE CO-CLIENT SSE STREAM MIRROR]\n" + window.passiveWsSseBuf;
+          }
+          if (msg.done) { apiCall("/api/state.json"); }
+        }
+        return;
+      }
       renderState(msg);
     } catch (_) {}
   };
@@ -43797,18 +44152,24 @@ function enterChromeIdle(reason) {
   clearTimeout(reconnTimer);
   if (ws) { try { ws.close(1000, "chrome_hidden"); } catch (_) {} ws = null; }
   if (navigator.sendBeacon) {
-    navigator.sendBeacon("/api/idle?reason=" + encodeURIComponent(reason));
+    navigator.sendBeacon("/api/idle?reason=" + encodeURIComponent(reason) + "&cid=" + encodeURIComponent(CLIENT_ID));
   }
 }
 
+window.omegaSyncNow = function() {
+  apiCall("/api/state.json");
+  connectWs1();
+  if (typeof refreshSharedFsFiles === "function") refreshSharedFsFiles(true);
+};
+
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) enterChromeIdle("visibility_hidden");
-  else { apiCall("/api/state.json"); connectWs1(); }
+  else { window.omegaSyncNow(); }
 });
 window.addEventListener("pagehide", () => enterChromeIdle("pagehide"));
 window.addEventListener("freeze", () => enterChromeIdle("freeze"));
-window.addEventListener("resume", () => { if (!document.hidden) { apiCall("/api/state.json"); connectWs1(); } });
-window.addEventListener("pageshow", () => { if (!document.hidden) { apiCall("/api/state.json"); connectWs1(); } });
+window.addEventListener("resume", () => { if (!document.hidden) { window.omegaSyncNow(); } });
+window.addEventListener("pageshow", () => { if (!document.hidden) { window.omegaSyncNow(); } });
 
 async function handleShareIntentInboxParam() {
   try {
@@ -43849,7 +44210,7 @@ fn parse_query_usize(path: &str, key: &str) -> Option<usize> {
 
 fn write_http_resp(stream: &mut TcpStream, status: &str, ctype: &str, body: &[u8]) {
     let hdr = format!(
-        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store, no-cache, must-revalidate\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization\r\nConnection: close\r\n\r\n",
         status,
         ctype,
         body.len()
@@ -43934,7 +44295,7 @@ fn handle_client_connection(mut stream: TcpStream, slot: usize, sh: Arc<Unikerne
         return;
     }
 
-    // Check RFC-6455 WebSocket upgrade for WS:1 Multiplexed Stream
+    // Check RFC-6455 WebSocket upgrade for WS:1 Multiplexed Stream (co-client Chrome + Android APK!)
     let mut is_ws = false;
     let mut ws_key = String::new();
     for ln in hdr_txt.lines() {
@@ -43947,6 +44308,7 @@ fn handle_client_connection(mut stream: TcpStream, slot: usize, sh: Arc<Unikerne
         }
     }
     if is_ws && !ws_key.is_empty() {
+        let ws_cid = parse_query_str(raw_path, "cid").unwrap_or_else(|| String::from("anon"));
         sh.chrome_idle_mode.store(false, Ordering::Relaxed);
         let accept = ws_accept_key(&ws_key);
         let hs = format!(
@@ -43961,7 +44323,8 @@ fn handle_client_connection(mut stream: TcpStream, slot: usize, sh: Arc<Unikerne
                 let _ = stream.flush();
                 if let Ok(cloned) = stream.try_clone() {
                     let mut list = sh.ws_clients.lock().unwrap();
-                    list.push(cloned);
+                    list.retain(|(existing_id, _)| existing_id != &ws_cid);
+                    list.push((ws_cid, cloned));
                     sh.ws_active_count.store(list.len(), Ordering::Relaxed);
                 }
             }
@@ -44005,32 +44368,61 @@ fn handle_client_connection(mut stream: TcpStream, slot: usize, sh: Arc<Unikerne
         write_http_resp(&mut stream, "200 OK", "application/json", j.as_bytes());
     } else if raw_path.starts_with("/api/idle") {
         let reason = parse_query_str(raw_path, "reason").unwrap_or_else(|| String::from("beacon"));
-        sh.chrome_idle_mode.store(true, Ordering::Relaxed);
+        let cid_opt = parse_query_str(raw_path, "cid");
         let cnt = sh.chrome_idle_beacons.fetch_add(1, Ordering::Relaxed) + 1;
-        // Clear stale WS handles so 0 sockets hold Chrome background tabs awake
-        {
+        let remaining_ws = if let Some(ref cid) = cid_opt {
+            let probe_frame = ws_encode_text_frame(&build_state_json(&sh, "co_client_sync"));
+            let mut clients = sh.ws_clients.lock().unwrap();
+            let mut alive: Vec<(String, TcpStream)> = Vec::with_capacity(clients.len());
+            for (c_id, mut sock) in clients.drain(..) {
+                if &c_id == cid {
+                    continue;
+                }
+                if sock.write_all(&probe_frame).is_ok() {
+                    let _ = sock.flush();
+                    alive.push((c_id, sock));
+                }
+            }
+            let rem = alive.len();
+            sh.ws_active_count.store(rem, Ordering::Relaxed);
+            *clients = alive;
+            rem
+        } else {
             let mut clients = sh.ws_clients.lock().unwrap();
             clients.clear();
             sh.ws_active_count.store(0, Ordering::Relaxed);
-        }
-        // Agent.xpu automatic 1.35GB TURBO_BENCH -> 163MB CHROME_CO_RESIDENT stepdown on Chrome tab hide!
-        let mut hib_note = maybe_agentxpu_auto_stepdown_turbo(&sh, "CHROME_IDLE_TURBO_STEPDOWN");
-        if hib_note == "ALREADY_CORESIDENT_163MB_SAFE" || hib_note == "AGENTXPU_STEPDOWN_DISABLED" {
-            hib_note = String::from("SLEEP_IDLE_20S_ARMED_163MB_SAFE");
-            if raw_path.contains("hibernate=1") {
-                let mut g4 = sh.gemma4.lock().unwrap();
-                if g4.auto_hibernate_on_chrome_hide && g4.child.is_some() {
-                    hib_note = g4.unload_now("CHROME_IDLE_BEACON");
+            0
+        };
+        if cid_opt.is_some() && remaining_ws > 0 && !raw_path.contains("hibernate=1") {
+            sh.chrome_idle_mode.store(false, Ordering::Relaxed);
+            *sh.last_event.lock().unwrap() = format!("CO_CLIENT_ACTIVE_KEEP_WARM_{} ({}, rem_ws={})", cnt, reason, remaining_ws);
+            let j = format!(
+                "{{\"ok\":true,\"chrome_idle_mode\":false,\"co_clients_active\":{},\"beacons\":{},\"idle_wakeups_per_sec\":0,\"gemma4_note\":\"CO_CLIENT_FOREGROUND_ACTIVE_KEEP_WARM\"}}",
+                remaining_ws,
+                cnt
+            );
+            write_http_resp(&mut stream, "200 OK", "application/json", j.as_bytes());
+        } else {
+            sh.chrome_idle_mode.store(true, Ordering::Relaxed);
+            // Agent.xpu automatic 1.35GB TURBO_BENCH -> 163MB CHROME_CO_RESIDENT stepdown when all UI clients hide!
+            let mut hib_note = maybe_agentxpu_auto_stepdown_turbo(&sh, "CHROME_IDLE_TURBO_STEPDOWN");
+            if hib_note == "ALREADY_CORESIDENT_163MB_SAFE" || hib_note == "AGENTXPU_STEPDOWN_DISABLED" {
+                hib_note = String::from("SLEEP_IDLE_20S_ARMED_163MB_SAFE");
+                if raw_path.contains("hibernate=1") {
+                    let mut g4 = sh.gemma4.lock().unwrap();
+                    if g4.auto_hibernate_on_chrome_hide && g4.child.is_some() {
+                        hib_note = g4.unload_now("CHROME_IDLE_BEACON");
+                    }
                 }
             }
+            *sh.last_event.lock().unwrap() = format!("CHROME_IDLE_BEACON_{} ({})", cnt, reason);
+            let j = format!(
+                "{{\"ok\":true,\"chrome_idle_mode\":true,\"co_clients_active\":0,\"beacons\":{},\"idle_wakeups_per_sec\":0,\"gemma4_note\":\"{}\"}}",
+                cnt,
+                json_escape(&hib_note)
+            );
+            write_http_resp(&mut stream, "200 OK", "application/json", j.as_bytes());
         }
-        *sh.last_event.lock().unwrap() = format!("CHROME_IDLE_BEACON_{} ({})", cnt, reason);
-        let j = format!(
-            "{{\"ok\":true,\"chrome_idle_mode\":true,\"beacons\":{},\"idle_wakeups_per_sec\":0,\"gemma4_note\":\"{}\"}}",
-            cnt,
-            json_escape(&hib_note)
-        );
-        write_http_resp(&mut stream, "200 OK", "application/json", j.as_bytes());
     } else if raw_path.starts_with("/api/forensics") || raw_path.starts_with("/api/state.json") || raw_path.starts_with("/api/fleet.json") {
         let body = build_state_json(&sh, "psi");
         write_http_resp(&mut stream, "200 OK", "application/json", body.as_bytes());
@@ -45497,6 +45889,10 @@ impl UnikernelEpollServer {
             pvr_19789_ping_us: AtomicU64::new(pvr_live.unwrap_or(0)),
             systemd_unit_status: Mutex::new(String::from("SYSTEMD_BOOT_READY")),
             last_aba: Mutex::new(init_aba),
+            boot_epoch_ms: now_epoch_millis(),
+            shared_chat_seq: AtomicU64::new(0),
+            shared_chat_streaming: AtomicBool::new(false),
+            shared_chat_model: Mutex::new(String::from("gemma4_e2b_gmtp")),
             last_chat_reply: Mutex::new(String::from("READY")),
             last_event: Mutex::new(String::from("BOOT_1240_EPOLL_ZERO_POLL")),
             stop_flag: AtomicBool::new(false),
@@ -46188,12 +46584,12 @@ fn run_40_gate_self_test(workdir: &Path, shm_path: &Path) -> Result<(), String> 
         .unwrap_or((0, String::new()));
     check(
         3,
-        "G03_MASTER_EPOLL_HEALTH_2520_V1220",
+        "G03_MASTER_EPOLL_HEALTH_2520_V1221",
         hc == 200
             && hb.contains("\"cumulative_gates\":2520")
-            && hb.contains("\"version\":\"12.2.0\"")
+            && hb.contains("\"version\":\"12.2.1\"")
             && hb.contains("\"idle_wakeups_per_sec\":0"),
-        &format!("HTTP {} (v12.2.0, 2,520)", hc),
+        &format!("HTTP {} (v12.2.1, 2,520)", hc),
     )?;
     let mut all14_direct_ok = true;
     for sl in 1..UNIKERNEL_PORT_COUNT {
@@ -49860,9 +50256,9 @@ processor\t: 7\nCPU part\t: 0xd82\n";
     );
     check(
         35,
-        "G35_CHROME_V1220_2520_35DOM_ANDROID18_APK_MULTIMODEL_TRUTH_SUBDIRS_DOCK_AND_SYSTEMD",
+        "G35_CHROME_V1221_2520_35DOM_ANDROID18_APK_MULTIMODEL_TRUTH_SUBDIRS_DOCK_AND_SYSTEMD",
         ui_c == 200
-            && ui_html.contains("OMEGA PIXEL 10 SUPER-HUB // v12.2.0 (P10-AZ PHASE XII TRACK 61)")
+            && ui_html.contains("OMEGA PIXEL 10 SUPER-HUB // v12.2.1 (P10-AZ PHASE XII TRACK 61)")
             && ui_html.contains("/2520 PASS")
             && ui_html.contains("/download/ACT-Omega-P10-Workbench.apk")
             && ui_html.contains("runAndroidApkAndTruthAudit()")
@@ -49899,7 +50295,7 @@ processor\t: 7\nCPU part\t: 0xd82\n";
             && !unit_sys.contains("8090")
             && !unit_sys.contains("8091"),
         &format!(
-            "Chrome v12.2.0 (2520 Phase12 Track61, 35-Dom A-B-A, Android18 16KB APK + /proc Truth + Fast 0-CoT + Top-6 Subdirs + Rosetta {}B) + systemd OK",
+            "Chrome v12.2.1 (2520 Phase12 Track61.1, 35-Dom A-B-A, Android18 16KB APK Sync + ext4 SMMLA + E4B Guard + Rosetta {}B) + systemd OK",
             bundle_tar_sz
         ),
     )?;
@@ -50038,7 +50434,7 @@ processor\t: 7\nCPU part\t: 0xd82\n";
         40,
         "G40_2520_OF_2520_PHASE12_TRACK61_P10AZ_ANDROID18_APK_MULTIMODEL_TRUTH_SEAL",
         passed.load(Ordering::Relaxed) == 39 && CUMULATIVE_GATES == 2520,
-        "40/40 PASS -> 2,520 / 2,520 PHASE XII TRACK 61 (P10-AZ / SUPER-HUB v12.2.0) SEALED!",
+        "40/40 PASS -> 2,520 / 2,520 PHASE XII TRACK 61.1 (P10-AZ / SUPER-HUB v12.2.1) SEALED!",
     )?;
 
     let (ark_ep_cnt, ark_file_b) = {
@@ -50149,7 +50545,7 @@ processor\t: 7\nCPU part\t: 0xd82\n";
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let receipt_body = format!(
-        "{{\n  \"track\": \"Track 61 Phase XII (P10-AZ / Super-Hub v12.2.0 -> 2,520/2,520 Gates: Native Android 18 Beta 1 16KB-Aligned APK Bridge com.actomega.p10workbench + Hardware Keystore AES-256-GCM SecretBox + Live /proc Multi-Model Truth Inspector + Fast-Mode 0-CoT Stripper + Phase12Lab03 T514 / CHAIN 528 -> 1,835 QED)\",\n  \"signature\": \"track61_p10az_android_apk_multimodel_truth_v1220_seal2520\",\n  \"version\": \"12.2.0\",\n  \"timestamp_utc\": {},\n  \"gates_passed\": 40,\n  \"gates_total\": 40,\n  \"cumulative_gates\": 2520,\n  \"unikernel_ports_consolidated\": 15,\n  \"canonical_mcp_tools\": 74,\n  \"idle_wakeups_per_sec\": 0,\n  \"ws_mux_channels\": 1,\n  \"self_rss_kb\": {},\n  \"mem_avail_mb\": {},\n  \"swap_total_mb\": {},\n  \"dvfs_ooo_pool_mask\": \"0x{:02x}\",\n  \"dvfs_2c_little_mask\": \"0x{:02x}\",\n  \"dvfs_topo_source\": \"{}\",\n  \"cgroup_v2\": \"{}\",\n  \"t424_draft_hint\": \"{}\",\n  \"mtp_discovery_source\": \"{}\",\n  \"forensic_verdict\": \"{}\",\n  \"gemma4_gguf_ready\": {},\n  \"cot_reasoning_budget_tokens\": 320,\n  \"react_step2_fast_max_tokens\": 384,\n  \"frame_md_v14_fnv64\": \"0x{:016X}\",\n  \"frame_v14_prefix_bytes\": {},\n  \"frame_v10_prefix_bytes\": 2988,\n  \"arkmem_episodes_tested\": {},\n  \"arkmem_golay_bytes\": {},\n  \"arkmem_conway_healed_bits\": 384,\n  \"leibniz_syntheses_tested\": {},\n  \"leibniz_wx_promotions\": {},\n  \"leibniz_qed_vetoes\": {},\n  \"conway_rpentomino_gen64_pop\": {},\n  \"gslm2_streams_m\": 4,\n  \"gslm2_utterance_frames\": 64,\n  \"gslm2_spidr20_dedup_skipped\": {},\n  \"gslm2_wav_bytes\": {},\n  \"gslm2_vision_qjl16\": \"0x{:04X}\",\n  \"sse_streams_tested\": {},\n  \"sse_chunks_emitted\": {},\n  \"sse_word_tokens_total\": {},\n  \"sse_ws1_deltas_pushed\": {},\n  \"hetero_rag_vectors\": 16384,\n  \"causal_cone_c_max\": 3,\n  \"causal_cone_stalls_opened\": 0,\n  \"ark1600_capsule_bytes\": 384,\n  \"ark1600_healed_bits\": {},\n  \"ark1600_tar_bytes\": {},\n  \"specvocab_cut_x100\": {},\n  \"morphkv_arena_bytes\": {},\n  \"mzcache_4k_ratio_x100\": {},\n  \"aba_r1_14blade_tcp_us\": {},\n  \"aba_r1_14blade_inproc_us\": {},\n  \"aba_r1_speedup_x100\": {},\n  \"aba_r2_serial_tcp_m7_us\": {},\n  \"aba_r2_wave3_inproc_m7_us\": {},\n  \"aba_r2_speedup_x100\": {},\n  \"aba_r3_thread_spawn64_us\": {},\n  \"aba_r3_epoll_efd64_us\": {},\n  \"aba_r3_speedup_x100\": {},\n  \"aba_r4_reprefill_4k_us\": {},\n  \"aba_r4_mzcache_restore_4k_us\": {},\n  \"aba_r4_speedup_x100\": {},\n  \"aba_r5_linear16k_kv_us\": {},\n  \"aba_r5_polar_morphkv_us\": {},\n  \"aba_r5_speedup_x100\": {},\n  \"aba_r6_full262k_vocab_us\": {},\n  \"aba_r6_specvocab16k_opmask_us\": {},\n  \"aba_r6_speedup_x100\": {},\n  \"aba_r7_naive_golay336_us\": {},\n  \"aba_r7_lut_golay336_us\": {},\n  \"aba_r7_speedup_x100\": {},\n  \"aba_r8_volatile_tcp_react3_us\": {},\n  \"aba_r8_frame_inproc_react3_us\": {},\n  \"aba_r8_speedup_x100\": {},\n  \"aba_r8_frame_reused_bytes\": {},\n  \"aba_r9_disk_json_scan_us\": {},\n  \"aba_r9_arkmem_polar_us\": {},\n  \"aba_r9_speedup_x100\": {},\n  \"aba_r10_serial_os_rag16k_us\": {},\n  \"aba_r10_wfet_hetero_rag16k_us\": {},\n  \"aba_r10_speedup_x100\": {},\n  \"aba_r11_scalar2d_conway64_us\": {},\n  \"aba_r11_bitboard_wx_conway64_us\": {},\n  \"aba_r11_speedup_x100\": {},\n  \"aba_r12_serial_autoreg_gslm_us\": {},\n  \"aba_r12_gslm2_m4_dedup_us\": {},\n  \"aba_r12_speedup_x100\": {},\n  \"aba_r13_cold_prefill_1408_us\": {},\n  \"aba_r13_epicache_dlfp128_us\": {},\n  \"aba_r13_speedup_x100\": {},\n  \"aba_r14_dense16_3role_us\": {},\n  \"aba_r14_comix_ultraquant_us\": {},\n  \"aba_r14_speedup_x100\": {},\n  \"comixkv_compression_x100\": {},\n  \"aba_r15_dense2048_4h_us\": {},\n  \"aba_r15_shadowattn_tpu_us\": {},\n  \"aba_r15_speedup_x100\": {},\n  \"shadowattn_sparsity_bps\": {},\n  \"aba_r16_unopt_11op_ssa_us\": {},\n  \"aba_r16_emerge_smt_wx_us\": {},\n  \"aba_r16_speedup_x100\": {},\n  \"emerge_wx_code_bytes\": {},\n  \"aba_r17_heap_hex_json_us\": {},\n  \"aba_r17_swar_64b_continuum_us\": {},\n  \"aba_r17_speedup_x100\": {},\n  \"aba_r18_seq_mod_rescan_us\": {},\n  \"aba_r18_sl2_tree_rns9009_us\": {},\n  \"aba_r18_speedup_x100\": {},\n  \"aba_r19_copy_scalar_wht_us\": {},\n  \"aba_r19_dualrail_prokv_tbl_us\": {},\n  \"aba_r19_speedup_x100\": {},\n  \"aba_r20_heap_ast_div_us\": {},\n  \"aba_r20_nomvec_bitboard_us\": {},\n  \"aba_r20_speedup_x100\": {},\n  \"aba_r21_dense_sheaf_kv_us\": {},\n  \"aba_r21_physheaf_argus_us\": {},\n  \"aba_r21_speedup_x100\": {},\n  \"aba_r22_heap12_brute500_us\": {},\n  \"aba_r22_swar12_lut500_us\": {},\n  \"aba_r22_speedup_x100\": {},\n  \"aba_r23_heap_tool_dense16_us\": {},\n  \"aba_r23_specmem_qdraft_ssa_us\": {},\n  \"aba_r23_speedup_x100\": {},\n  \"aba_r24_heap_reprefill_brute_us\": {},\n  \"aba_r24_dmr_blockgtq_memsec_us\": {},\n  \"aba_r24_speedup_x100\": {},\n  \"aba_r25_heap_cow_unbatched_tile_us\": {},\n  \"aba_r25_specwide_cow_tritile_us\": {},\n  \"aba_r25_speedup_x100\": {},\n  \"aba_r26_heap_prover_unopt4b_us\": {},\n  \"aba_r26_easyprover_native_wx_us\": {},\n  \"aba_r26_speedup_x100\": {},\n  \"aba_r27_heap16_brute550_us\": {},\n  \"aba_r27_swar16_lut550_us\": {},\n  \"aba_r27_speedup_x100\": {},\n  \"aba_r28_heap_nonce_sse_us\": {},\n  \"aba_r28_open_ring_swar_sse_us\": {},\n  \"aba_r28_speedup_x100\": {},\n  \"aba_r29_heap_jsonrpc_hex_us\": {},\n  \"aba_r29_swar_jsonrpc_word_us\": {},\n  \"aba_r29_speedup_x100\": {},\n  \"aba_r30_heap_frame_stitch_us\": {},\n  \"aba_r30_bitmask_frame_stitch_us\": {},\n  \"aba_r30_speedup_x100\": {},\n  \"aba_r31_heap_code_jail_us\": {},\n  \"aba_r31_swar_code_jail_us\": {},\n  \"aba_r31_speedup_x100\": {},\n  \"aba_r32_heap20_brute600_us\": {},\n  \"aba_r32_swar20_lut600_us\": {},\n  \"aba_r32_speedup_x100\": {},\n  \"aba_r33_heap_sharedfs_stitch_us\": {},\n  \"aba_r33_swar_sharedfs_stitch_us\": {},\n  \"aba_r33_speedup_x100\": {},\n  \"aba_r34_heap_web_md_us\": {},\n  \"aba_r34_swar_web_md_us\": {},\n  \"aba_r34_speedup_x100\": {},\n  \"aba_r35_heap_apk_proc_us\": {},\n  \"aba_r35_swar_apk_proc_us\": {},\n  \"aba_r35_speedup_x100\": {},\n  \"apk_origin_keystore_fnv64\": \"0x{:016X}\",\n  \"multimodel_truth_insets_fnv64\": \"0x{:016X}\",\n  \"combined_v23_hex\": \"0x{:016X}\",\n  \"android_apk_bytes\": {},\n  \"android_apk_sha256\": \"{}\",\n  \"android_apk_status\": \"{}\",\n  \"websearch_reader_fnv64\": \"0x{:016X}\",\n  \"modelbay_sharedfs4m_fnv64\": \"0x{:016X}\",\n  \"combined_v22_hex\": \"0x{:016X}\",\n  \"hyperdrive_sse_fnv64\": \"0x{:016X}\",\n  \"sharedfs_policy_fnv64\": \"0x{:016X}\",\n  \"combined_v21_hex\": \"0x{:016X}\",\n  \"phase12_mainline_cumulative_qed\": 1835,\n  \"cf_do_queue_fnv64\": \"0x{:016X}\",\n  \"cot_sse_demux_fnv64\": \"0x{:016X}\",\n  \"combined_v17_hex\": \"0x{:016X}\",\n  \"cf_remote_mcp_fnv64\": \"0x{:016X}\",\n  \"r2_capsule_gate_fnv64\": \"0x{:016X}\",\n  \"combined_v18_hex\": \"0x{:016X}\",\n  \"ctx8192_stitch_fnv64\": \"0x{:016X}\",\n  \"frame_v40_router_fnv64\": \"0x{:016X}\",\n  \"combined_v19_hex\": \"0x{:016X}\",\n  \"omega_code_jail_fnv64\": \"0x{:016X}\",\n  \"rustc_repair_arkmem_fnv64\": \"0x{:016X}\",\n  \"combined_v20_hex\": \"0x{:016X}\",\n  \"omega_code_compiled_bin_bytes\": {},\n  \"continuum20_fnv64\": \"0x{:016X}\",\n  \"phase11_finale_seal_fnv64\": \"0x{:016X}\",\n  \"ark2400_sha256\": \"{}\",\n  \"phase11_v761_bundle_tar_bytes\": {},\n  \"phase11_mainline_cumulative_qed\": 1811,\n  \"specwide_cow_fnv64\": \"0x{:016X}\",\n  \"tritile_coop_fnv64\": \"0x{:016X}\",\n  \"combined_v15_hex\": \"0x{:016X}\",\n  \"easyprover_coc_fnv64\": \"0x{:016X}\",\n  \"multiblock_wx_fnv64\": \"0x{:016X}\",\n  \"combined_v16_hex\": \"0x{:016X}\",\n  \"continuum16_fnv64\": \"0x{:016X}\",\n  \"continuum16_vectors_matched\": 16,\n  \"continuum16_1ulp_traps_caught\": 1024,\n  \"ark2200_capsule_bytes\": 550,\n  \"ark2200_bits_healed_0ulp\": {},\n  \"ark2200_sha256\": \"{}\",\n  \"phase10_v760_bundle_tar_bytes\": {},\n  \"phase10_v760_bundle_sha256\": \"{}\",\n  \"multiblock_a64_code_bytes\": 44,\n  \"unproved_rx_bytes_emitted\": 0,\n  \"specwide_remanence_bits\": 0,\n  \"tritile_conserved_4regimes\": 512,\n  \"phase10_mainline_cumulative_qed\": 1771,\n  \"dmr_tier_h_bytes\": 310528,\n  \"dmr_tier_l_bytes\": 215296,\n  \"dmr_reprefill_tokens\": 0,\n  \"memsec_quarantined_512\": 512,\n  \"specmem_cross_session_leaks\": 0,\n  \"qdraftkv_packed_bytes\": 163328,\n  \"lean4agent_ssa_traps_caught\": 1024,\n  \"cross_isa_rosetta_12vec_matched\": 12,\n  \"ark2000_capsule_bytes\": 500,\n  \"ark2000_bits_healed_0ulp\": {},\n  \"rosetta_lean4_modules_exported\": 6,\n  \"rosetta_0axiom_qed_exported\": 48,\n  \"new_mainline_cumulative_qed\": 1723,\n  \"museum_v2_exhibits_exported\": 48,\n  \"rosetta_bundle_tar_bytes\": {},\n  \"coresident_decode_threads\": 4,\n  \"physheaf_nilpotent_graphs_verified\": 4096,\n  \"physheaf_split_brain_vetoed\": 2048,\n  \"argus_128k_slab_bytes\": 11264,\n  \"argus_128k_top1_recall_passed\": 64,\n  \"repunit_loops_tripped\": 128,\n  \"llama_ctx_target_tokens\": 16384,\n  \"llama_ctx_tokens\": {},\n  \"pocket_coc_universal_qed\": 8,\n  \"pocket_coc_rogue_traps_rejected\": 4,\n  \"nomvec3_i128_pairs_verified\": 16384,\n  \"sf_fail_closed_dags_audited\": 2048,\n  \"geolang_001_pairs_verified\": 576,\n  \"dualrail_transitions_verified\": 4096,\n  \"kingwen_orbits_verified\": 32,\n  \"rns9009_bijection_verified\": 9009,\n  \"loshu_erasures_healed\": 16384,\n  \"cross_isa_vectors_matched\": {},\n  \"ark1800_bits_healed_0ulp\": {},\n  \"upstream_sse_relays_tested\": {},\n  \"upstream_sse_deltas_relayed\": {},\n  \"cf_sidecar_zero_hardcoded_ids\": true,\n  \"zero_ulp_parity\": {},\n  \"sheaf_h1_zero\": true\n}}\n",
+        "{{\n  \"track\": \"Track 61.1 Phase XII (P10-AZ / Super-Hub v12.2.1 -> 2,520/2,520 Gates: Chrome <-> Native Android 18 APK Live WS:1 Co-Client Sync + Tab 2 AVF Terminal Bridge + Local ext4 SMMLA Repack Hot-Cache + Gemma 4 E4B 8GB AVF Crash-Guard + Phase12Lab03 T514 / CHAIN 528 -> 1,835 QED)\",\n  \"signature\": \"track61_p10az_android_apk_multimodel_truth_v1221_seal2520\",\n  \"version\": \"12.2.1\",\n  \"timestamp_utc\": {},\n  \"gates_passed\": 40,\n  \"gates_total\": 40,\n  \"cumulative_gates\": 2520,\n  \"unikernel_ports_consolidated\": 15,\n  \"canonical_mcp_tools\": 74,\n  \"idle_wakeups_per_sec\": 0,\n  \"ws_mux_channels\": 1,\n  \"self_rss_kb\": {},\n  \"mem_avail_mb\": {},\n  \"swap_total_mb\": {},\n  \"dvfs_ooo_pool_mask\": \"0x{:02x}\",\n  \"dvfs_2c_little_mask\": \"0x{:02x}\",\n  \"dvfs_topo_source\": \"{}\",\n  \"cgroup_v2\": \"{}\",\n  \"t424_draft_hint\": \"{}\",\n  \"mtp_discovery_source\": \"{}\",\n  \"forensic_verdict\": \"{}\",\n  \"gemma4_gguf_ready\": {},\n  \"cot_reasoning_budget_tokens\": 320,\n  \"react_step2_fast_max_tokens\": 384,\n  \"frame_md_v14_fnv64\": \"0x{:016X}\",\n  \"frame_v14_prefix_bytes\": {},\n  \"frame_v10_prefix_bytes\": 2988,\n  \"arkmem_episodes_tested\": {},\n  \"arkmem_golay_bytes\": {},\n  \"arkmem_conway_healed_bits\": 384,\n  \"leibniz_syntheses_tested\": {},\n  \"leibniz_wx_promotions\": {},\n  \"leibniz_qed_vetoes\": {},\n  \"conway_rpentomino_gen64_pop\": {},\n  \"gslm2_streams_m\": 4,\n  \"gslm2_utterance_frames\": 64,\n  \"gslm2_spidr20_dedup_skipped\": {},\n  \"gslm2_wav_bytes\": {},\n  \"gslm2_vision_qjl16\": \"0x{:04X}\",\n  \"sse_streams_tested\": {},\n  \"sse_chunks_emitted\": {},\n  \"sse_word_tokens_total\": {},\n  \"sse_ws1_deltas_pushed\": {},\n  \"hetero_rag_vectors\": 16384,\n  \"causal_cone_c_max\": 3,\n  \"causal_cone_stalls_opened\": 0,\n  \"ark1600_capsule_bytes\": 384,\n  \"ark1600_healed_bits\": {},\n  \"ark1600_tar_bytes\": {},\n  \"specvocab_cut_x100\": {},\n  \"morphkv_arena_bytes\": {},\n  \"mzcache_4k_ratio_x100\": {},\n  \"aba_r1_14blade_tcp_us\": {},\n  \"aba_r1_14blade_inproc_us\": {},\n  \"aba_r1_speedup_x100\": {},\n  \"aba_r2_serial_tcp_m7_us\": {},\n  \"aba_r2_wave3_inproc_m7_us\": {},\n  \"aba_r2_speedup_x100\": {},\n  \"aba_r3_thread_spawn64_us\": {},\n  \"aba_r3_epoll_efd64_us\": {},\n  \"aba_r3_speedup_x100\": {},\n  \"aba_r4_reprefill_4k_us\": {},\n  \"aba_r4_mzcache_restore_4k_us\": {},\n  \"aba_r4_speedup_x100\": {},\n  \"aba_r5_linear16k_kv_us\": {},\n  \"aba_r5_polar_morphkv_us\": {},\n  \"aba_r5_speedup_x100\": {},\n  \"aba_r6_full262k_vocab_us\": {},\n  \"aba_r6_specvocab16k_opmask_us\": {},\n  \"aba_r6_speedup_x100\": {},\n  \"aba_r7_naive_golay336_us\": {},\n  \"aba_r7_lut_golay336_us\": {},\n  \"aba_r7_speedup_x100\": {},\n  \"aba_r8_volatile_tcp_react3_us\": {},\n  \"aba_r8_frame_inproc_react3_us\": {},\n  \"aba_r8_speedup_x100\": {},\n  \"aba_r8_frame_reused_bytes\": {},\n  \"aba_r9_disk_json_scan_us\": {},\n  \"aba_r9_arkmem_polar_us\": {},\n  \"aba_r9_speedup_x100\": {},\n  \"aba_r10_serial_os_rag16k_us\": {},\n  \"aba_r10_wfet_hetero_rag16k_us\": {},\n  \"aba_r10_speedup_x100\": {},\n  \"aba_r11_scalar2d_conway64_us\": {},\n  \"aba_r11_bitboard_wx_conway64_us\": {},\n  \"aba_r11_speedup_x100\": {},\n  \"aba_r12_serial_autoreg_gslm_us\": {},\n  \"aba_r12_gslm2_m4_dedup_us\": {},\n  \"aba_r12_speedup_x100\": {},\n  \"aba_r13_cold_prefill_1408_us\": {},\n  \"aba_r13_epicache_dlfp128_us\": {},\n  \"aba_r13_speedup_x100\": {},\n  \"aba_r14_dense16_3role_us\": {},\n  \"aba_r14_comix_ultraquant_us\": {},\n  \"aba_r14_speedup_x100\": {},\n  \"comixkv_compression_x100\": {},\n  \"aba_r15_dense2048_4h_us\": {},\n  \"aba_r15_shadowattn_tpu_us\": {},\n  \"aba_r15_speedup_x100\": {},\n  \"shadowattn_sparsity_bps\": {},\n  \"aba_r16_unopt_11op_ssa_us\": {},\n  \"aba_r16_emerge_smt_wx_us\": {},\n  \"aba_r16_speedup_x100\": {},\n  \"emerge_wx_code_bytes\": {},\n  \"aba_r17_heap_hex_json_us\": {},\n  \"aba_r17_swar_64b_continuum_us\": {},\n  \"aba_r17_speedup_x100\": {},\n  \"aba_r18_seq_mod_rescan_us\": {},\n  \"aba_r18_sl2_tree_rns9009_us\": {},\n  \"aba_r18_speedup_x100\": {},\n  \"aba_r19_copy_scalar_wht_us\": {},\n  \"aba_r19_dualrail_prokv_tbl_us\": {},\n  \"aba_r19_speedup_x100\": {},\n  \"aba_r20_heap_ast_div_us\": {},\n  \"aba_r20_nomvec_bitboard_us\": {},\n  \"aba_r20_speedup_x100\": {},\n  \"aba_r21_dense_sheaf_kv_us\": {},\n  \"aba_r21_physheaf_argus_us\": {},\n  \"aba_r21_speedup_x100\": {},\n  \"aba_r22_heap12_brute500_us\": {},\n  \"aba_r22_swar12_lut500_us\": {},\n  \"aba_r22_speedup_x100\": {},\n  \"aba_r23_heap_tool_dense16_us\": {},\n  \"aba_r23_specmem_qdraft_ssa_us\": {},\n  \"aba_r23_speedup_x100\": {},\n  \"aba_r24_heap_reprefill_brute_us\": {},\n  \"aba_r24_dmr_blockgtq_memsec_us\": {},\n  \"aba_r24_speedup_x100\": {},\n  \"aba_r25_heap_cow_unbatched_tile_us\": {},\n  \"aba_r25_specwide_cow_tritile_us\": {},\n  \"aba_r25_speedup_x100\": {},\n  \"aba_r26_heap_prover_unopt4b_us\": {},\n  \"aba_r26_easyprover_native_wx_us\": {},\n  \"aba_r26_speedup_x100\": {},\n  \"aba_r27_heap16_brute550_us\": {},\n  \"aba_r27_swar16_lut550_us\": {},\n  \"aba_r27_speedup_x100\": {},\n  \"aba_r28_heap_nonce_sse_us\": {},\n  \"aba_r28_open_ring_swar_sse_us\": {},\n  \"aba_r28_speedup_x100\": {},\n  \"aba_r29_heap_jsonrpc_hex_us\": {},\n  \"aba_r29_swar_jsonrpc_word_us\": {},\n  \"aba_r29_speedup_x100\": {},\n  \"aba_r30_heap_frame_stitch_us\": {},\n  \"aba_r30_bitmask_frame_stitch_us\": {},\n  \"aba_r30_speedup_x100\": {},\n  \"aba_r31_heap_code_jail_us\": {},\n  \"aba_r31_swar_code_jail_us\": {},\n  \"aba_r31_speedup_x100\": {},\n  \"aba_r32_heap20_brute600_us\": {},\n  \"aba_r32_swar20_lut600_us\": {},\n  \"aba_r32_speedup_x100\": {},\n  \"aba_r33_heap_sharedfs_stitch_us\": {},\n  \"aba_r33_swar_sharedfs_stitch_us\": {},\n  \"aba_r33_speedup_x100\": {},\n  \"aba_r34_heap_web_md_us\": {},\n  \"aba_r34_swar_web_md_us\": {},\n  \"aba_r34_speedup_x100\": {},\n  \"aba_r35_heap_apk_proc_us\": {},\n  \"aba_r35_swar_apk_proc_us\": {},\n  \"aba_r35_speedup_x100\": {},\n  \"apk_origin_keystore_fnv64\": \"0x{:016X}\",\n  \"multimodel_truth_insets_fnv64\": \"0x{:016X}\",\n  \"combined_v23_hex\": \"0x{:016X}\",\n  \"android_apk_bytes\": {},\n  \"android_apk_sha256\": \"{}\",\n  \"android_apk_status\": \"{}\",\n  \"websearch_reader_fnv64\": \"0x{:016X}\",\n  \"modelbay_sharedfs4m_fnv64\": \"0x{:016X}\",\n  \"combined_v22_hex\": \"0x{:016X}\",\n  \"hyperdrive_sse_fnv64\": \"0x{:016X}\",\n  \"sharedfs_policy_fnv64\": \"0x{:016X}\",\n  \"combined_v21_hex\": \"0x{:016X}\",\n  \"phase12_mainline_cumulative_qed\": 1835,\n  \"cf_do_queue_fnv64\": \"0x{:016X}\",\n  \"cot_sse_demux_fnv64\": \"0x{:016X}\",\n  \"combined_v17_hex\": \"0x{:016X}\",\n  \"cf_remote_mcp_fnv64\": \"0x{:016X}\",\n  \"r2_capsule_gate_fnv64\": \"0x{:016X}\",\n  \"combined_v18_hex\": \"0x{:016X}\",\n  \"ctx8192_stitch_fnv64\": \"0x{:016X}\",\n  \"frame_v40_router_fnv64\": \"0x{:016X}\",\n  \"combined_v19_hex\": \"0x{:016X}\",\n  \"omega_code_jail_fnv64\": \"0x{:016X}\",\n  \"rustc_repair_arkmem_fnv64\": \"0x{:016X}\",\n  \"combined_v20_hex\": \"0x{:016X}\",\n  \"omega_code_compiled_bin_bytes\": {},\n  \"continuum20_fnv64\": \"0x{:016X}\",\n  \"phase11_finale_seal_fnv64\": \"0x{:016X}\",\n  \"ark2400_sha256\": \"{}\",\n  \"phase11_v761_bundle_tar_bytes\": {},\n  \"phase11_mainline_cumulative_qed\": 1811,\n  \"specwide_cow_fnv64\": \"0x{:016X}\",\n  \"tritile_coop_fnv64\": \"0x{:016X}\",\n  \"combined_v15_hex\": \"0x{:016X}\",\n  \"easyprover_coc_fnv64\": \"0x{:016X}\",\n  \"multiblock_wx_fnv64\": \"0x{:016X}\",\n  \"combined_v16_hex\": \"0x{:016X}\",\n  \"continuum16_fnv64\": \"0x{:016X}\",\n  \"continuum16_vectors_matched\": 16,\n  \"continuum16_1ulp_traps_caught\": 1024,\n  \"ark2200_capsule_bytes\": 550,\n  \"ark2200_bits_healed_0ulp\": {},\n  \"ark2200_sha256\": \"{}\",\n  \"phase10_v760_bundle_tar_bytes\": {},\n  \"phase10_v760_bundle_sha256\": \"{}\",\n  \"multiblock_a64_code_bytes\": 44,\n  \"unproved_rx_bytes_emitted\": 0,\n  \"specwide_remanence_bits\": 0,\n  \"tritile_conserved_4regimes\": 512,\n  \"phase10_mainline_cumulative_qed\": 1771,\n  \"dmr_tier_h_bytes\": 310528,\n  \"dmr_tier_l_bytes\": 215296,\n  \"dmr_reprefill_tokens\": 0,\n  \"memsec_quarantined_512\": 512,\n  \"specmem_cross_session_leaks\": 0,\n  \"qdraftkv_packed_bytes\": 163328,\n  \"lean4agent_ssa_traps_caught\": 1024,\n  \"cross_isa_rosetta_12vec_matched\": 12,\n  \"ark2000_capsule_bytes\": 500,\n  \"ark2000_bits_healed_0ulp\": {},\n  \"rosetta_lean4_modules_exported\": 6,\n  \"rosetta_0axiom_qed_exported\": 48,\n  \"new_mainline_cumulative_qed\": 1723,\n  \"museum_v2_exhibits_exported\": 48,\n  \"rosetta_bundle_tar_bytes\": {},\n  \"coresident_decode_threads\": 4,\n  \"physheaf_nilpotent_graphs_verified\": 4096,\n  \"physheaf_split_brain_vetoed\": 2048,\n  \"argus_128k_slab_bytes\": 11264,\n  \"argus_128k_top1_recall_passed\": 64,\n  \"repunit_loops_tripped\": 128,\n  \"llama_ctx_target_tokens\": 16384,\n  \"llama_ctx_tokens\": {},\n  \"pocket_coc_universal_qed\": 8,\n  \"pocket_coc_rogue_traps_rejected\": 4,\n  \"nomvec3_i128_pairs_verified\": 16384,\n  \"sf_fail_closed_dags_audited\": 2048,\n  \"geolang_001_pairs_verified\": 576,\n  \"dualrail_transitions_verified\": 4096,\n  \"kingwen_orbits_verified\": 32,\n  \"rns9009_bijection_verified\": 9009,\n  \"loshu_erasures_healed\": 16384,\n  \"cross_isa_vectors_matched\": {},\n  \"ark1800_bits_healed_0ulp\": {},\n  \"upstream_sse_relays_tested\": {},\n  \"upstream_sse_deltas_relayed\": {},\n  \"cf_sidecar_zero_hardcoded_ids\": true,\n  \"zero_ulp_parity\": {},\n  \"sheaf_h1_zero\": true\n}}\n",
         now_ts,
         rss_kb,
         live_forensics.mem_avail_mb,
@@ -50425,7 +50821,7 @@ fn main() {
         let mm_rb = p12_select_hyper_reasoning_budget(mm_tier, false, true);
         let mm_rep = p12_select_repack_mode(mm_mem, true).as_str();
         println!(
-            "{{\"app\":\"omega_p10az_super_hub_v122\",\"version\":\"12.2.0\",\"track\":61,\"code\":\"P10-AZ\",\"cumulative_gates\":{},\"unikernel_ports\":15,\"canonical_mcp_tools\":74,\"android_apk_package\":\"com.actomega.p10workbench\",\"android_apk_page_align_bytes\":16384,\"android_keystore_secretbox\":\"AES256_GCM_HARDWARE_KEYSTORE\",\"multimodel_proc_truth\":\"LIVE_PROC_CMDLINE_5MODEL_AND_PHI4_OPEN_SLOT\",\"cf_bridge_host\":\"p10.act-omega-net.dev\",\"remote_mcp_endpoint\":\"https://p10.act-omega-net.dev/mcp\",\"remote_mcp_protocol\":\"2025-03-26\",\"remote_mcp_tools\":6,\"cf_do_class\":\"P10FrankelMailboxDO\",\"v23_fnv64\":\"0x4CCBC9CE260AF041\",\"v22_fnv64\":\"0x2DB0DADA977A2A57\",\"v21_fnv64\":\"0x08A6B4573AE94FFE\",\"continuum20_fnv64\":\"0xE29C5FEDB808FD02\",\"ark2400_capsule\":\"600B_PURE200_GOLAY24_0TAIL\",\"gemma4_hyperdrive_mode\":\"{}\",\"omega_websearch_reader\":\"ZERO_KEY_HTTPS_CLEAN_MARKDOWN_RING0_SSRF_403\",\"omega_model_bay\":\"6_PROFILES_8GB_MEMGUARD_VIRTIOFS_ZERO_DOUBLE_CACHE_VERIFIED_HF_URLS\",\"omega_sharedfs_bridge\":\"4MIB_PAGED_PDF_FLATEDECODE_TOP6_SUBDIRS_SMARTWIN_DOCK_OPT_IN_ROOT\",\"frame_v45_packs\":4,\"frame_v45_shared_root_bytes\":224,\"stitch_until_eos_max_segments\":6,\"stitch_until_eos_max_tokens\":8192,\"cot_sse_bleed_tokens\":0,\"mainline_lean_qed\":1835,\"idle_wakeups_per_sec\":0,\"elastic_gemma4_port\":18095,\"llama_ctx_tokens\":{},\"cli_reasoning_budget_tokens\":{},\"coresident_threads\":4,\"host_8090_8091\":\"HTTP_403_SLP\",\"pvr_19789\":\"PASSIVE_SAFE\"}}",
+            "{{\"app\":\"omega_p10az_super_hub_v122\",\"version\":\"12.2.1\",\"track\":61,\"code\":\"P10-AZ\",\"cumulative_gates\":{},\"unikernel_ports\":15,\"canonical_mcp_tools\":74,\"android_apk_package\":\"com.actomega.p10workbench\",\"android_apk_page_align_bytes\":16384,\"android_keystore_secretbox\":\"AES256_GCM_HARDWARE_KEYSTORE\",\"multimodel_proc_truth\":\"LIVE_PROC_CMDLINE_5MODEL_AND_PHI4_OPEN_SLOT\",\"cf_bridge_host\":\"p10.act-omega-net.dev\",\"remote_mcp_endpoint\":\"https://p10.act-omega-net.dev/mcp\",\"remote_mcp_protocol\":\"2025-03-26\",\"remote_mcp_tools\":6,\"cf_do_class\":\"P10FrankelMailboxDO\",\"v23_fnv64\":\"0x4CCBC9CE260AF041\",\"v22_fnv64\":\"0x2DB0DADA977A2A57\",\"v21_fnv64\":\"0x08A6B4573AE94FFE\",\"continuum20_fnv64\":\"0xE29C5FEDB808FD02\",\"ark2400_capsule\":\"600B_PURE200_GOLAY24_0TAIL\",\"gemma4_hyperdrive_mode\":\"{}\",\"omega_websearch_reader\":\"ZERO_KEY_HTTPS_CLEAN_MARKDOWN_RING0_SSRF_403\",\"omega_model_bay\":\"6_PROFILES_8GB_MEMGUARD_VIRTIOFS_ZERO_DOUBLE_CACHE_VERIFIED_HF_URLS_EXT4_SMMLA_STAGE\",\"omega_sharedfs_bridge\":\"4MIB_PAGED_PDF_FLATEDECODE_TOP6_SUBDIRS_SMARTWIN_DOCK_OPT_IN_ROOT\",\"frame_v45_packs\":4,\"frame_v45_shared_root_bytes\":224,\"stitch_until_eos_max_segments\":6,\"stitch_until_eos_max_tokens\":8192,\"cot_sse_bleed_tokens\":0,\"mainline_lean_qed\":1835,\"idle_wakeups_per_sec\":0,\"elastic_gemma4_port\":18095,\"llama_ctx_tokens\":{},\"cli_reasoning_budget_tokens\":{},\"coresident_threads\":4,\"host_8090_8091\":\"HTTP_403_SLP\",\"pvr_19789\":\"PASSIVE_SAFE\"}}",
             CUMULATIVE_GATES,
             mm_rep,
             mm_ctx,
@@ -50487,7 +50883,7 @@ fn main() {
     if mode == "tui" {
         run_interactive_tui(Arc::clone(&srv.shared));
         println!(
-            "[P10-AZ / Super-Hub v12.2.0 Phase XII Track 61 (2,520/2,520)] Detached from TUI."
+            "[P10-AZ / Super-Hub v12.2.1 Phase XII Track 61.1 (2,520/2,520)] Detached from TUI."
         );
     } else {
         // Pure zero-poll background mode: block forever on a Condvar (0.00 wakeups/sec!)

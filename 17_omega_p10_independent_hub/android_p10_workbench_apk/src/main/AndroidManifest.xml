@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.actomega.p10workbench"
-    android:versionCode="122"
-    android:versionName="12.2.0-p10az">
+    android:versionCode="123"
+    android:versionName="12.2.1-p10az">
 
     <uses-sdk
         android:minSdkVersion="33"
@@ -10,6 +10,11 @@
 
     <!-- Zero storage/runtime permissions: MediaStore.Downloads handles omega_inbox/ on SDK 29+ -->
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Android 11-18 package visibility so Tab 2 can launch Android Linux Terminal (AVF) in 1 tap -->
+    <queries>
+        <package android:name="com.android.virtualization.terminal" />
+    </queries>
 
     <application
         android:allowBackup="false"

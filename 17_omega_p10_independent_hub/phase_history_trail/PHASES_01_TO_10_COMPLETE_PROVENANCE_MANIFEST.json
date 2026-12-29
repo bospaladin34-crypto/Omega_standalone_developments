@@ -194,13 +194,13 @@
       "sha256": "3cae2adbcf333812cbe9e8276079c38ed38bd548573e228084ce8b5bba5eefe3"
     },
     {
-      "phase": "Phase XII Track 61",
-      "scope": "P10-AZ Official Side-by-Side Android 18 Beta 1 16KB-Aligned Native APK (android_p10_workbench_apk/dist/ACT-Omega-P10-Workbench.apk, com.actomega.p10workbench, 33,510 B, SHA-256 d12feb7c90802012d6f7a4d85653864f30a72250cef9f0ef3487b675046ae719, APK Sig v2+v3, Hardware Android Keystore AES-256-GCM Zero-Echo SecretBox Vault, Edge-to-Edge Display-Cutout + IME Insets, ACTION_SEND Share-to-Gemma -> omega_inbox/) + Live /proc/<pid>/cmdline 5-Model Semantic Truth Inspector (+ Phi-4-mini Open Slot) + Fast-Mode 0-CoT <think>/<|thought|> Stripper + Top-6 Collapsible Subfolder Chips + Model-Neutral Tiered FRAME.md v4.5 (74 Tools <= 2,040 B) + 35-Domain Shootout (R35 = 29.83x) + Phase12Lab03 (T514 / CHAIN 528 -> 160 Station-17 QED -> 1,835 QED) / Super-Hub v12.2.0",
+      "phase": "Phase XII Track 61.1",
+      "scope": "P10-AZ Official Side-by-Side Android 18 Beta 1 16KB-Aligned Native APK v12.2.1-p10az (android_p10_workbench_apk/dist/ACT-Omega-P10-Workbench.apk, com.actomega.p10workbench versionCode=123, 37,605 B, SHA-256 c592cd5ce7135bcc57266b25822c2a555dc09e012ede4ba2414d80d50bc1eed7, APK Sig v2+v3, localhost:8080 Chrome Origin Alignment + Foreground 4s TCP Port Latency Refresh + Tab 2 Pre-Probed Native OLED AVF Terminal & :7681 Port-Forward Bridge + Hardware Android Keystore AES-256-GCM Zero-Echo SecretBox Vault + Edge-to-Edge Display-Cutout + IME Insets + ACTION_SEND Share-to-Gemma -> omega_inbox/) + Client-ID WS:1 Co-Client Sync & Live Passive SSE Delta Mirror + Single-Slot Local ext4 SMMLA --repack Hot-Cache + Gemma 4 E4B (5.13 GB) 8,080 MB AVF Crash-Guard (-c 4096 -b 256 -ub 64 + POSIX_FADV_RANDOM + 5,300 MB Pre-Flight Guard) + Live /proc/<pid>/cmdline 5-Model Semantic Truth Inspector (+ Phi-4-mini Open Slot) + Fast-Mode 0-CoT Stripper + Model-Neutral Tiered FRAME.md v4.5 (74 Tools <= 2,040 B) + 35-Domain Shootout (R35 = 28.25x) + Phase12Lab03 (T514 / CHAIN 528 -> 160 Station-17 QED -> 1,835 QED) / Super-Hub v12.2.1",
       "cumulative_gates": 2520,
-      "status": "SANDBOX_DUAL_ISA_2520_AND_160_LEAN4_0AXIOM_CERTIFIED_STAGED_FOR_FRANKEL",
+      "status": "SANDBOX_DUAL_ISA_2520_AND_160_LEAN4_0AXIOM_CERTIFIED_STAGED_FOR_FRANKEL_PATCH_V1221",
       "file": "super_hub_unikernel/installers/deploy_p10az_android_apk_multimodel_truth_v100.sh",
-      "bytes": 2552756,
-      "sha256": "b31d199e797f54b7e89340f8d563462e1f8ca7f177a0ee8f1d265114b0a19e04"
+      "bytes": 2576374,
+      "sha256": "dd7346a3573f0f2f9175a728d83986a092b6dc9e94c68f527a7a489586bd88a1"
     }
   ],
   "mirrored_specifications_handoffs_and_manuals": [
