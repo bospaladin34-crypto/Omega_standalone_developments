@@ -1,0 +1,59 @@
+{
+  "bundle": "Phase12Lab03_AndroidApkIntentKeystoreOrigin_Museum_v2",
+  "track": "Phase XII Track 61 (P10-AZ / Super-Hub v12.2.0 -> 2,520 / 2,520 Gates)",
+  "tool_allocation": "T514 / CHAIN 528",
+  "lean_module": "Phase12Lab03_AndroidApkIntentKeystoreOrigin.lean",
+  "rust_twin": "phase12_lab03_android_apk_intent_keystore_origin.rs",
+  "permitted_axioms": [],
+  "cumulative_mainline_qed": 1835,
+  "exhibits": [
+    {
+      "id": "PXII-17",
+      "theorem": "pxii17_apk_package_namespace_and_mainline_port_non_collision",
+      "domain": "Side-by-Side Android APK Package Namespace & Mainline Port Non-Collision",
+      "honest_scope": "Proves com.actomega.p10workbench never collides with mainline com.actomega.manifold, unconditionally vetoes access to mainline ports (:8090, :8091, :19789), and permits :19788 strictly in read-only health-probe mode."
+    },
+    {
+      "id": "PXII-18",
+      "theorem": "pxii18_scoped_network_security_config_origin_lattice",
+      "domain": "Scoped NetworkSecurityConfig & WebView Origin Security Lattice",
+      "honest_scope": "Proves cleartext HTTP inside the Workbench WebView is admitted iff targeting loopback (127.0.0.1/localhost) on :8080 or :7681, enforces HTTPS for p10.act-omega-net.dev, and blocks javascript:, file://, mainline hosts, and arbitrary external domains."
+    },
+    {
+      "id": "PXII-19",
+      "theorem": "pxii19_android18_16kb_page_align_and_v2_v3_signature_gate",
+      "domain": "Android 18 Beta 1 16 KB Page-Alignment, v2/v3 APK Signature & Zero-Key-Leak Gate",
+      "honest_scope": "Proves Android 18 Beta 1 APK certification rejects legacy 4 KB alignment, missing v2/v3 signatures, and committed Git keystores, certifying an APK iff 16 KB page alignment (zipalign -P 16 4), v2 + v3 signatures, and ephemeral signing all hold."
+    },
+    {
+      "id": "PXII-20",
+      "theorem": "pxii20_android18_edge_to_edge_window_insets_non_overlap",
+      "domain": "Android 16-18 Mandatory Edge-to-Edge WindowInsets Non-Overlap Invariant",
+      "honest_scope": "Proves applied safe container padding dominates max(statusBarTop, displayCutoutTop) and max(navGestureBottom, imeKeyboardBottom), preventing punch-hole cutout or soft-keyboard overlap across full-screen and split-screen modes."
+    },
+    {
+      "id": "PXII-21",
+      "theorem": "pxii21_action_send_media_store_inbox_sanitizer_and_secret_veto",
+      "domain": "Zero-Permission ACTION_SEND -> MediaStore.Downloads/omega_inbox/ Sanitizer",
+      "honest_scope": "Proves shared intents reject path-traversal/slash names, secret-box extensions (.secret/.key/.p12), and empty or >64 MiB payloads (writing 0 bytes), bounding admitted streams to 1 <= bytes <= maxInboxBytes."
+    },
+    {
+      "id": "PXII-22",
+      "theorem": "pxii22_write_only_android_keystore_aes_gcm_box_opacity",
+      "domain": "Write-Only Android Hardware KeyStore AES-256-GCM Credential Box Opacity",
+      "honest_scope": "Proves the hardware-backed Android KeyStore AES-256-GCM credential box exposes 0 plaintext secret bytes across put, inspect, and clear transitions, projecting exclusively boolean readiness and ciphertext epoch metadata to the UI."
+    },
+    {
+      "id": "PXII-23",
+      "theorem": "pxii23_live_proc_cmdline_multimodel_semantic_identity_soundness",
+      "domain": "Live /proc/<pid>/cmdline Multi-Model Semantic Identity Soundness (Track 60.3 Fold-In)",
+      "honest_scope": "Proves telemetry identity and weight layout (--repack vs --no-repack) derive exclusively from live :18095 /proc/<pid>/cmdline facts when running (or armed ModelBay profile when hibernated), invariant to any stale hardcoded prompt hints."
+    },
+    {
+      "id": "PXII-24",
+      "theorem": "pxii24_ctx_bounded_sharedfs_auto_window_and_fast_zero_cot_strip",
+      "domain": "Context-Bounded SharedFS Auto-Window & Fast-Mode 0-CoT Strip (Track 60.3 Fold-In)",
+      "honest_scope": "Proves auto-windowed SharedFS attachments plus FRAME.md v4.5 telemetry tail never exceed total context capacity across 8K (E4B), 16K, and 32K windows, and Fast Mode enforces reasoning_budget = 0, enable_thinking = false, and 0 emitted <think> bytes."
+    }
+  ]
+}

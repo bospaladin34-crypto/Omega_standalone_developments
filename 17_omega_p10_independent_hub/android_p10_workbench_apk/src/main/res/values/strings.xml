@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Omega P10 Lab</string>
+    <string name="share_to_omega_label">Send to Omega P10 Inbox</string>
+</resources>

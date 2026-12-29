@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Pure geometric Omega arch + P10 Tensor diamond (100% 7-bit ASCII vector) -->
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M30,74h15v-6C37,64 33,56 33,47c0,-12 9,-21 21,-21s21,9 21,21c0,9 -4,17 -12,21v6h15v7H60v-11c5,-3 8,-8 8,-16c0,-8 -6,-14 -14,-14s-14,6 -14,14c0,8 3,13 8,16v11H30v-7z" />
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M54,41l7,7l-7,7l-7,-7z" />
+</vector>
