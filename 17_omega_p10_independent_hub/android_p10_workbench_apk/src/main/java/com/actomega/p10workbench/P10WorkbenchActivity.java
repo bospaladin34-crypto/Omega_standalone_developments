@@ -2,11 +2,8 @@ package com.actomega.p10workbench;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
-import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Color;
@@ -48,10 +45,11 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.InetSocketAddress;
-import java.net.Socket;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -60,51 +58,56 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Station 17 Phase XII Track 61.1 (P10-AZ / Super-Hub v12.2.1 -> 2,520 / 2,520 Gates):
+ * Station 17 Phase XII Track 61.2 (P10-AZ / Super-Hub v12.2.2 -> 2,520 / 2,520 Gates):
  * Official Side-by-Side Android 18 Beta 1-Ready Native Workbench APK (com.actomega.p10workbench).
  *
  * - Zero touches to mainline com.actomega.manifold or mainline ports (:8090/:8091/:19789).
- * - Same-origin localhost:8080 alignment + LOAD_NO_CACHE + foreground 4s TCP probe sync +
- *   instant onResume() omegaSyncNow() bridge so Chrome and APK stay 100% synchronized.
- * - Pre-probed Tab 2 (:7681) OLED AVF Terminal Bridge (eliminates raw ERR_CONNECTION_REFUSED
- *   and offers 1-tap launch into com.android.virtualization.terminal or embedded ttyd :7681).
- * - Zero-permission ACTION_SEND -> MediaStore.Downloads/omega_inbox/ (/mnt/shared/Download/omega_inbox/).
- * - Write-Only AndroidKeyStore AES-256-GCM Zero-Trust Box (PXII-22).
+ * - Crash-Proof Single-Port :8080 AVF Mode:
+ *   1) Eliminates the 4s raw-socket vsock probe storm (:18095/:7681/:19788) so Gemma 4 E4B
+ *      (--sleep-idle-seconds 15) sleeps cleanly without forwarder_host vsock churn.
+ *   2) Pins hubWebView permanently to http://localhost:8080/ so WS:1 never drops across tabs.
+ *   3) Wires Tab 2 (2. TERM :8080) directly to built-in http://localhost:8080/avf_term over
+ *      already-forwarded :8080 (zero extra AVF ports ever toggled on!).
+ *   4) Gives Tab 3 (3. EDGE CLOUD) its own dedicated inspector + separate edgeWebView.
  */
 public final class P10WorkbenchActivity extends Activity {
     private static final String URL_HUB_8080 = "http://localhost:8080/";
-    private static final String URL_TTYD_7681 = "http://localhost:7681/";
+    private static final String URL_AVF_TERM_8080 = "http://localhost:8080/avf_term";
+    private static final String URL_HEALTH_8080 = "http://127.0.0.1:8080/health";
+    private static final String URL_TPU_19788_HEALTH = "http://127.0.0.1:19788/health";
     private static final String URL_EDGE_CLOUD = "https://p10.act-omega-net.dev/";
+    private static final String URL_EDGE_HEALTH = "https://p10.act-omega-net.dev/health";
     private static final String AVF_TERMINAL_PKG = "com.android.virtualization.terminal";
-    private static final String TTYD_EMBED_CMD =
-            "nohup ttyd -W -i 0.0.0.0 -p 7681 bash >/tmp/omega_ttyd_7681.log 2>&1 &";
     private static final int MAX_INBOX_BYTES = 64 * 1024 * 1024;
     private static final int REQ_FILE_CHOOSER = 6101;
-    private static final long FOREGROUND_PROBE_PERIOD_MS = 4000L;
+    private static final long FOREGROUND_HEALTH_PERIOD_MS = 10000L;
 
     private static final int TAB_HUB = 0;
-    private static final int TAB_TTYD = 1;
+    private static final int TAB_TERM = 1;
     private static final int TAB_EDGE = 2;
     private static final int TAB_LAB = 3;
 
     private final ExecutorService ioPool = Executors.newFixedThreadPool(2);
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
-    private final Runnable foregroundProbeTicker = new Runnable() {
+    private final Runnable foregroundHealthTicker = new Runnable() {
         @Override
         public void run() {
             if (!isForegroundActive) {
                 return;
             }
-            refreshLivePortProbes();
-            uiHandler.postDelayed(this, FOREGROUND_PROBE_PERIOD_MS);
+            refreshSinglePort8080Health(false);
+            uiHandler.postDelayed(this, FOREGROUND_HEALTH_PERIOD_MS);
         }
     };
 
     private WebView hubWebView;
-    private WebView ttydWebView;
-    private ScrollView ttydBridgeScrollView;
-    private TextView ttydBridgeStatusText;
-    private boolean ttydLoadedLive = false;
+    private LinearLayout termContainer;
+    private WebView termWebView;
+    private boolean termLoadedLive = false;
+    private ScrollView edgeScrollView;
+    private TextView edgeStatusText;
+    private WebView edgeWebView;
+    private boolean edgeWebViewVisible = false;
     private ScrollView labScrollView;
     private LinearLayout offlineBanner;
     private TextView offlineDetailText;
@@ -132,7 +135,6 @@ public final class P10WorkbenchActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // PXII-20: Android 15-18 enforce Edge-to-Edge natively; opt in explicitly on SDK 33-34
         if (Build.VERSION.SDK_INT < 35) {
             enableEdgeToEdgePre35();
         }
@@ -146,7 +148,7 @@ public final class P10WorkbenchActivity extends Activity {
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, predictiveBackCallback);
 
         switchToTab(TAB_HUB, false);
-        refreshLivePortProbes();
+        refreshSinglePort8080Health(false);
         handleIncomingShareIntent(getIntent());
     }
 
@@ -159,19 +161,19 @@ public final class P10WorkbenchActivity extends Activity {
     protected void onResume() {
         super.onResume();
         isForegroundActive = true;
-        uiHandler.removeCallbacks(foregroundProbeTicker);
-        refreshLivePortProbes();
-        uiHandler.postDelayed(foregroundProbeTicker, FOREGROUND_PROBE_PERIOD_MS);
+        uiHandler.removeCallbacks(foregroundHealthTicker);
+        refreshSinglePort8080Health(false);
+        uiHandler.postDelayed(foregroundHealthTicker, FOREGROUND_HEALTH_PERIOD_MS);
         triggerHubLiveStateSync();
-        if (activeTab == TAB_TTYD && !ttydLoadedLive) {
-            connectOrShowTtydBridge(false);
+        if (activeTab == TAB_TERM && !termLoadedLive) {
+            loadBuiltInAvfTerm(false);
         }
     }
 
     @Override
     protected void onPause() {
         isForegroundActive = false;
-        uiHandler.removeCallbacks(foregroundProbeTicker);
+        uiHandler.removeCallbacks(foregroundHealthTicker);
         super.onPause();
     }
 
@@ -185,7 +187,7 @@ public final class P10WorkbenchActivity extends Activity {
     @Override
     protected void onDestroy() {
         isForegroundActive = false;
-        uiHandler.removeCallbacks(foregroundProbeTicker);
+        uiHandler.removeCallbacks(foregroundHealthTicker);
         if (predictiveBackCallback != null) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(predictiveBackCallback);
         }
@@ -193,14 +195,17 @@ public final class P10WorkbenchActivity extends Activity {
         if (hubWebView != null) {
             hubWebView.destroy();
         }
-        if (ttydWebView != null) {
-            ttydWebView.destroy();
+        if (termWebView != null) {
+            termWebView.destroy();
+        }
+        if (edgeWebView != null) {
+            edgeWebView.destroy();
         }
         super.onDestroy();
     }
 
     private void triggerHubLiveStateSync() {
-        if (hubWebView != null && activeTab == TAB_HUB) {
+        if (hubWebView != null) {
             String cur = hubWebView.getUrl();
             if (cur != null && (cur.startsWith("http://localhost:8080")
                     || cur.startsWith("http://127.0.0.1:8080"))) {
@@ -211,14 +216,21 @@ public final class P10WorkbenchActivity extends Activity {
     }
 
     private void handlePredictiveBack() {
-        if (activeTab == TAB_HUB || activeTab == TAB_EDGE) {
+        if (activeTab == TAB_HUB) {
             if (hubWebView != null && hubWebView.canGoBack()) {
                 hubWebView.goBack();
                 return;
             }
-        } else if (activeTab == TAB_TTYD) {
-            if (ttydLoadedLive && ttydWebView != null && ttydWebView.canGoBack()) {
-                ttydWebView.goBack();
+        } else if (activeTab == TAB_TERM) {
+            if (termWebView != null && termWebView.canGoBack()) {
+                termWebView.goBack();
+                return;
+            }
+            switchToTab(TAB_HUB, false);
+            return;
+        } else if (activeTab == TAB_EDGE) {
+            if (edgeWebViewVisible && edgeWebView != null && edgeWebView.canGoBack()) {
+                edgeWebView.goBack();
                 return;
             }
             switchToTab(TAB_HUB, false);
@@ -248,7 +260,6 @@ public final class P10WorkbenchActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.parseColor("#060A12"));
 
-        // PXII-20: Dominates max(statusBar, displayCutout) and max(navGesture, imeKeyboard)
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             Insets sys = insets.getInsets(
                     WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -259,7 +270,7 @@ public final class P10WorkbenchActivity extends Activity {
             return WindowInsets.CONSUMED;
         });
 
-        // 1. Compact Header Telemetry Bar
+        // 1. Compact Header Telemetry Bar (Single-Port :8080 Zero-Vsock-Churn Mode)
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -269,10 +280,10 @@ public final class P10WorkbenchActivity extends Activity {
         topTelemetryPill = new TextView(this);
         topTelemetryPill.setTextColor(Color.parseColor("#67E8F9"));
         topTelemetryPill.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        topTelemetryPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-        topTelemetryPill.setText(buildCompactOsHeaderText("--", "--", "--", "--"));
+        topTelemetryPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f);
+        topTelemetryPill.setText(buildCompactOsHeaderText("--", "0MB", "--"));
         topTelemetryPill.setOnClickListener(v -> {
-            refreshLivePortProbes();
+            refreshSinglePort8080Health(false);
             triggerHubLiveStateSync();
         });
         LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
@@ -307,28 +318,28 @@ public final class P10WorkbenchActivity extends Activity {
         offlineDetailText = new TextView(this);
         offlineDetailText.setTextColor(Color.parseColor("#FCA5A5"));
         offlineDetailText.setTypeface(Typeface.MONOSPACE);
-        offlineDetailText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        offlineDetailText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f);
         offlineDetailText.setText(
-                "UNMEASURED / AVF VM OFFLINE: Open Android Linux Terminal (AVF) so "
-                        + "omega-super-hub-v6.service binds :8080, then tap SYNC/RELOAD.");
+                "UNMEASURED / AVF VM OFFLINE: Open Android Linux Terminal (AVF) with ONLY port "
+                        + "8080 forwarded (do NOT toggle extra ports), then tap SYNC/RELOAD.");
         offlineBanner.addView(offlineDetailText);
         root.addView(offlineBanner, offLp);
 
-        // 3. Central Multi-Surface Content Stack
+        // 3. Central Multi-Surface Content Stack (hubWebView NEVER leaves localhost:8080!)
         FrameLayout stack = new FrameLayout(this);
-        hubWebView = createConfiguredWebView(true);
-        ttydWebView = createConfiguredWebView(false);
-        ttydWebView.setVisibility(View.GONE);
-        ttydBridgeScrollView = buildTtydBridgeDeck();
-        ttydBridgeScrollView.setVisibility(View.GONE);
+        hubWebView = createConfiguredWebView(TAB_HUB);
+        termContainer = buildTermSurfaceContainer();
+        termContainer.setVisibility(View.GONE);
+        edgeScrollView = buildEdgeCloudInspectorDeck();
+        edgeScrollView.setVisibility(View.GONE);
         labScrollView = buildLabAndKeystoreDeck();
         labScrollView.setVisibility(View.GONE);
 
         FrameLayout.LayoutParams matchLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         stack.addView(hubWebView, matchLp);
-        stack.addView(ttydWebView, matchLp);
-        stack.addView(ttydBridgeScrollView, matchLp);
+        stack.addView(termContainer, matchLp);
+        stack.addView(edgeScrollView, matchLp);
         stack.addView(labScrollView, matchLp);
 
         root.addView(stack, new LinearLayout.LayoutParams(
@@ -341,7 +352,7 @@ public final class P10WorkbenchActivity extends Activity {
         navBar.setPadding(dp(6), dp(6), dp(6), dp(6));
 
         String[] labels = new String[] {
-                "1. HUB :8080", "2. TERM :7681", "3. EDGE CLOUD", "4. LAB / BOX"
+                "1. HUB :8080", "2. TERM :8080", "3. EDGE CLOUD", "4. LAB / BOX"
         };
         for (int i = 0; i < 4; i++) {
             final int tabIdx = i;
@@ -366,6 +377,202 @@ public final class P10WorkbenchActivity extends Activity {
         return root;
     }
 
+    private LinearLayout buildTermSurfaceContainer() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackgroundColor(Color.parseColor("#060A12"));
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(Color.parseColor("#0D1829"));
+        bar.setPadding(dp(8), dp(6), dp(8), dp(6));
+
+        TextView note = new TextView(this);
+        note.setText("SINGLE-PORT :8080 AVF SHELL (Keep ONLY 8080 ON in AVF Settings)");
+        note.setTextColor(Color.parseColor("#34D399"));
+        note.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+        bar.addView(note, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button nativeTermBtn = makeSmallActionButton("Native AVF App", "#064E3B", "#34D399");
+        nativeTermBtn.setOnClickListener(v -> launchAndroidLinuxTerminalApp());
+        bar.addView(nativeTermBtn);
+
+        box.addView(bar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        termWebView = createConfiguredWebView(TAB_TERM);
+        box.addView(termWebView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        return box;
+    }
+
+    private ScrollView buildEdgeCloudInspectorDeck() {
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(Color.parseColor("#060A12"));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(12), dp(12), dp(12), dp(20));
+
+        LinearLayout card = makeCardContainer("#0D1829", "#22D3EE");
+        card.addView(makeSectionTitle(
+                "ISOLATED CLOUDFLARE EDGE BRIDGE (p10.act-omega-net.dev | DO: P10FrankelMailboxDO)"));
+        edgeStatusText = makeMonoBody(
+                "Dedicated Edge Inspector (hubWebView :8080 WS:1 stays 100% live in Tab 1!).\n"
+                        + "Tap 'Probe Edge /health Now' to inspect p10.act-omega-net.dev.");
+        card.addView(edgeStatusText);
+
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = dp(10);
+
+        Button probeEdgeBtn = makeSmallActionButton(
+                "Probe Edge /health Now", "#064E3B", "#34D399");
+        probeEdgeBtn.setOnClickListener(v -> refreshEdgeCloudStatus());
+        btnRow.addView(probeEdgeBtn);
+
+        Button openEdgeWvBtn = makeSmallActionButton(
+                "Toggle Edge WebView (ZT Login)", "#1E293B", "#38BDF8");
+        LinearLayout.LayoutParams wvBtnLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wvBtnLp.leftMargin = dp(8);
+        openEdgeWvBtn.setOnClickListener(v -> toggleDedicatedEdgeWebView());
+        btnRow.addView(openEdgeWvBtn, wvBtnLp);
+
+        card.addView(btnRow, rowLp);
+        col.addView(card, makeCardLp());
+
+        edgeWebView = createConfiguredWebView(TAB_EDGE);
+        edgeWebView.setVisibility(View.GONE);
+        LinearLayout.LayoutParams edgeWvLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(440));
+        col.addView(edgeWebView, edgeWvLp);
+
+        sv.addView(col);
+        return sv;
+    }
+
+    private void toggleDedicatedEdgeWebView() {
+        edgeWebViewVisible = !edgeWebViewVisible;
+        if (edgeWebViewVisible) {
+            edgeWebView.setVisibility(View.VISIBLE);
+            Map<String, String> ztHeaders =
+                    SecretBoxKeystoreVault.buildEdgeHttpsHeadersOrEmpty(this);
+            if (ztHeaders.isEmpty()) {
+                edgeWebView.loadUrl(URL_EDGE_CLOUD);
+            } else {
+                edgeWebView.loadUrl(URL_EDGE_CLOUD, ztHeaders);
+            }
+        } else {
+            edgeWebView.setVisibility(View.GONE);
+        }
+    }
+
+    private void refreshEdgeCloudStatus() {
+        if (edgeStatusText != null) {
+            edgeStatusText.setText("Probing https://p10.act-omega-net.dev/health ...");
+        }
+        ioPool.execute(() -> {
+            long t0 = System.nanoTime();
+            String report;
+            HttpURLConnection conn = null;
+            try {
+                URL u = new URL(URL_EDGE_HEALTH);
+                conn = (HttpURLConnection) u.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(3500);
+                conn.setReadTimeout(3500);
+                Map<String, String> zt = SecretBoxKeystoreVault.buildEdgeHttpsHeadersOrEmpty(this);
+                for (Map.Entry<String, String> e : zt.entrySet()) {
+                    conn.setRequestProperty(e.getKey(), e.getValue());
+                }
+                int code = conn.getResponseCode();
+                long ms = Math.max(1L, (System.nanoTime() - t0) / 1_000_000L);
+                InputStream is = (code >= 200 && code < 400)
+                        ? conn.getInputStream() : conn.getErrorStream();
+                String body = is != null ? readBoundedUtf8(is, 8192) : "";
+                report = "HTTP " + code + " (" + ms + " ms) from " + URL_EDGE_HEALTH + "\n"
+                        + "KeyStore ZT Headers Attached: " + (!zt.isEmpty()) + "\n\n"
+                        + prettyFormatCompactJson(body);
+            } catch (Exception e) {
+                report = "UNMEASURED / EDGE UNREACHABLE: " + e.getClass().getSimpleName()
+                        + ": " + e.getMessage();
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+            final String finalReport = report;
+            uiHandler.post(() -> {
+                if (edgeStatusText != null) {
+                    edgeStatusText.setText(finalReport);
+                }
+            });
+        });
+    }
+
+    private static String prettyFormatCompactJson(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "(empty response)";
+        }
+        StringBuilder sb = new StringBuilder(raw.length() + 128);
+        int indent = 0;
+        boolean inQuote = false;
+        boolean esc = false;
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (esc) {
+                sb.append(c);
+                esc = false;
+                continue;
+            }
+            if (c == '\\' && inQuote) {
+                sb.append(c);
+                esc = true;
+                continue;
+            }
+            if (c == '"') {
+                inQuote = !inQuote;
+                sb.append(c);
+                continue;
+            }
+            if (!inQuote) {
+                if (c == '{' || c == '[') {
+                    sb.append(c).append('\n');
+                    indent++;
+                    appendIndent(sb, indent);
+                    continue;
+                } else if (c == '}' || c == ']') {
+                    sb.append('\n');
+                    indent = Math.max(0, indent - 1);
+                    appendIndent(sb, indent);
+                    sb.append(c);
+                    continue;
+                } else if (c == ',') {
+                    sb.append(",\n");
+                    appendIndent(sb, indent);
+                    continue;
+                } else if (c == ':') {
+                    sb.append(": ");
+                    continue;
+                }
+            }
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    private static void appendIndent(StringBuilder sb, int indent) {
+        for (int i = 0; i < indent; i++) {
+            sb.append("  ");
+        }
+    }
+
     private Button makeSmallActionButton(String text, String fillHex, String borderAndTextHex) {
         Button b = new Button(this);
         b.setAllCaps(false);
@@ -384,11 +591,10 @@ public final class P10WorkbenchActivity extends Activity {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private WebView createConfiguredWebView(final boolean isHubOrEdgeSurface) {
+    private WebView createConfiguredWebView(final int surfaceRole) {
         WebView wv = new WebView(this);
         wv.setBackgroundColor(Color.parseColor("#060A12"));
         WebSettings ws = wv.getSettings();
-        // Required solely for Super-Hub v12.2.1 UI & AVF ttyd xterm.js on PXII-18 allowlisted origins
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
         ws.setCacheMode(WebSettings.LOAD_NO_CACHE);
@@ -396,7 +602,7 @@ public final class P10WorkbenchActivity extends Activity {
         ws.setAllowContentAccess(false);
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        ws.setUserAgentString(ws.getUserAgentString() + " OmegaP10Workbench/12.2.1-p10az");
+        ws.setUserAgentString(ws.getUserAgentString() + " OmegaP10Workbench/12.2.2-p10az");
 
         wv.setWebViewClient(new WebViewClient() {
             @Override
@@ -414,8 +620,12 @@ public final class P10WorkbenchActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                offlineBanner.setVisibility(View.GONE);
-                refreshLivePortProbes();
+                if (surfaceRole == TAB_HUB || surfaceRole == TAB_TERM) {
+                    offlineBanner.setVisibility(View.GONE);
+                }
+                if (surfaceRole == TAB_TERM) {
+                    termLoadedLive = true;
+                }
             }
 
             @Override
@@ -424,18 +634,17 @@ public final class P10WorkbenchActivity extends Activity {
                 if (!request.isForMainFrame()) {
                     return;
                 }
-                if (!isHubOrEdgeSurface) {
-                    ttydLoadedLive = false;
-                    ttydWebView.setVisibility(View.GONE);
-                    if (activeTab == TAB_TTYD) {
-                        ttydBridgeScrollView.setVisibility(View.VISIBLE);
-                    }
+                if (surfaceRole == TAB_EDGE) {
                     return;
                 }
+                if (surfaceRole == TAB_TERM) {
+                    termLoadedLive = false;
+                }
                 offlineDetailText.setText(
-                        "UNMEASURED / ENDPOINT UNREACHABLE (" + request.getUrl() + "): "
+                        "UNMEASURED / :8080 UNREACHABLE (" + request.getUrl() + "): "
                                 + error.getDescription()
-                                + " -- Verify AVF Terminal VM is running, then tap SYNC/RELOAD.");
+                                + " -- Ensure AVF Terminal VM is running with ONLY port 8080 "
+                                + "forwarded, then tap SYNC/RELOAD.");
                 offlineBanner.setVisibility(View.VISIBLE);
             }
         });
@@ -463,24 +672,22 @@ public final class P10WorkbenchActivity extends Activity {
             }
         });
 
-        if (isHubOrEdgeSurface) {
-            wv.setDownloadListener(new DownloadListener() {
-                @Override
-                public void onDownloadStart(
-                        String url, String userAgent, String contentDisposition,
-                        String mimetype, long contentLength) {
-                    try {
-                        Uri u = Uri.parse(url);
-                        if (isAllowedOrigin(u)) {
-                            Intent ext = new Intent(Intent.ACTION_VIEW, u);
-                            startActivity(ext);
-                        }
-                    } catch (Exception ignored) {
-                        // Ignore malformed download target
+        wv.setDownloadListener(new DownloadListener() {
+            @Override
+            public void onDownloadStart(
+                    String url, String userAgent, String contentDisposition,
+                    String mimetype, long contentLength) {
+                try {
+                    Uri u = Uri.parse(url);
+                    if (isAllowedOrigin(u)) {
+                        Intent ext = new Intent(Intent.ACTION_VIEW, u);
+                        startActivity(ext);
                     }
+                } catch (Exception ignored) {
+                    // Ignore malformed download target
                 }
-            });
-        }
+            }
+        });
         return wv;
     }
 
@@ -542,8 +749,8 @@ public final class P10WorkbenchActivity extends Activity {
 
         if (tab == TAB_HUB) {
             hubWebView.setVisibility(View.VISIBLE);
-            ttydWebView.setVisibility(View.GONE);
-            ttydBridgeScrollView.setVisibility(View.GONE);
+            termContainer.setVisibility(View.GONE);
+            edgeScrollView.setVisibility(View.GONE);
             labScrollView.setVisibility(View.GONE);
             String cur = hubWebView.getUrl();
             if (forceReload || cur == null || !cur.startsWith(URL_HUB_8080)) {
@@ -551,134 +758,36 @@ public final class P10WorkbenchActivity extends Activity {
             } else {
                 triggerHubLiveStateSync();
             }
-            refreshLivePortProbes();
-        } else if (tab == TAB_TTYD) {
+        } else if (tab == TAB_TERM) {
             hubWebView.setVisibility(View.GONE);
+            termContainer.setVisibility(View.VISIBLE);
+            edgeScrollView.setVisibility(View.GONE);
             labScrollView.setVisibility(View.GONE);
-            connectOrShowTtydBridge(forceReload);
+            loadBuiltInAvfTerm(forceReload);
         } else if (tab == TAB_EDGE) {
-            hubWebView.setVisibility(View.VISIBLE);
-            ttydWebView.setVisibility(View.GONE);
-            ttydBridgeScrollView.setVisibility(View.GONE);
+            hubWebView.setVisibility(View.GONE);
+            termContainer.setVisibility(View.GONE);
+            edgeScrollView.setVisibility(View.VISIBLE);
             labScrollView.setVisibility(View.GONE);
-            Map<String, String> ztHeaders =
-                    SecretBoxKeystoreVault.buildEdgeHttpsHeadersOrEmpty(this);
-            if (ztHeaders.isEmpty()) {
-                hubWebView.loadUrl(URL_EDGE_CLOUD);
-            } else {
-                hubWebView.loadUrl(URL_EDGE_CLOUD, ztHeaders);
-            }
+            refreshEdgeCloudStatus();
         } else {
             hubWebView.setVisibility(View.GONE);
-            ttydWebView.setVisibility(View.GONE);
-            ttydBridgeScrollView.setVisibility(View.GONE);
+            termContainer.setVisibility(View.GONE);
+            edgeScrollView.setVisibility(View.GONE);
             labScrollView.setVisibility(View.VISIBLE);
             keystoreBadgeText.setText(SecretBoxKeystoreVault.queryWriteOnlyBadgeText(this));
-            refreshLivePortProbes();
+            refreshSinglePort8080Health(false);
         }
     }
 
-    private void connectOrShowTtydBridge(final boolean forceReload) {
-        ioPool.execute(() -> {
-            final String s7681 = probeLoopbackPortMs(7681);
-            final String s8080 = probeLoopbackPortMs(8080);
-            final boolean live = !"OFF".equals(s7681);
-            uiHandler.post(() -> {
-                if (activeTab != TAB_TTYD) {
-                    return;
-                }
-                if (live) {
-                    ttydBridgeScrollView.setVisibility(View.GONE);
-                    ttydWebView.setVisibility(View.VISIBLE);
-                    if (forceReload || !ttydLoadedLive) {
-                        ttydLoadedLive = true;
-                        ttydWebView.loadUrl(URL_TTYD_7681);
-                    }
-                } else {
-                    ttydLoadedLive = false;
-                    ttydWebView.setVisibility(View.GONE);
-                    ttydBridgeScrollView.setVisibility(View.VISIBLE);
-                    if (ttydBridgeStatusText != null) {
-                        ttydBridgeStatusText.setText(
-                                "Live Probe -> 127.0.0.1:7681 is OFF | 127.0.0.1:8080 is "
-                                + ("OFF".equals(s8080) ? "OFF" : ("LIVE (" + s8080 + ")"))
-                                + "\n\nAndroid 16-18 isolates the built-in Linux Terminal app's "
-                                + "internal shell over private VM mTLS rather than 127.0.0.1:7681 "
-                                + "by default.\n"
-                                + "- Option A (Instant): Tap 'Open Android Linux Terminal (AVF)' "
-                                + "below to jump straight to your native Debian 13 terminal.\n"
-                                + "- Option B (Embed Inside Tab 2): Copy & run the 1-line ttyd "
-                                + ":7681 daemon inside AVF and enable port 7681 in Terminal Port "
-                                + "Forwarding, then tap 'Retry :7681 Embed Now'.");
-                    }
-                }
-            });
-        });
-    }
-
-    private ScrollView buildTtydBridgeDeck() {
-        ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(Color.parseColor("#060A12"));
-
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(12), dp(12), dp(12), dp(20));
-
-        LinearLayout card = makeCardContainer("#0D1829", "#22D3EE");
-        card.addView(makeSectionTitle(
-                "AVF DEBIAN 13 TERMINAL BRIDGE (:7681 PORT-FORWARD & NATIVE LAUNCHER)"));
-        ttydBridgeStatusText = makeMonoBody("Probing 127.0.0.1:7681...");
-        card.addView(ttydBridgeStatusText);
-
-        Button openAvfBtn = makeSmallActionButton(
-                "Open Android Linux Terminal App (AVF)", "#064E3B", "#34D399");
-        openAvfBtn.setOnClickListener(v -> launchAndroidLinuxTerminalApp());
-        LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        b1Lp.topMargin = dp(10);
-        card.addView(openAvfBtn, b1Lp);
-
-        TextView cmdBox = makeMonoBody("Optional Embedded Tab 2 Command:\n" + TTYD_EMBED_CMD);
-        cmdBox.setTextColor(Color.parseColor("#67E8F9"));
-        cmdBox.setBackground(roundedBox(
-                Color.parseColor("#04080E"), Color.parseColor("#1E293B"), 6));
-        cmdBox.setPadding(dp(10), dp(8), dp(10), dp(8));
-        LinearLayout.LayoutParams cmdLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cmdLp.topMargin = dp(10);
-        card.addView(cmdBox, cmdLp);
-
-        Button copyCmdBtn = makeSmallActionButton(
-                "Copy 1-Line Embedded ttyd :7681 Command", "#1E293B", "#38BDF8");
-        copyCmdBtn.setOnClickListener(v -> {
-            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("omega_ttyd_7681", TTYD_EMBED_CMD));
-                Toast.makeText(
-                        this,
-                        "Copied ttyd :7681 command! Run in AVF & enable port 7681 forwarding.",
-                        Toast.LENGTH_LONG).show();
-            }
-        });
-        LinearLayout.LayoutParams b2Lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        b2Lp.topMargin = dp(8);
-        card.addView(copyCmdBtn, b2Lp);
-
-        Button retryBtn = makeSmallActionButton(
-                "Retry :7681 Embed Connection Now", "#2E1065", "#C4B5FD");
-        retryBtn.setOnClickListener(v -> {
-            refreshLivePortProbes();
-            connectOrShowTtydBridge(true);
-        });
-        LinearLayout.LayoutParams b3Lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        b3Lp.topMargin = dp(8);
-        card.addView(retryBtn, b3Lp);
-
-        col.addView(card, makeCardLp());
-        sv.addView(col);
-        return sv;
+    private void loadBuiltInAvfTerm(boolean forceReload) {
+        if (termWebView == null) {
+            return;
+        }
+        String cur = termWebView.getUrl();
+        if (forceReload || !termLoadedLive || cur == null || !cur.startsWith(URL_AVF_TERM_8080)) {
+            termWebView.loadUrl(URL_AVF_TERM_8080);
+        }
     }
 
     private void launchAndroidLinuxTerminalApp() {
@@ -706,11 +815,16 @@ public final class P10WorkbenchActivity extends Activity {
     }
 
     private void reloadActiveSurface() {
-        refreshLivePortProbes();
-        if (activeTab == TAB_HUB || activeTab == TAB_EDGE) {
-            switchToTab(activeTab, true);
-        } else if (activeTab == TAB_TTYD) {
-            connectOrShowTtydBridge(true);
+        refreshSinglePort8080Health(activeTab == TAB_LAB);
+        if (activeTab == TAB_HUB) {
+            switchToTab(TAB_HUB, true);
+        } else if (activeTab == TAB_TERM) {
+            loadBuiltInAvfTerm(true);
+        } else if (activeTab == TAB_EDGE) {
+            refreshEdgeCloudStatus();
+            if (edgeWebViewVisible && edgeWebView != null) {
+                edgeWebView.reload();
+            }
         }
     }
 
@@ -739,10 +853,10 @@ public final class P10WorkbenchActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(12), dp(12), dp(12), dp(20));
 
-        // Card 1: Live Android 18 Beta 1 & Tensor G5 Hardware Cert Card
+        // Card 1: Live Android 18 Beta 1 & Single-Port :8080 Crash-Guard Card
         LinearLayout osCard = makeCardContainer("#0D1829", "#22D3EE");
         osCard.addView(makeSectionTitle(
-                "OMEGA P10 WORKBENCH v12.2.1-p10az (SIDE-BY-SIDE ANDROID 18 BETA 1 READY)"));
+                "OMEGA P10 WORKBENCH v12.2.2-p10az (SINGLE-PORT :8080 AVF CRASH-GUARD)"));
         String abis = (Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0)
                 ? String.join(", ", Build.SUPPORTED_ABIS) : "arm64-v8a";
         TextView osBody = makeMonoBody(
@@ -755,23 +869,36 @@ public final class P10WorkbenchActivity extends Activity {
                 + " | Build=" + Build.VERSION.INCREMENTAL + "\n"
                 + "Silicon ABIs : " + abis + "\n"
                 + "16 KB Pages  : CERTIFIED (zipalign -P 16 4 + APK Sig v2/v3 | Golden V23=0x4CCBC9CE260AF041)\n"
-                + "Chrome Sync  : LIVE CLIENT-ID WS:1 COEXISTENCE + SHARED CHAT/CONTROL MIRROR\n"
-                + "Guardrails   : Mainline :8090/:8091/:19789 VETOED | :19788 TPU Read-Only Probe");
+                + "AVF Port Rule: Keep ONLY port 8080 forwarded! Hub, /avf_term, 14 Blades & ModelBay multiplex on :8080\n"
+                + "Guardrails   : Mainline :8090/:8091/:19789 VETOED | 0 raw vsock probes to :18095");
         osCard.addView(osBody);
         col.addView(osCard, makeCardLp());
 
-        // Card 2: Live AVF Local Port Matrix
+        // Card 2: Single-Port :8080 HTTP Health + Optional Manual Host :19788 TPU Check
         LinearLayout portCard = makeCardContainer("#0D1829", "#34D399");
-        portCard.addView(makeSectionTitle("LIVE LOCAL AVF & SILICON TCP PORT PROBES (127.0.0.1)"));
-        portProbeSummaryText = makeMonoBody("Probing 127.0.0.1:{8080, 7681, 18095, 19788}...");
+        portCard.addView(makeSectionTitle("SINGLE-PORT :8080 HEALTH & OPTIONAL HOST :19788 TPU PROBE"));
+        portProbeSummaryText = makeMonoBody("Querying GET http://127.0.0.1:8080/health ...");
         portCard.addView(portProbeSummaryText);
-        Button probeBtn = makeSmallActionButton(
-                "Measure TCP Latency Now", "#064E3B", "#34D399");
-        probeBtn.setOnClickListener(v -> refreshLivePortProbes());
+        LinearLayout probeRow = new LinearLayout(this);
+        probeRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         btnLp.topMargin = dp(8);
-        portCard.addView(probeBtn, btnLp);
+
+        Button probeBtn = makeSmallActionButton(
+                "Refresh :8080 Health", "#064E3B", "#34D399");
+        probeBtn.setOnClickListener(v -> refreshSinglePort8080Health(false));
+        probeRow.addView(probeBtn);
+
+        Button tpuBtn = makeSmallActionButton(
+                "Check Host :19788 TPU (RO)", "#1E293B", "#38BDF8");
+        LinearLayout.LayoutParams tpuLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tpuLp.leftMargin = dp(8);
+        tpuBtn.setOnClickListener(v -> refreshSinglePort8080Health(true));
+        probeRow.addView(tpuBtn, tpuLp);
+
+        portCard.addView(probeRow, btnLp);
         col.addView(portCard, makeCardLp());
 
         // Card 3: Zero-Permission Share-to-Omega-Inbox Receipt
@@ -920,43 +1047,163 @@ public final class P10WorkbenchActivity extends Activity {
                 Toast.LENGTH_SHORT).show();
     }
 
-    private String buildCompactOsHeaderText(String p8080, String p7681, String p18095, String p19788) {
+    private String buildCompactOsHeaderText(String p8080, String g4State, String ramMb) {
         String osTag = "REL".equals(Build.VERSION.CODENAME)
                 ? ("A" + Build.VERSION.RELEASE)
                 : ("A" + Build.VERSION.RELEASE + "/" + Build.VERSION.CODENAME);
-        return "P10 v12.2.1 [" + osTag + " SDK" + Build.VERSION.SDK_INT + "] "
-                + "8080:" + p8080 + " 7681:" + p7681
-                + " 18095:" + p18095 + " 19788:" + p19788;
+        return "P10 v12.2.2 [" + osTag + "] 8080:" + p8080
+                + " LLM:" + g4State + " AVF:" + ramMb;
     }
 
-    private static String probeLoopbackPortMs(int port) {
-        long t0 = System.nanoTime();
-        try (Socket s = new Socket()) {
-            s.connect(new InetSocketAddress("127.0.0.1", port), 250);
-            long ms = Math.max(1L, (System.nanoTime() - t0) / 1_000_000L);
-            return ms + "ms";
-        } catch (Exception e) {
-            return "OFF";
+    private static String readBoundedUtf8(InputStream is, int maxBytes) throws Exception {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(Math.min(maxBytes, 1024));
+        byte[] buf = new byte[1024];
+        int total = 0;
+        int n;
+        while ((n = is.read(buf)) > 0) {
+            int take = Math.min(n, maxBytes - total);
+            if (take > 0) {
+                bos.write(buf, 0, take);
+                total += take;
+            }
+            if (total >= maxBytes) {
+                break;
+            }
         }
+        return new String(bos.toByteArray(), StandardCharsets.UTF_8);
     }
 
-    private void refreshLivePortProbes() {
+    private static String extractJsonFieldSimple(String json, String key) {
+        if (json == null || key == null) {
+            return "";
+        }
+        String needle = "\"" + key + "\":";
+        int p = json.indexOf(needle);
+        if (p < 0) {
+            return "";
+        }
+        int v = p + needle.length();
+        while (v < json.length() && json.charAt(v) == ' ') {
+            v++;
+        }
+        if (v >= json.length()) {
+            return "";
+        }
+        if (json.charAt(v) == '"') {
+            int e = json.indexOf('"', v + 1);
+            return e > v ? json.substring(v + 1, e) : "";
+        }
+        int e = v;
+        while (e < json.length()) {
+            char c = json.charAt(e);
+            if (c == ',' || c == '}' || c == ' ' || c == '\n') {
+                break;
+            }
+            e++;
+        }
+        return json.substring(v, e);
+    }
+
+    /**
+     * Single-Port :8080 Zero-Vsock-Churn Health Poll:
+     * Queries ONLY GET http://127.0.0.1:8080/health (0 raw TCP connects to :18095 or :7681!).
+     * Optional manual host :19788 TPU HTTP check runs ONLY when checkHostTpuManually == true.
+     */
+    private void refreshSinglePort8080Health(final boolean checkHostTpuManually) {
         ioPool.execute(() -> {
-            final String s8080 = probeLoopbackPortMs(8080);
-            final String s7681 = probeLoopbackPortMs(7681);
-            final String s18095 = probeLoopbackPortMs(18095);
-            final String s19788 = probeLoopbackPortMs(19788);
+            String s8080 = "OFF";
+            String memMb = "--";
+            String g4Pid = "0";
+            String g4Model = "HIBERNATED";
+            String hubVer = "--";
+            String tpuNote = "NOT_PROBED (tap 'Check Host :19788 TPU' for manual RO check)";
+
+            long t0 = System.nanoTime();
+            HttpURLConnection conn = null;
+            try {
+                URL u = new URL(URL_HEALTH_8080);
+                conn = (HttpURLConnection) u.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(600);
+                conn.setReadTimeout(800);
+                int code = conn.getResponseCode();
+                if (code == 200) {
+                    long ms = Math.max(1L, (System.nanoTime() - t0) / 1_000_000L);
+                    s8080 = ms + "ms";
+                    try (InputStream is = conn.getInputStream()) {
+                        String body = readBoundedUtf8(is, 2048);
+                        String mv = extractJsonFieldSimple(body, "mem_avail_mb");
+                        if (!mv.isEmpty()) {
+                            memMb = mv + "MB";
+                        }
+                        String pv = extractJsonFieldSimple(body, "g4_pid");
+                        if (!pv.isEmpty()) {
+                            g4Pid = pv;
+                        }
+                        String modv = extractJsonFieldSimple(body, "g4_model");
+                        if (!modv.isEmpty()) {
+                            g4Model = modv;
+                        }
+                        String vv = extractJsonFieldSimple(body, "version");
+                        if (!vv.isEmpty()) {
+                            hubVer = vv;
+                        }
+                        String tv = extractJsonFieldSimple(body, "tpu_19788_live");
+                        if ("true".equals(tv)) {
+                            tpuNote = "HOST_BUENOS_LIVE (reported by :8080)";
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+                s8080 = "OFF";
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+
+            if (checkHostTpuManually) {
+                HttpURLConnection tc = null;
+                long t1 = System.nanoTime();
+                try {
+                    URL tu = new URL(URL_TPU_19788_HEALTH);
+                    tc = (HttpURLConnection) tu.openConnection();
+                    tc.setRequestMethod("GET");
+                    tc.setConnectTimeout(500);
+                    tc.setReadTimeout(600);
+                    int code = tc.getResponseCode();
+                    long tms = Math.max(1L, (System.nanoTime() - t1) / 1_000_000L);
+                    tpuNote = "ANDROID_HOST_19788_HTTP_" + code + " (" + tms + "ms)";
+                } catch (Exception e) {
+                    tpuNote = "ANDROID_HOST_STANDBY (Optional Android-host TPU daemon not running; "
+                            + "AVF 6-Core ARMv9.2 SMMLA active -- do NOT toggle AVF ports!)";
+                } finally {
+                    if (tc != null) {
+                        tc.disconnect();
+                    }
+                }
+            }
+
+            final boolean g4Alive = !"0".equals(g4Pid) && !g4Pid.isEmpty();
+            final String g4Short = g4Alive ? ("PID" + g4Pid) : "0MB";
+            final String final8080 = s8080;
+            final String finalMem = memMb;
             final String detail =
-                    ":8080  Super-Hub v12.2.1 Workbench  -> "
+                    ":8080  Super-Hub v" + hubVer + " Single-Port Mux -> "
                             + ("OFF".equals(s8080) ? "UNMEASURED/OFFLINE" : ("LIVE (" + s8080 + ")")) + "\n"
-                    + ":7681  AVF Debian 13 ttyd Terminal  -> "
-                            + ("OFF".equals(s7681) ? "NATIVE_AVF_BRIDGE (0 port-fwd)" : ("EMBED_LIVE (" + s7681 + ")")) + "\n"
-                    + ":18095 Elastic Multi-Model LLM Slot -> "
-                            + ("OFF".equals(s18095) ? "HIBERNATED (0 MB RSS)" : ("WARM (" + s18095 + ")")) + "\n"
-                    + ":19788 Tensor G5 TPU Daemon (RO)    -> "
-                            + ("OFF".equals(s19788) ? "UNMEASURED/OFFLINE" : ("READ-ONLY OK (" + s19788 + ")"));
+                    + ":8080  Built-In /avf_term Debian Shell  -> "
+                            + ("OFF".equals(s8080) ? "UNMEASURED/OFFLINE" : "READY (0 extra port-fwds!)") + "\n"
+                    + ":18095 Internal Loopback ModelBay Slot  -> "
+                            + (g4Alive ? ("ACTIVE (PID=" + g4Pid + ", profile=" + g4Model + ")")
+                                       : ("IDLE / SLEEPING (0 vsock probes, profile=" + g4Model + ")")) + "\n"
+                    + "AVF    Guest MemAvailable               -> " + memMb + "\n"
+                    + ":19788 Optional Android-Host TPU (RO)   -> " + tpuNote;
+
             uiHandler.post(() -> {
-                topTelemetryPill.setText(buildCompactOsHeaderText(s8080, s7681, s18095, s19788));
+                topTelemetryPill.setText(buildCompactOsHeaderText(final8080, g4Short, finalMem));
+                if (!"OFF".equals(final8080)) {
+                    offlineBanner.setVisibility(View.GONE);
+                }
                 if (portProbeSummaryText != null) {
                     portProbeSummaryText.setText(detail);
                 }
@@ -966,8 +1213,6 @@ public final class P10WorkbenchActivity extends Activity {
 
     /**
      * PXII-21: Zero-permission ACTION_SEND -> MediaStore.Downloads/omega_inbox/ sanitizer.
-     * Writes directly to Downloads/omega_inbox/<clean_name>, immediately visible inside AVF
-     * at /mnt/shared/Download/omega_inbox/<clean_name>, then deep-links :8080/?inbox=...
      */
     private void handleIncomingShareIntent(Intent intent) {
         if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) {
@@ -977,7 +1222,6 @@ public final class P10WorkbenchActivity extends Activity {
         final String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
         final String mime = intent.getType() != null ? intent.getType() : "application/octet-stream";
 
-        // Clear action so configuration changes never double-import the same share payload
         intent.setAction(Intent.ACTION_MAIN);
 
         if (streamUri == null && (sharedText == null || sharedText.isEmpty())) {

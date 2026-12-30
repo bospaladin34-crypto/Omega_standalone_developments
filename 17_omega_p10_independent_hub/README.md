@@ -42,14 +42,15 @@ cooling fan replacement (Dec 18, 2026 -- ~Jan 6, 2027).
   `#![no_std]` Rust differential twins (`Golden V21 = 0x08A6B4573AE94FFE`, `Golden V22 = 0x2DB0DADA977A2A57`, `Golden V23 = 0x4CCBC9CE260AF041`),
   and Museum v2.0 exhibits (`PXII-01..PXII-24`).
 - `android_p10_workbench_apk/` -- Official side-by-side Android 18 Beta 1 `16 KB`-page-aligned native APK
-  (`dist/ACT-Omega-P10-Workbench.apk`, `com.actomega.p10workbench` `v12.2.1-p10az` `versionCode=123`, `37,605 B`, APK Signature Schemes v2 & v3,
-  `localhost:8080` Chrome origin alignment + foreground 4s TCP port latency refresh + `onResume()` instant `omegaSyncNow()`,
-  Tab 2 pre-probed native OLED AVF Terminal & `:7681` Port-Forward Bridge deck,
+  (`dist/ACT-Omega-P10-Workbench.apk`, `com.actomega.p10workbench` `v12.2.2-p10az` `versionCode=124`, `37,606 B`, APK Signature Schemes v2 & v3,
+  Single-Port `:8080` Zero-Vsock-Churn HTTP `/health` sync + permanent `hubWebView` `:8080` `WS:1` pinning,
+  Tab 2 zero-port-forward built-in `:8080/avf_term` Debian 13 Console + 1-tap native AVF app launcher,
+  Tab 3 dedicated Edge Cloud inspector + separate `edgeWebView`,
   Hardware Android Keystore `AES-256-GCM` Zero-Echo SecretBox Vault, Edge-to-Edge display-cutout + IME insets,
   and `ACTION_SEND` Share-to-Gemma staging into `/storage/emulated/0/Download/omega_inbox/`, zero touches to `com.actomega.manifold`).
-- `phase_history_trail/` -- Complete Phases I-XII (`Tracks 00..61.1`) provenance trail mirrored from
+- `phase_history_trail/` -- Complete Phases I-XII (`Tracks 00..61.2`) provenance trail mirrored from
   `ACT_OMEGA_PIXEL10_AVF_BRIDGE`.
-- `super_hub_unikernel/src/` -- Diff-tracked Rust source for the 15-port Unikernel (`v10.1.0`..`v12.2.1`, including client-ID `/ws/v6?cid=` & `/api/idle?cid=` Chrome <-> Android APK live co-client sync & passive SSE delta mirror, single-slot local `ext4` SMMLA `--repack` hot-cache + post-repack `POSIX_FADV_DONTNEED` duplicate `RssFile` eviction, `Gemma 4 E4B` (`5.13 GB`) `8,080 MB` AVF VM crash guard (`-c 4096 -b 256 -ub 64` + `POSIX_FADV_RANDOM` + `5,300 MB` pre-flight check), native `/download/ACT-Omega-P10-Workbench.apk` & APK Sig Block 42 v2/v3 verifier, live `/proc/<pid>/cmdline` 5-model semantic truth inspector + `Phi-4-mini` open slot, model-neutral `FRAME.md v4.5` `74`-tool router, Fast-mode `0`-CoT `<think>`/`<|thought|>` stripper, Top-6 collapsible subfolder browser, `?inbox=` auto-attach, PDF `/ToUnicode` `<<` CMap OOM fix, and all 6 HTTP-200 verified HuggingFace GGUF URLs & exact byte sizes).
+- `super_hub_unikernel/src/` -- Diff-tracked Rust source for the 15-port Unikernel (`v10.1.0`..`v12.2.2`, including Single-Port `0.0.0.0:8080` + `127.0.0.1` 14-blade AVF Port-Forwarding crash guard, loopback-gated `/avf_term` & `/api/avf_term` console on `:8080`, `16 MiB` window `fdatasync` + `POSIX_FADV_DONTNEED` zero-cache-spike `ext4` staging, instant `<50ms` non-blocking `select_profile` hot-swap + `8 GB` AVF safe `ext4 --no-repack` for `2.5-2.9 GB` dense/hybrid models, `Gemma 4 E4B` (`5.13 GB`) `8,080 MB` AVF VM crash guard (`-c 4096 -b 256 -ub 64` + `POSIX_FADV_RANDOM`), zero-packet `/proc/net/tcp` `:19789` check, client-ID `/ws/v6?cid=` Chrome <-> Android APK live co-client sync, native `/download/ACT-Omega-P10-Workbench.apk` & APK Sig Block 42 v2/v3 verifier, live `/proc/<pid>/cmdline` 5-model semantic truth inspector + `Phi-4-mini` open slot, model-neutral `FRAME.md v4.5` `74`-tool router, Fast-mode `0`-CoT `<think>`/`<|thought|>` stripper, Top-6 collapsible subfolder browser, `?inbox=` auto-attach, and PDF `/ToUnicode` `<<` CMap OOM fix).
 - `super_hub_unikernel/installers/` -- Self-contained 7-bit-ASCII POSIX installers (`deploy_p10a*.sh`).
 - `manifests_and_capsules/` -- Cross-ISA `0-ULP` continuum digests (`V1..V20` `Continuum-20 = 0xE29C5FEDB808FD02` + `V21 = 0x08A6B4573AE94FFE` + `V22 = 0x2DB0DADA977A2A57` + `V23 = 0x4CCBC9CE260AF041`),
   certification ledger, Day-1 `~Jan 6, 2027` `garlock00` dual Cloud+Git graduation manifest (`v76.1.0`),

@@ -194,13 +194,13 @@
       "sha256": "3cae2adbcf333812cbe9e8276079c38ed38bd548573e228084ce8b5bba5eefe3"
     },
     {
-      "phase": "Phase XII Track 61.1",
-      "scope": "P10-AZ Official Side-by-Side Android 18 Beta 1 16KB-Aligned Native APK v12.2.1-p10az (android_p10_workbench_apk/dist/ACT-Omega-P10-Workbench.apk, com.actomega.p10workbench versionCode=123, 37,605 B, SHA-256 c592cd5ce7135bcc57266b25822c2a555dc09e012ede4ba2414d80d50bc1eed7, APK Sig v2+v3, localhost:8080 Chrome Origin Alignment + Foreground 4s TCP Port Latency Refresh + Tab 2 Pre-Probed Native OLED AVF Terminal & :7681 Port-Forward Bridge + Hardware Android Keystore AES-256-GCM Zero-Echo SecretBox Vault + Edge-to-Edge Display-Cutout + IME Insets + ACTION_SEND Share-to-Gemma -> omega_inbox/) + Client-ID WS:1 Co-Client Sync & Live Passive SSE Delta Mirror + Single-Slot Local ext4 SMMLA --repack Hot-Cache + Gemma 4 E4B (5.13 GB) 8,080 MB AVF Crash-Guard (-c 4096 -b 256 -ub 64 + POSIX_FADV_RANDOM + 5,300 MB Pre-Flight Guard) + Live /proc/<pid>/cmdline 5-Model Semantic Truth Inspector (+ Phi-4-mini Open Slot) + Fast-Mode 0-CoT Stripper + Model-Neutral Tiered FRAME.md v4.5 (74 Tools <= 2,040 B) + 35-Domain Shootout (R35 = 28.25x) + Phase12Lab03 (T514 / CHAIN 528 -> 160 Station-17 QED -> 1,835 QED) / Super-Hub v12.2.1",
+      "phase": "Phase XII Track 61.2",
+      "scope": "P10-AZ Official Side-by-Side Android 18 Beta 1 16KB-Aligned Native APK v12.2.2-p10az (android_p10_workbench_apk/dist/ACT-Omega-P10-Workbench.apk, com.actomega.p10workbench versionCode=124, 37,606 B, SHA-256 1610201bb62f04c6604a9e17274a2f873d90b9b8e8beefa5117e522eed356318, APK Sig v2+v3, Single-Port :8080 Zero-Vsock-Churn Health + Permanent hubWebView :8080 Pinning + Tab 2 Built-In :8080/avf_term Debian Console + Tab 3 Dedicated Edge Cloud Inspector + Keystore SecretBox + ACTION_SEND Share-to-Gemma -> omega_inbox/) + Master 0.0.0.0:8080 / 14-Blade 127.0.0.1 AVF Port-Forwarding Crash-Guard + 16 MiB Window fdatasync + POSIX_FADV_DONTNEED Zero-Spike ext4 Stage + Instant <50ms Non-Blocking ModelBay Hot-Swap + 8GB AVF Safe-mmap for 2.5-2.9GB Dense/Hybrid Models + Both Gemma 4 E2B & 5.13GB E4B Certified Live via SSE on frankel + Zero-Packet /proc :19789 + Phase12Lab03 (T514 / CHAIN 528 -> 160 Station-17 QED -> 1,835 QED) / Super-Hub v12.2.2",
       "cumulative_gates": 2520,
-      "status": "SANDBOX_DUAL_ISA_2520_AND_160_LEAN4_0AXIOM_CERTIFIED_STAGED_FOR_FRANKEL_PATCH_V1221",
+      "status": "SANDBOX_DUAL_ISA_2520_AND_160_LEAN4_0AXIOM_CERTIFIED_STAGED_FOR_FRANKEL_PATCH_V1222",
       "file": "super_hub_unikernel/installers/deploy_p10az_android_apk_multimodel_truth_v100.sh",
-      "bytes": 2576374,
-      "sha256": "dd7346a3573f0f2f9175a728d83986a092b6dc9e94c68f527a7a489586bd88a1"
+      "bytes": 2598791,
+      "sha256": "d4645ef530fc98e69cab76fcebfc90f2cd1fbc4a376db9dd274fdf773e023710"
     }
   ],
   "mirrored_specifications_handoffs_and_manuals": [
