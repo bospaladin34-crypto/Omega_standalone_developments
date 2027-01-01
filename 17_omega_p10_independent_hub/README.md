@@ -37,22 +37,22 @@ cooling fan replacement (Dec 18, 2026 -- ~Jan 6, 2027).
 - `phase11_labs_t507_t511/` -- Live-certified Phase XI Pure-Core Lean 4.15.0 modules (`Phase11Lab01..05.lean`,
   `T507..T511 / CHAIN 521..525`, `40/40` `0`-axiom QED -> `136/136` Station-17 QED -> `1,811` cumulative mainline QED),
   `#![no_std]` Rust differential twins, and `40` Museum v2.0 exhibits (`PXI-01..PXI-40`).
-- `phase12_labs_t512_t516/` -- Phase XII Pure-Core Lean 4.15.0 modules (`Phase12Lab01..03.lean`,
-  `T512..T514 / CHAIN 526..528`, `24/24` `0`-axiom QED -> `160/160` Station-17 QED -> `1,835` cumulative mainline QED),
-  `#![no_std]` Rust differential twins (`Golden V21 = 0x08A6B4573AE94FFE`, `Golden V22 = 0x2DB0DADA977A2A57`, `Golden V23 = 0x4CCBC9CE260AF041`),
-  and Museum v2.0 exhibits (`PXII-01..PXII-24`).
+- `phase12_labs_t512_t516/` -- Phase XII Pure-Core Lean 4.15.0 modules (`Phase12Lab01..04.lean`,
+  `T512..T515 / CHAIN 526..529`, `32/32` `0`-axiom QED -> `168/168` Station-17 QED -> `1,843` cumulative mainline QED),
+  `#![no_std]` Rust differential twins (`Golden V21 = 0x08A6B4573AE94FFE`, `Golden V22 = 0x2DB0DADA977A2A57`, `Golden V23 = 0x4CCBC9CE260AF041`, `Golden V24 = 0xB1E7534200B9F238`),
+  and Museum v2.0 exhibits (`PXII-01..PXII-32`).
 - `android_p10_workbench_apk/` -- Official side-by-side Android 18 Beta 1 `16 KB`-page-aligned native APK
-  (`dist/ACT-Omega-P10-Workbench.apk`, `com.actomega.p10workbench` `v12.2.2-p10az` `versionCode=124`, `37,606 B`, APK Signature Schemes v2 & v3,
+  (`dist/ACT-Omega-P10-Workbench.apk`, `com.actomega.p10workbench` `v12.3.0-p10ba` `versionCode=125`, `41,702 B`, APK Signature Schemes v2 & v3,
   Single-Port `:8080` Zero-Vsock-Churn HTTP `/health` sync + permanent `hubWebView` `:8080` `WS:1` pinning,
   Tab 2 zero-port-forward built-in `:8080/avf_term` Debian 13 Console + 1-tap native AVF app launcher,
   Tab 3 dedicated Edge Cloud inspector + separate `edgeWebView`,
-  Hardware Android Keystore `AES-256-GCM` Zero-Echo SecretBox Vault, Edge-to-Edge display-cutout + IME insets,
-  and `ACTION_SEND` Share-to-Gemma staging into `/storage/emulated/0/Download/omega_inbox/`, zero touches to `com.actomega.manifold`).
-- `phase_history_trail/` -- Complete Phases I-XII (`Tracks 00..61.2`) provenance trail mirrored from
+  Tab 4 Hardware Android Keystore `AES-256-GCM` Zero-Echo SecretBox Vault with 1-tap loopback `:8080/api/secret_box/*` sync & Blind Verify Zero Trust (`/mcp`),
+  Edge-to-Edge display-cutout + IME insets, and `ACTION_SEND` Share-to-Gemma staging into `/storage/emulated/0/Download/omega_inbox/`, zero touches to `com.actomega.manifold`).
+- `phase_history_trail/` -- Complete Phases I-XII (`Tracks 00..62`) provenance trail mirrored from
   `ACT_OMEGA_PIXEL10_AVF_BRIDGE`.
-- `super_hub_unikernel/src/` -- Diff-tracked Rust source for the 15-port Unikernel (`v10.1.0`..`v12.2.2`, including Single-Port `0.0.0.0:8080` + `127.0.0.1` 14-blade AVF Port-Forwarding crash guard, loopback-gated `/avf_term` & `/api/avf_term` console on `:8080`, `16 MiB` window `fdatasync` + `POSIX_FADV_DONTNEED` zero-cache-spike `ext4` staging, instant `<50ms` non-blocking `select_profile` hot-swap + `8 GB` AVF safe `ext4 --no-repack` for `2.5-2.9 GB` dense/hybrid models, `Gemma 4 E4B` (`5.13 GB`) `8,080 MB` AVF VM crash guard (`-c 4096 -b 256 -ub 64` + `POSIX_FADV_RANDOM`), zero-packet `/proc/net/tcp` `:19789` check, client-ID `/ws/v6?cid=` Chrome <-> Android APK live co-client sync, native `/download/ACT-Omega-P10-Workbench.apk` & APK Sig Block 42 v2/v3 verifier, live `/proc/<pid>/cmdline` 5-model semantic truth inspector + `Phi-4-mini` open slot, model-neutral `FRAME.md v4.5` `74`-tool router, Fast-mode `0`-CoT `<think>`/`<|thought|>` stripper, Top-6 collapsible subfolder browser, `?inbox=` auto-attach, and PDF `/ToUnicode` `<<` CMap OOM fix).
-- `super_hub_unikernel/installers/` -- Self-contained 7-bit-ASCII POSIX installers (`deploy_p10a*.sh`).
-- `manifests_and_capsules/` -- Cross-ISA `0-ULP` continuum digests (`V1..V20` `Continuum-20 = 0xE29C5FEDB808FD02` + `V21 = 0x08A6B4573AE94FFE` + `V22 = 0x2DB0DADA977A2A57` + `V23 = 0x4CCBC9CE260AF041`),
+- `super_hub_unikernel/src/` -- Diff-tracked Rust source for the 15-port Unikernel (`v10.1.0`..`v12.3.0`, including Zero-Echo `Omega-SecretBox` `~/.omega_secret_box/cf_zt.box` `0700/0600` + volatile memory zeroize + Blind Zero-Trust Command Runner `--box-exec` / `~/omega_box_exec` via `curl -K -` stdin headers, Nemotron decommission (`5`-profile fleet + automatic `1,456 MB` partial/Nemotron `ext4_active_slot` purge), 3-tier AVF Git HTTP/1.1 pull cascade `~/omega_p10_pull.sh`, Single-Port `0.0.0.0:8080` + `127.0.0.1` 14-blade AVF Port-Forwarding crash guard, loopback-gated `/avf_term` & `/api/avf_term` console on `:8080`, `16 MiB` window `fdatasync` + `POSIX_FADV_DONTNEED` zero-cache-spike `ext4` staging, `Gemma 4 E4B` (`5.13 GB`) `8,080 MB` AVF VM crash guard (`-c 4096 -b 256 -ub 64` + `POSIX_FADV_RANDOM`), native `/download/ACT-Omega-P10-Workbench.apk` & APK Sig Block 42 v2/v3 verifier, live `/proc/<pid>/cmdline` 5-profile semantic truth inspector, model-neutral `FRAME.md v4.6` `75`-tool router, Fast-mode `0`-CoT `<think>`/`<|thought|>` stripper, Top-6 collapsible subfolder browser, `?inbox=` auto-attach, and PDF `/ToUnicode` `<<` CMap OOM fix).
+- `super_hub_unikernel/installers/` -- Self-contained 7-bit-ASCII POSIX installers (`deploy_p10a*.sh`, `deploy_p10ba*.sh`).
+- `manifests_and_capsules/` -- Cross-ISA `0-ULP` continuum digests (`V1..V20` `Continuum-20 = 0xE29C5FEDB808FD02` + `V21 = 0x08A6B4573AE94FFE` + `V22 = 0x2DB0DADA977A2A57` + `V23 = 0x4CCBC9CE260AF041` + `V24 = 0xB1E7534200B9F238`),
   certification ledger, Day-1 `~Jan 6, 2027` `garlock00` dual Cloud+Git graduation manifest (`v76.1.0`),
   and self-healing Golay-24 capsules (`.ark500`, `.ark550`, and `600 B` pure 200-codeword `.ark600`).
 
@@ -62,10 +62,10 @@ cooling fan replacement (Dec 18, 2026 -- ~Jan 6, 2027).
 # 1. Compile the Zero-Python Rust Bridge Auditor & Packer
 rustc --edition 2021 -O 17_omega_p10_independent_hub/tools_rust/omega_p10_bridge_auditor.rs -o /tmp/omega_p10_bridge_auditor
 
-# 2. Run Full 7-Bit-ASCII + 0-Python + 0-Float + 0-Crate + Real Lean 4.15.0 0-Axiom Audit (160/160 QED -> 1,835)
+# 2. Run Full 7-Bit-ASCII + 0-Python + 0-Float + 0-Crate + Real Lean 4.15.0 0-Axiom Audit (168/168 QED -> 1,843)
 /tmp/omega_p10_bridge_auditor --audit-tree 17_omega_p10_independent_hub --lean-bin "$HOME/.elan/bin/lean"
 
-# 3. Verify Single-File POSIX Installers (Tracks 50..61 -> 2,080..2,520 Gates)
+# 3. Verify Single-File POSIX Installers (Tracks 50..62 -> 2,080..2,560 Gates)
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10ao_dmr_blockgtq_memsec_v100.sh --expected-sig track50_p10ao_dmr_blockgtq_memsec_v100_seal2080
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10ap_specwide_cow_tritile_v100.sh --expected-sig track51_p10ap_specwide_cow_tritile_v100_seal2120
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10aq_easyprover_coc_multiblock_wx_v100.sh --expected-sig track52_p10aq_easyprover_coc_multiblock_wx_v100_seal2160
@@ -78,13 +78,13 @@ rustc --edition 2021 -O 17_omega_p10_independent_hub/tools_rust/omega_p10_bridge
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10ax_gemma4_hyperdrive_sharedfs_v100.sh --expected-sig track59_p10ax_gemma4_hyperdrive_sharedfs_v100_seal2440
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10ay_websearch_modelbay_sharedfs4m_v100.sh --expected-sig track60_3_p10ay_pdf_cmap_avf8080_5model_guard_v1213_seal2480
 /tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10az_android_apk_multimodel_truth_v100.sh --expected-sig track61_p10az_android_apk_multimodel_truth_v100_seal2520
+/tmp/omega_p10_bridge_auditor --verify-installer 17_omega_p10_independent_hub/super_hub_unikernel/installers/deploy_p10ba_secretbox_zerotrust_gemma_clean_v100.sh --expected-sig track62_p10ba_secretbox_zerotrust_gemma_clean_v100_seal2560
 ```
 
-Inside `droid@debian` (`ttyd`) on Google Pixel 10 (`frankel`), either download from
-`ACT_OMEGA_PIXEL10_AVF_BRIDGE` or pull directly from Git (zero filename mangling):
+Inside `droid@debian` (`:8080/avf_term` or `ttyd`) on Google Pixel 10 (`frankel`), use HTTP/1.1 Git (avoiding Android 18 AVF `virtio-net` GnuTLS HTTP/2 resets) or run `~/omega_p10_pull.sh`:
 
 ```bash
-git fetch origin p10-avf-independent-compute-phase10
-git checkout p10-avf-independent-compute-phase10
-git pull --ff-only origin p10-avf-independent-compute-phase10
+git config --global http.version HTTP/1.1
+git -c http.version=HTTP/1.1 fetch --depth=1 origin p10-avf-independent-compute-phase10
+git checkout -B p10-avf-independent-compute-phase10 FETCH_HEAD
 ```

@@ -160,12 +160,92 @@ final class SecretBoxKeystoreVault {
     static synchronized String queryWriteOnlyBadgeText(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         if (!isSealed(ctx)) {
-            return "STATUS: EMPTY / UNCONFIGURED (0 plaintext bytes stored; ready for Track 62 Zero Trust)";
+            return "STATUS: EMPTY / UNCONFIGURED (0 plaintext bytes stored; ready for Track 62 Zero-Echo Box)";
         }
         int epoch = sp.getInt(PREF_EPOCH, 1);
         long ts = sp.getLong(PREF_SEALED_UTC, 0L);
         return "STATUS: SEALED IN ANDROID HARDWARE KEYSTORE (AES-256-GCM | Epoch #"
                 + epoch + " | SealedMs=" + ts + " | 0 Plaintext Bytes Exposed)";
+    }
+
+    private static void appendJsonEscapedUtf8Bytes(java.io.ByteArrayOutputStream bos, byte[] raw) {
+        int start = 0;
+        int end = raw.length;
+        while (start < end && (raw[start] == ' ' || raw[start] == '\t'
+                || raw[start] == '\r' || raw[start] == '\n')) {
+            start++;
+        }
+        while (end > start && (raw[end - 1] == ' ' || raw[end - 1] == '\t'
+                || raw[end - 1] == '\r' || raw[end - 1] == '\n')) {
+            end--;
+        }
+        for (int i = start; i < end; i++) {
+            byte b = raw[i];
+            if (b == '"' || b == '\\') {
+                bos.write('\\');
+                bos.write(b);
+            } else if (b >= 0x20) {
+                bos.write(b);
+            }
+        }
+    }
+
+    /**
+     * Track 62 (PXII-25..28): Builds transient UTF-8 JSON bytes strictly for loopback
+     * POST http://127.0.0.1:8080/api/secret_box/seal so Hardware KeyStore and AVF
+     * ~/.omega_secret_box/cf_zt.box stay synchronized without re-typing credentials.
+     * Caller MUST Arrays.fill(returnedBytes, (byte) 0) in a finally block!
+     */
+    static synchronized byte[] buildLocalLoopback8080SealJsonOrNull(Context ctx) {
+        if (!isSealed(ctx)) {
+            return null;
+        }
+        byte[] plainId = null;
+        byte[] plainSec = null;
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            byte[] iv1 = Base64.decode(sp.getString(PREF_ID_IV, ""), Base64.NO_WRAP);
+            byte[] ct1 = Base64.decode(sp.getString(PREF_ID_CT, ""), Base64.NO_WRAP);
+            byte[] iv2 = Base64.decode(sp.getString(PREF_SEC_IV, ""), Base64.NO_WRAP);
+            byte[] ct2 = Base64.decode(sp.getString(PREF_SEC_CT, ""), Base64.NO_WRAP);
+
+            KeyStore ks = KeyStore.getInstance(ANDROID_KEYSTORE);
+            ks.load(null);
+            KeyStore.Entry entry = ks.getEntry(KEY_ALIAS, null);
+            if (!(entry instanceof KeyStore.SecretKeyEntry)) {
+                return null;
+            }
+            SecretKey sk = ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+
+            Cipher d1 = Cipher.getInstance("AES/GCM/NoPadding");
+            d1.init(Cipher.DECRYPT_MODE, sk, new GCMParameterSpec(GCM_TAG_BITS, iv1));
+            plainId = d1.doFinal(ct1);
+
+            Cipher d2 = Cipher.getInstance("AES/GCM/NoPadding");
+            d2.init(Cipher.DECRYPT_MODE, sk, new GCMParameterSpec(GCM_TAG_BITS, iv2));
+            plainSec = d2.doFinal(ct2);
+
+            byte[] p1 = "{\"client_id\":\"".getBytes(StandardCharsets.UTF_8);
+            byte[] p2 = "\",\"client_secret\":\"".getBytes(StandardCharsets.UTF_8);
+            byte[] p3 = "\"}".getBytes(StandardCharsets.UTF_8);
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream(
+                    plainId.length + plainSec.length + 48);
+            bos.write(p1);
+            appendJsonEscapedUtf8Bytes(bos, plainId);
+            bos.write(p2);
+            appendJsonEscapedUtf8Bytes(bos, plainSec);
+            bos.write(p3);
+            return bos.toByteArray();
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            if (plainId != null) {
+                Arrays.fill(plainId, (byte) 0);
+            }
+            if (plainSec != null) {
+                Arrays.fill(plainSec, (byte) 0);
+            }
+        }
     }
 
     /**

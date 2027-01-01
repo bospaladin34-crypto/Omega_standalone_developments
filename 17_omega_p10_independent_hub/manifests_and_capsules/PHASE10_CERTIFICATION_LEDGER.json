@@ -4,12 +4,12 @@
   "host_maintenance_guard": "garlock00 100% powered off (Dec 18, 2026 - ~Jan 6, 2027); ports 8090/8091 HTTP 403 sleep-guarded; :19789 passive; api.act-omega-net.dev write HTTP 403 vetoed",
   "lean4_kernel": "Lean (version 4.15.0, x86_64-unknown-linux-gnu, commit 11651562caae, Release)",
   "permitted_axioms": [],
-  "cumulative_pure_core_0axiom_qed": 1835,
-  "cumulative_hardware_gates_certified_on_frankel": 2480,
-  "cumulative_hardware_gates_staged_for_frankel": 2520,
+  "cumulative_pure_core_0axiom_qed": 1843,
+  "cumulative_hardware_gates_certified_on_frankel": 2520,
+  "cumulative_hardware_gates_staged_for_frankel": 2560,
   "phase_x_status": "PHASE_X_GRAND_FINALE_LIVE_FRANKEL_TENSOR_G5_CERTIFIED_2200_OF_2200",
   "phase_xi_status": "PHASE_XI_GRAND_FINALE_LIVE_FRANKEL_TENSOR_G5_CERTIFIED_2400_OF_2400",
-  "phase_xii_status": "PHASE_XII_TRACKS_59_TO_60_3_LIVE_FRANKEL_TENSOR_G5_5MODEL_CERTIFIED_2480_OF_2480_AND_TRACK_61_ANDROID18_16KB_APK_MULTIMODEL_TRUTH_STAGED_2520_OF_2520",
+  "phase_xii_status": "PHASE_XII_TRACKS_59_TO_61_2_LIVE_FRANKEL_TENSOR_G5_34HR_0RESET_CERTIFIED_2520_OF_2520_AND_TRACK_62_ZERO_ECHO_SECRETBOX_NEMOTRON_CUT_STAGED_2560_OF_2560",
   "certified_milestones": {
     "rosetta_logic_labs_t495_t500": {
       "status": "LIVE_FRANKEL_CERTIFIED_60_OF_60_GATES_48_OF_48_0AXIOM_QED",
@@ -687,7 +687,7 @@
       }
     },
     "track_61_2_p10az_v1222": {
-      "status": "SANDBOX_DUAL_ISA_2520_AND_160_LEAN4_0AXIOM_CERTIFIED_STAGED_FOR_FRANKEL_PATCH_V1222",
+      "status": "LIVE_FRANKEL_TENSOR_G5_34HR_0RESET_CERTIFIED_2520_OF_2520_E2B_12_42S_AND_5130MB_E4B_12_56S_SSE_LIVE_IN_APK",
       "lean_module": "Phase12Lab03_AndroidApkIntentKeystoreOrigin.lean (T514 / CHAIN 528, PXII-17..PXII-24, 8/8 0-Axiom QED -> 160/160 Station-17 QED -> 1,835)",
       "rust_twin_lab03_apk_origin_keystore_fnv64": "0x9E794CDA1ACDC565",
       "rust_twin_lab03_multimodel_truth_insets_fnv64": "0xD2B285143CC73524",
@@ -713,19 +713,67 @@
       "installer_lines": 52473,
       "installer_sha256": "d4645ef530fc98e69cab76fcebfc90f2cd1fbc4a376db9dd274fdf773e023710",
       "installer_signature": "track61_p10az_android_apk_multimodel_truth_v100_seal2520",
-      "single_port_8080_avf_forwarder_crash_guard": "Master :8080 binds 0.0.0.0 while all 14 internal blades bind 127.0.0.1 (hiding internal blades from Android 18 AVF Port Forwarding list) + built-in loopback-gated GET /avf_term & POST /api/avf_term on :8080 (HTTP 403 on Cf-Connecting-Ip/X-Forwarded-For)",
-      "zero_spike_16mib_ext4_stage_and_8gb_hotswap": "EXT4_STAGE_LOCK + 16 MiB window fdatasync + POSIX_FADV_DONTNEED on both virtio-fs reader and ext4 writer (<=32 MiB transient cache vs 5.82 GB) + SIGKILL-backed adopt/unload + /mnt/shared/Download/*.gguf pagecache eviction + instant <50ms non-blocking select_profile + local ext4 --no-repack (-c 8192, ~3.05 GB RSS, 0 FUSE IPC) for 2.5-2.9 GB dense/hybrid models on <=8.8 GB AVF",
-      "tpu_19788_and_zero_packet_19789_guard": "Zero-packet /proc/net/tcp inspection for :19789 + honest Android-host :19788 standby diagnostic + auto-hibernate :18095 when host :19788 bridges under <2,200 MB free AVF RAM",
-      "sandbox_receipt_sha256": "62a9b5160519bb9f3b5b69073f50f13fa7dfa213becbe9b1f6c819bb47674546",
-      "sandbox_unikernel_rss_kb": 23396,
-      "sandbox_idle_daemon_rss_kb": 3356,
-      "sandbox_r35_speedup": "29.14x (204 -> 7 us, 0-ULP)"
+      "live_frankel_t61_2_verified_telemetry": {
+        "host_os": "Android 18 Beta 1 ([A17/DEV SDK37] Build=17058340, 8,080 MB AVF Debian 13)",
+        "continuous_avf_uptime_sec": "120,611s -> 122,792s (34.11 hours continuous with ZERO AVF resets across hot-swaps!)",
+        "pre_rustc_oom_guard_kb": "7,178,396 KB -> 7,430,968 KB",
+        "gates_passed": "40/40 -> 2,520 / 2,520 PASS (VmRSS = 24,620 KB, R35 = 28.71x ttyd / 30.50x APK)",
+        "single_port_8080_health": "23 ms HTTP GET /health, Tab 2 built-in /avf_term LIVE, :19788 ANDROID_HOST_STANDBY (0 extra port-forwards)",
+        "gemma4_e2b_live_apk_sse": "PID 8295, REPACK_SMMLA, -c 16384, ttft=6.12s, itl=268.9ms, 120 tokens in 12.42s, RssAnon=1,707,140 KB, RssFile=1,315,688 KB, AVF free=4,760 MB",
+        "gemma4_e4b_5130mb_live_apk_sse": "PID 8362 & PID 8719, MMAP_NOREPACK, -c 4096, ttft=7.07s-8.09s, 119 tokens in 12.56s (~21.7 tok/s decode) & 116 tokens in 12.54s, RssAnon=201,108-213,892 KB, RssFile=3,078,140-3,078,848 KB, AVF free=6,237-6,983 MB",
+        "fold_in_findings_resolved_in_track_62": "Decommission Nemotron (slow/stalls + 1,456 MB truncated NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf found in ext4_active_slot) + mitigate Android 18 AVF virtio-net GnuTLS HTTP/2 git fetch Connection reset by peer via HTTP/1.1 cascade"
+      }
+    },
+    "track_62_p10ba_v1230": {
+      "status": "SANDBOX_DUAL_ISA_2560_AND_168_LEAN4_0AXIOM_CERTIFIED_STAGED_FOR_FRANKEL_V1230",
+      "lean_module": "Phase12Lab04_ZeroTrustSecretBoxBlindExec.lean (T515 / CHAIN 529, PXII-25..PXII-32, 8/8 0-Axiom QED -> 168/168 Station-17 QED -> 1,843)",
+      "rust_twin_lab04_secretbox_blindexec_fnv64": "0xEF95D7A65DFAED51",
+      "rust_twin_lab04_nemotron_cut_ext4_pull_fnv64": "0x5E7284E45D431F69",
+      "golden_v24": "0xB1E7534200B9F238",
+      "zero_echo_secret_box": {
+        "box_path": "~/.omega_secret_box/cf_zt.box (0700 dir / 0600 file)",
+        "non_interference_leaked_metadata_bits": 0,
+        "blind_cli_runner": "~/omega_box_exec (--box-exec status|ingest-drop|seal-tty|verify-zt|sync-mailbox|push-r2-capsule|wipe)",
+        "subprocess_header_channel": "curl -K - anonymous stdin pipe (0 argv secret bytes, 0 child env secret bytes, volatile zeroize)",
+        "ring0_4surface_veto": "HTTP 403 across Omega-SharedFS, Omega-Code-P10, FRAME.md v4.6, and 75-tool MCP dispatcher"
+      },
+      "nemotron_decommission_and_ext4_scrub": "Removed NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf across fleet -> 5-Profile Nemotron-Free ModelBay (Gemma 4 E2B, Gemma 4 E2B Vision, Gemma 4 E4B 5.13GB, Qwen3.5-4B, Phi-4-mini open slot) + automatic purge of Nemotron/partial (<source_bytes or *.part) files across ext4_active_slot",
+      "avf_git_http11_pull_cascade": "git config --global http.version HTTP/1.1 + ~/omega_p10_pull.sh 3-tier cascade + :8080/avf_term Buttons #7 (Fix AVF Git HTTP/1.1) & #8 (Purge Nemotron/Partials)",
+      "android_apk_filename": "android_p10_workbench_apk/dist/ACT-Omega-P10-Workbench.apk",
+      "android_apk_package": "com.actomega.p10workbench",
+      "android_apk_version_name": "12.3.0-p10ba",
+      "android_apk_version_code": 125,
+      "android_apk_bytes": 41702,
+      "android_apk_sha256": "e63e80dfe0dbea7b6f6ea0d0880ebbe9e172484b54a035b56b51169de1b806fb",
+      "android_apk_zipalign_16kb_verified": true,
+      "android_apk_sig_scheme_v2_verified": true,
+      "android_apk_sig_scheme_v3_verified": true,
+      "android_apk_private_keys_committed_to_git": 0,
+      "android_apk_keystore_avf_loopback_sync": "Tab 4 1-tap Seal KeyStore + Sync AVF (:8080/api/secret_box/seal), Re-Sync -> AVF, Blind Verify ZT (/mcp), and Wipe KeyStore + AVF Box",
+      "unikernel_source": "super_hub_unikernel/src/super_hub_v1230_p10ba.rs",
+      "unikernel_source_bytes": 2633103,
+      "unikernel_source_sha256": "0c1182a826b64add998c840360c65357dbec620aade49a075b56b1305563f8b1",
+      "installer_filename": "deploy_p10ba_secretbox_zerotrust_gemma_clean_v100.sh",
+      "installer_bytes": 2714985,
+      "installer_lines": 55204,
+      "installer_sha256": "a6cf5eb42f63d753132663a200adc9061feccd8053c057f2a7029d8d524cde3d",
+      "installer_signature": "track62_p10ba_secretbox_zerotrust_gemma_clean_v100_seal2560",
+      "frame_v46_shared_root_bytes": 224,
+      "frame_v46_pack0_direct0_bytes": 288,
+      "frame_v46_pack1_core16_bytes": 760,
+      "frame_v46_pack2_edge16_bytes": 784,
+      "frame_v46_pack3_full75_bytes": 2040,
+      "frame_v46_tools": 75,
+      "frame_v46_fnv64": "0x8461C5C856253B62",
+      "frame_v46_tools_fnv64": "0x72B92E38FA3BFAA0",
+      "sandbox_receipt_sha256": "80f6cf111eac8cb893108853e29c0dd6281b899a2e6786d3ec10ba818babeb83",
+      "sandbox_unikernel_rss_kb": 23616,
+      "sandbox_r36_speedup": "60.72x (1761 -> 29 us, 0-ULP)"
     }
   },
   "remaining_phase_x_tracks": [],
   "remaining_phase_xi_tracks": [],
   "remaining_phase_xii_tracks": [
-    "Track 62 (P10-BA / v12.3.0 -> 2,560 Gates): Zero-Echo Omega-SecretBox Vault & Blind-Exec Zero Trust Cloud Round-Trip",
     "Track 63 Finale (P10-BB / v12.4.0 -> 2,600 Gates): Continuum-24 + 650B Ark-2600 (.ark650) + APK v1.0 & Day-1 v76.2 Seal"
   ]
 }

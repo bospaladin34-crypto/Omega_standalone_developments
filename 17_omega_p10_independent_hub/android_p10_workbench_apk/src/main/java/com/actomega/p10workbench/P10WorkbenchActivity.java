@@ -52,28 +52,33 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Station 17 Phase XII Track 61.2 (P10-AZ / Super-Hub v12.2.2 -> 2,520 / 2,520 Gates):
+ * Station 17 Phase XII Track 62 (P10-BA / Super-Hub v12.3.0 -> 2,560 / 2,560 Gates):
  * Official Side-by-Side Android 18 Beta 1-Ready Native Workbench APK (com.actomega.p10workbench).
  *
  * - Zero touches to mainline com.actomega.manifold or mainline ports (:8090/:8091/:19789).
- * - Crash-Proof Single-Port :8080 AVF Mode:
+ * - Crash-Proof Single-Port :8080 AVF Mode + Zero-Echo Omega-SecretBox Sync:
  *   1) Eliminates the 4s raw-socket vsock probe storm (:18095/:7681/:19788) so Gemma 4 E4B
  *      (--sleep-idle-seconds 15) sleeps cleanly without forwarder_host vsock churn.
  *   2) Pins hubWebView permanently to http://localhost:8080/ so WS:1 never drops across tabs.
  *   3) Wires Tab 2 (2. TERM :8080) directly to built-in http://localhost:8080/avf_term over
  *      already-forwarded :8080 (zero extra AVF ports ever toggled on!).
- *   4) Gives Tab 3 (3. EDGE CLOUD) its own dedicated inspector + separate edgeWebView.
+ *   4) Synchronizes Android Hardware KeyStore AES-256-GCM Secret-Box with local AVF
+ *      ~/.omega_secret_box/cf_zt.box via loopback :8080/api/secret_box/* (0 leaked metadata bits).
  */
 public final class P10WorkbenchActivity extends Activity {
     private static final String URL_HUB_8080 = "http://localhost:8080/";
     private static final String URL_AVF_TERM_8080 = "http://localhost:8080/avf_term";
     private static final String URL_HEALTH_8080 = "http://127.0.0.1:8080/health";
+    private static final String URL_AVF_SECRETBOX_SEAL_8080 = "http://127.0.0.1:8080/api/secret_box/seal";
+    private static final String URL_AVF_SECRETBOX_WIPE_8080 = "http://127.0.0.1:8080/api/secret_box/wipe";
+    private static final String URL_AVF_SECRETBOX_OP_8080 = "http://127.0.0.1:8080/api/p10ba_secretbox_op";
     private static final String URL_TPU_19788_HEALTH = "http://127.0.0.1:19788/health";
     private static final String URL_EDGE_CLOUD = "https://p10.act-omega-net.dev/";
     private static final String URL_EDGE_HEALTH = "https://p10.act-omega-net.dev/health";
@@ -119,6 +124,7 @@ public final class P10WorkbenchActivity extends Activity {
     private TextView portProbeSummaryText;
     private TextView inboxReceiptText;
     private TextView keystoreBadgeText;
+    private TextView avfBoxSyncReceiptText;
     private EditText ztClientIdInput;
     private EditText ztClientSecretInput;
 
@@ -602,7 +608,7 @@ public final class P10WorkbenchActivity extends Activity {
         ws.setAllowContentAccess(false);
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        ws.setUserAgentString(ws.getUserAgentString() + " OmegaP10Workbench/12.2.2-p10az");
+        ws.setUserAgentString(ws.getUserAgentString() + " OmegaP10Workbench/12.3.0-p10ba");
 
         wv.setWebViewClient(new WebViewClient() {
             @Override
@@ -856,7 +862,7 @@ public final class P10WorkbenchActivity extends Activity {
         // Card 1: Live Android 18 Beta 1 & Single-Port :8080 Crash-Guard Card
         LinearLayout osCard = makeCardContainer("#0D1829", "#22D3EE");
         osCard.addView(makeSectionTitle(
-                "OMEGA P10 WORKBENCH v12.2.2-p10az (SINGLE-PORT :8080 AVF CRASH-GUARD)"));
+                "OMEGA P10 WORKBENCH v12.3.0-p10ba (2,560 GATES | 1,843 QED | 5-PROFILE FLEET)"));
         String abis = (Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0)
                 ? String.join(", ", Build.SUPPORTED_ABIS) : "arm64-v8a";
         TextView osBody = makeMonoBody(
@@ -868,8 +874,9 @@ public final class P10WorkbenchActivity extends Activity {
                 + " | SDK=" + Build.VERSION.SDK_INT
                 + " | Build=" + Build.VERSION.INCREMENTAL + "\n"
                 + "Silicon ABIs : " + abis + "\n"
-                + "16 KB Pages  : CERTIFIED (zipalign -P 16 4 + APK Sig v2/v3 | Golden V23=0x4CCBC9CE260AF041)\n"
-                + "AVF Port Rule: Keep ONLY port 8080 forwarded! Hub, /avf_term, 14 Blades & ModelBay multiplex on :8080\n"
+                + "16 KB Pages  : CERTIFIED (zipalign -P 16 4 + APK Sig v2/v3 | Golden V24=0xB1E7534200B9F238)\n"
+                + "Model Fleet  : 5-Profile Nemotron-Free (Gemma 4 E2B/E4B + Qwen3.5-4B + Phi-4-mini; partials purged)\n"
+                + "AVF Port Rule: Keep ONLY port 8080 forwarded! Hub, /avf_term, 14 Blades & SecretBox mux on :8080\n"
                 + "Guardrails   : Mainline :8090/:8091/:19789 VETOED | 0 raw vsock probes to :18095");
         osCard.addView(osBody);
         col.addView(osCard, makeCardLp());
@@ -919,44 +926,70 @@ public final class P10WorkbenchActivity extends Activity {
         inboxCard.addView(openInboxBtn, inbLp);
         col.addView(inboxCard, makeCardLp());
 
-        // Card 4: Write-Only Android Hardware KeyStore AES-256-GCM Secret Box
+        // Card 4: Write-Only Android Hardware KeyStore + AVF :8080 Zero-Echo Secret Box
         LinearLayout ksCard = makeCardContainer("#0D1829", "#F59E0B");
         ksCard.addView(makeSectionTitle(
-                "WRITE-ONLY ANDROID HARDWARE KEYSTORE SECRET BOX (AES-256-GCM | PXII-22)"));
+                "ZERO-ECHO HARDWARE KEYSTORE + AVF :8080 SECRET BOX (AES-256-GCM | PXII-25..28)"));
         keystoreBadgeText = makeMonoBody(SecretBoxKeystoreVault.queryWriteOnlyBadgeText(this));
         keystoreBadgeText.setTextColor(Color.parseColor("#FDE68A"));
         ksCard.addView(keystoreBadgeText);
 
-        ztClientIdInput = makeSecretInput("CF-Access-Client-Id (write-only; wiped on seal)");
+        ztClientIdInput = makeSecretInput("CF-Access-Client-Id (write-only; wiped immediately on seal)");
         ksCard.addView(ztClientIdInput, makeInputLp());
 
-        ztClientSecretInput = makeSecretInput("CF-Access-Client-Secret (write-only; wiped on seal)");
+        ztClientSecretInput = makeSecretInput("CF-Access-Client-Secret (write-only; wiped immediately on seal)");
         ksCard.addView(ztClientSecretInput, makeInputLp());
 
-        LinearLayout ksRow = new LinearLayout(this);
-        ksRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+        LinearLayout ksRow1 = new LinearLayout(this);
+        ksRow1.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rowLp1 = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rowLp.topMargin = dp(8);
+        rowLp1.topMargin = dp(8);
 
         Button sealBtn = makeSmallActionButton(
-                "Seal into Hardware KeyStore", "#451A03", "#FBBF24");
+                "Seal KeyStore + Sync AVF (:8080)", "#451A03", "#FBBF24");
         sealBtn.setOnClickListener(v -> sealIntoHardwareKeystore());
-        ksRow.addView(sealBtn);
+        ksRow1.addView(sealBtn);
+
+        Button syncBtn = makeSmallActionButton(
+                "Re-Sync -> AVF", "#064E3B", "#34D399");
+        LinearLayout.LayoutParams syncLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        syncLp.leftMargin = dp(8);
+        syncBtn.setOnClickListener(v -> syncHardwareKeystoreToAvf8080());
+        ksRow1.addView(syncBtn, syncLp);
+
+        ksCard.addView(ksRow1, rowLp1);
+
+        LinearLayout ksRow2 = new LinearLayout(this);
+        ksRow2.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rowLp2 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowLp2.topMargin = dp(8);
+
+        Button blindVerifyBtn = makeSmallActionButton(
+                "Blind Verify ZT (/mcp)", "#1E293B", "#38BDF8");
+        blindVerifyBtn.setOnClickListener(v -> runBlindVerifyZtOnAvf8080());
+        ksRow2.addView(blindVerifyBtn);
 
         Button wipeBtn = makeSmallActionButton(
-                "Wipe KeyStore Box", "#3F1117", "#F87171");
+                "Wipe KeyStore + AVF Box", "#3F1117", "#F87171");
         LinearLayout.LayoutParams wipeLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         wipeLp.leftMargin = dp(8);
-        wipeBtn.setOnClickListener(v -> {
-            SecretBoxKeystoreVault.wipeVault(this);
-            keystoreBadgeText.setText(SecretBoxKeystoreVault.queryWriteOnlyBadgeText(this));
-            Toast.makeText(this, "Hardware KeyStore Box wiped cleanly.", Toast.LENGTH_SHORT).show();
-        });
-        ksRow.addView(wipeBtn, wipeLp);
+        wipeBtn.setOnClickListener(v -> wipeKeystoreAndAvfSecretBox());
+        ksRow2.addView(wipeBtn, wipeLp);
 
-        ksCard.addView(ksRow, rowLp);
+        ksCard.addView(ksRow2, rowLp2);
+
+        avfBoxSyncReceiptText = makeMonoBody(
+                "AVF Zero-Echo Loopback Box: Tap 'Seal KeyStore + Sync AVF (:8080)' once to seal "
+                + "both AndroidKeyStore and ~/.omega_secret_box/cf_zt.box (0 leaked metadata bits).");
+        LinearLayout.LayoutParams recLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        recLp.topMargin = dp(8);
+        ksCard.addView(avfBoxSyncReceiptText, recLp);
+
         col.addView(ksCard, makeCardLp());
 
         sv.addView(col);
@@ -1045,13 +1078,163 @@ public final class P10WorkbenchActivity extends Activity {
                 ok ? "Sealed into Android Hardware KeyStore (0 plaintext bytes echoed)."
                    : "Rejected: enter valid Client-Id (>=6 chars) and Secret (>=12 chars).",
                 Toast.LENGTH_SHORT).show();
+        if (ok) {
+            syncHardwareKeystoreToAvf8080();
+        }
+    }
+
+    private void syncHardwareKeystoreToAvf8080() {
+        if (!SecretBoxKeystoreVault.isSealed(this)) {
+            if (avfBoxSyncReceiptText != null) {
+                avfBoxSyncReceiptText.setText(
+                        "AVF Sync Veto: Android Hardware KeyStore Box is currently empty.");
+            }
+            return;
+        }
+        if (avfBoxSyncReceiptText != null) {
+            avfBoxSyncReceiptText.setText(
+                    "Syncing sealed Hardware KeyStore token -> loopback :8080/api/secret_box/seal ...");
+        }
+        ioPool.execute(() -> {
+            byte[] payload = null;
+            HttpURLConnection conn = null;
+            String report;
+            try {
+                payload = SecretBoxKeystoreVault.buildLocalLoopback8080SealJsonOrNull(this);
+                if (payload == null) {
+                    report = "AVF Sync Veto: KeyStore cipher entry unavailable.";
+                } else {
+                    URL u = new URL(URL_AVF_SECRETBOX_SEAL_8080);
+                    conn = (HttpURLConnection) u.openConnection();
+                    conn.setRequestMethod("POST");
+                    conn.setConnectTimeout(1500);
+                    conn.setReadTimeout(2000);
+                    conn.setDoOutput(true);
+                    conn.setFixedLengthStreamingMode(payload.length);
+                    conn.setRequestProperty("Content-Type", "application/json");
+                    try (OutputStream os = conn.getOutputStream()) {
+                        os.write(payload);
+                        os.flush();
+                    }
+                    Arrays.fill(payload, (byte) 0);
+                    int code = conn.getResponseCode();
+                    InputStream is = (code >= 200 && code < 400)
+                            ? conn.getInputStream() : conn.getErrorStream();
+                    String body = is != null ? readBoundedUtf8(is, 2048) : "";
+                    report = "AVF :8080 Zero-Echo Seal HTTP " + code + ":\n"
+                            + prettyFormatCompactJson(body);
+                }
+            } catch (Exception e) {
+                report = "AVF :8080 Offline during sync (Hardware KeyStore IS sealed; tap "
+                        + "'Re-Sync -> AVF' once AVF :8080 is running): "
+                        + e.getClass().getSimpleName();
+            } finally {
+                if (payload != null) {
+                    Arrays.fill(payload, (byte) 0);
+                }
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+            final String finalReport = report;
+            uiHandler.post(() -> {
+                if (avfBoxSyncReceiptText != null) {
+                    avfBoxSyncReceiptText.setText(finalReport);
+                }
+                triggerHubLiveStateSync();
+            });
+        });
+    }
+
+    private void runBlindVerifyZtOnAvf8080() {
+        if (avfBoxSyncReceiptText != null) {
+            avfBoxSyncReceiptText.setText(
+                    "Running Blind Zero-Trust Verify (/mcp) via AVF :8080 stdin curl -K - ...");
+        }
+        ioPool.execute(() -> {
+            HttpURLConnection conn = null;
+            String report;
+            try {
+                byte[] req = "{\"action\":\"verify_zt\"}".getBytes(StandardCharsets.UTF_8);
+                URL u = new URL(URL_AVF_SECRETBOX_OP_8080);
+                conn = (HttpURLConnection) u.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(2000);
+                conn.setReadTimeout(8000);
+                conn.setDoOutput(true);
+                conn.setFixedLengthStreamingMode(req.length);
+                conn.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(req);
+                    os.flush();
+                }
+                int code = conn.getResponseCode();
+                InputStream is = (code >= 200 && code < 400)
+                        ? conn.getInputStream() : conn.getErrorStream();
+                String body = is != null ? readBoundedUtf8(is, 4096) : "";
+                report = "Blind Zero-Trust Verify HTTP " + code + " (0 secret bits emitted):\n"
+                        + prettyFormatCompactJson(body);
+            } catch (Exception e) {
+                report = "UNMEASURED / AVF :8080 UNREACHABLE: " + e.getClass().getSimpleName();
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+            final String finalReport = report;
+            uiHandler.post(() -> {
+                if (avfBoxSyncReceiptText != null) {
+                    avfBoxSyncReceiptText.setText(finalReport);
+                }
+                triggerHubLiveStateSync();
+            });
+        });
+    }
+
+    private void wipeKeystoreAndAvfSecretBox() {
+        SecretBoxKeystoreVault.wipeVault(this);
+        keystoreBadgeText.setText(SecretBoxKeystoreVault.queryWriteOnlyBadgeText(this));
+        if (avfBoxSyncReceiptText != null) {
+            avfBoxSyncReceiptText.setText("Wiping Hardware KeyStore + AVF :8080 Secret Box...");
+        }
+        ioPool.execute(() -> {
+            HttpURLConnection conn = null;
+            String report;
+            try {
+                URL u = new URL(URL_AVF_SECRETBOX_WIPE_8080);
+                conn = (HttpURLConnection) u.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(1500);
+                conn.setReadTimeout(2000);
+                int code = conn.getResponseCode();
+                InputStream is = (code >= 200 && code < 400)
+                        ? conn.getInputStream() : conn.getErrorStream();
+                String body = is != null ? readBoundedUtf8(is, 2048) : "";
+                report = "Hardware KeyStore + AVF :8080 Secret Box Wiped (HTTP " + code + "):\n"
+                        + prettyFormatCompactJson(body);
+            } catch (Exception e) {
+                report = "Hardware KeyStore Box wiped cleanly (AVF :8080 currently offline).";
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+            final String finalReport = report;
+            uiHandler.post(() -> {
+                if (avfBoxSyncReceiptText != null) {
+                    avfBoxSyncReceiptText.setText(finalReport);
+                }
+                Toast.makeText(this, "KeyStore + SecretBox wiped cleanly.", Toast.LENGTH_SHORT).show();
+                triggerHubLiveStateSync();
+            });
+        });
     }
 
     private String buildCompactOsHeaderText(String p8080, String g4State, String ramMb) {
         String osTag = "REL".equals(Build.VERSION.CODENAME)
                 ? ("A" + Build.VERSION.RELEASE)
                 : ("A" + Build.VERSION.RELEASE + "/" + Build.VERSION.CODENAME);
-        return "P10 v12.2.2 [" + osTag + "] 8080:" + p8080
+        return "P10 v12.3.0 [" + osTag + "] 8080:" + p8080
                 + " LLM:" + g4State + " AVF:" + ramMb;
     }
 

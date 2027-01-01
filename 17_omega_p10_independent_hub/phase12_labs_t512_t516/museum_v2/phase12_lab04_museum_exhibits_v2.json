@@ -1,0 +1,59 @@
+{
+  "bundle": "Phase12Lab04_ZeroTrustSecretBoxBlindExec_Museum_v2",
+  "track": "Phase XII Track 62 (P10-BA / Super-Hub v12.3.0 -> 2,560 / 2,560 Gates)",
+  "tool_allocation": "T515 / CHAIN 529",
+  "lean_module": "Phase12Lab04_ZeroTrustSecretBoxBlindExec.lean",
+  "rust_twin": "phase12_lab04_zerotrust_secretbox_blindexec.rs",
+  "permitted_axioms": [],
+  "cumulative_mainline_qed": 1843,
+  "exhibits": [
+    {
+      "id": "PXII-25",
+      "theorem": "pxii25_secret_box_zero_echo_non_interference",
+      "domain": "Zero-Echo Omega-SecretBox Differential Non-Interference",
+      "honest_scope": "Proves that for any two sealed credential boxes b1 and b2 of arbitrary contents and lengths, all observable blind-execution receipts (stdout, HTTP JSON, FRAME.md telemetry, and audit counters) are bit-for-bit identical (leaked_box_metadata_bits = 0)."
+    },
+    {
+      "id": "PXII-26",
+      "theorem": "pxii26_zero_argv_zero_env_stdin_pipe_isolation",
+      "domain": "Zero-Argv, Zero-Env Stdin-Pipe (curl -K -) Subprocess Isolation",
+      "honest_scope": "Proves blind Zero-Trust subprocess spawns reject any argv or child-env secret placement and admit credentials exclusively over an anonymous stdin pipe (curl -K -) under 0700 directory and 0600 file permissions, preventing /proc/<pid>/cmdline and /proc/<pid>/environ exposure."
+    },
+    {
+      "id": "PXII-27",
+      "theorem": "pxii27_ring0_universal_secret_box_veto_across_4_surfaces",
+      "domain": "Universal Ring-0 HTTP 403 Secret-Box Veto Across All 4 Agent Surfaces",
+      "honest_scope": "Proves Omega-SharedFS, Omega-Code-P10, FRAME.md prompt packer, and MCP tool dispatcher unconditionally reject every path referencing .omega_secret_box, cf_zt.box, .secretbox, .env, .key, .pem, or .p12."
+    },
+    {
+      "id": "PXII-28",
+      "theorem": "pxii28_silent_dropfile_zeroize_and_unlink_atomicity",
+      "domain": "One-Time Drop-File Volatile Zeroize & Atomic Unlink",
+      "honest_scope": "Proves silent drop-file ingestion (cf_zt.secretbox / ~/cf_zt_drop.env) overwrites plaintext bytes with zeros, flushes, and unlinks the source drop-file on every success or validation-failure branch before returning a 0-echo status receipt."
+    },
+    {
+      "id": "PXII-29",
+      "theorem": "pxii29_loopback_only_apk_to_avf_secretbox_sync_gate",
+      "domain": "Loopback-Only Android Hardware KeyStore <-> AVF :8080 Secret-Box Sync Gate",
+      "honest_scope": "Proves /api/secret_box/seal and /api/secret_box/wipe accept mutations iff the TCP peer is 127.0.0.1/::1 and zero Cloudflare/reverse-proxy forwarding headers (Cf-Connecting-Ip, Cf-Ray, X-Forwarded-For, True-Client-Ip) are present."
+    },
+    {
+      "id": "PXII-30",
+      "theorem": "pxii30_mainline_cf_isolation_under_blind_exec",
+      "domain": "Mainline Cloudflare & Host Port Isolation Under Blind Execution",
+      "honest_scope": "Proves blind Zero-Trust commands target exclusively https://p10.act-omega-net.dev (/health, /mcp, /mailbox/*, /r2/*) and hard-veto api.act-omega-net.dev, mcp.act-omega-net.dev, sovereign-loq15-vpc-shadow, and host ports 8090/8091/19789."
+    },
+    {
+      "id": "PXII-31",
+      "theorem": "pxii31_nemotron_decommission_and_ext4_slot_exact_size_guard",
+      "domain": "Nemotron Decommission & ext4_active_slot Exact-Size + GGUF Magic Guard (Track 61.2 Fold-In)",
+      "honest_scope": "Proves decommissioned Nemotron GGUFs and any truncated ext4_active_slot cache file (such as the 1,456 MB partial Nemotron artifact observed on frankel) are unconditionally purged and never spawned on :18095."
+    },
+    {
+      "id": "PXII-32",
+      "theorem": "pxii32_avf_git_transport_http11_ipv4_fallback_liveness",
+      "domain": "3-Tier AVF Git HTTP/1.1 + Verified HTTPS/Drive Fallback Liveness (Track 61.2 Fold-In)",
+      "honest_scope": "Proves the 3-tier AVF pull cascade mitigates Android 18 virtio-net GnuTLS HTTP/2 Connection reset by peer via HTTP/1.1 git fetch, SHA-256-verified curl --http1.1 raw fallback, and SHA-256-verified /mnt/shared/Download Drive fallback, failing closed on digest mismatch."
+    }
+  ]
+}
