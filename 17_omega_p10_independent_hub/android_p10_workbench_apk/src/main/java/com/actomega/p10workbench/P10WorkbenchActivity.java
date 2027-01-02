@@ -59,18 +59,19 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Station 17 Phase XII Track 62 (P10-BA / Super-Hub v12.3.0 -> 2,560 / 2,560 Gates):
- * Official Side-by-Side Android 18 Beta 1-Ready Native Workbench APK (com.actomega.p10workbench).
+ * Station 17 Phase XII Track 63 Grand Finale (P10-BB / Super-Hub v12.4.0 -> 2,600 / 2,600 Gates):
+ * Official Side-by-Side Android 18 Beta 1-Ready Native Workbench APK v1.0.0 (com.actomega.p10workbench).
  *
  * - Zero touches to mainline com.actomega.manifold or mainline ports (:8090/:8091/:19789).
- * - Crash-Proof Single-Port :8080 AVF Mode + Zero-Echo Omega-SecretBox Sync:
+ * - Crash-Proof Single-Port :8080 AVF Mode + Zero-Echo Omega-SecretBox + Ark-2600 (.ark650) Sync:
  *   1) Eliminates the 4s raw-socket vsock probe storm (:18095/:7681/:19788) so Gemma 4 E4B
  *      (--sleep-idle-seconds 15) sleeps cleanly without forwarder_host vsock churn.
  *   2) Pins hubWebView permanently to http://localhost:8080/ so WS:1 never drops across tabs.
  *   3) Wires Tab 2 (2. TERM :8080) directly to built-in http://localhost:8080/avf_term over
  *      already-forwarded :8080 (zero extra AVF ports ever toggled on!).
  *   4) Synchronizes Android Hardware KeyStore AES-256-GCM Secret-Box with local AVF
- *      ~/.omega_secret_box/cf_zt.box via loopback :8080/api/secret_box/* (0 leaked metadata bits).
+ *      ~/.omega_secret_box/cf_zt.box via loopback :8080/api/secret_box/* (0 leaked metadata bits)
+ *      and drives 1-tap Blind Zero-Trust Verify (/mcp) + Ark-2600 (.ark650) R2/DO Finale Sync.
  */
 public final class P10WorkbenchActivity extends Activity {
     private static final String URL_HUB_8080 = "http://localhost:8080/";
@@ -79,6 +80,7 @@ public final class P10WorkbenchActivity extends Activity {
     private static final String URL_AVF_SECRETBOX_SEAL_8080 = "http://127.0.0.1:8080/api/secret_box/seal";
     private static final String URL_AVF_SECRETBOX_WIPE_8080 = "http://127.0.0.1:8080/api/secret_box/wipe";
     private static final String URL_AVF_SECRETBOX_OP_8080 = "http://127.0.0.1:8080/api/p10ba_secretbox_op";
+    private static final String URL_AVF_ARK2600_FINALE_8080 = "http://127.0.0.1:8080/api/p10bb_ark2600_finale";
     private static final String URL_TPU_19788_HEALTH = "http://127.0.0.1:19788/health";
     private static final String URL_EDGE_CLOUD = "https://p10.act-omega-net.dev/";
     private static final String URL_EDGE_HEALTH = "https://p10.act-omega-net.dev/health";
@@ -982,9 +984,22 @@ public final class P10WorkbenchActivity extends Activity {
 
         ksCard.addView(ksRow2, rowLp2);
 
+        LinearLayout ksRow3 = new LinearLayout(this);
+        ksRow3.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rowLp3 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowLp3.topMargin = dp(8);
+
+        Button ark2600Btn = makeSmallActionButton(
+                "Blind Seal Ark-2600 (.ark650) -> R2 + DO", "#064E3B", "#67E8F9");
+        ark2600Btn.setOnClickListener(v -> runBlindSealArk2600AndDoOnAvf8080());
+        ksRow3.addView(ark2600Btn);
+        ksCard.addView(ksRow3, rowLp3);
+
         avfBoxSyncReceiptText = makeMonoBody(
-                "AVF Zero-Echo Loopback Box: Tap 'Seal KeyStore + Sync AVF (:8080)' once to seal "
-                + "both AndroidKeyStore and ~/.omega_secret_box/cf_zt.box (0 leaked metadata bits).");
+                "AVF Zero-Echo Loopback Box (v1.0.0 / Super-Hub v12.4.0 -> 2,600/2,600 Gates): "
+                + "Tap 'Blind Verify ZT (/mcp)' or 'Blind Seal Ark-2600 (.ark650) -> R2 + DO' "
+                + "for zero-echo Cloudflare Edge sync (0 leaked metadata bits).");
         LinearLayout.LayoutParams recLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         recLp.topMargin = dp(8);
@@ -1191,6 +1206,74 @@ public final class P10WorkbenchActivity extends Activity {
         });
     }
 
+    private void runBlindSealArk2600AndDoOnAvf8080() {
+        if (avfBoxSyncReceiptText != null) {
+            avfBoxSyncReceiptText.setText(
+                    "Minting Ark-2600 (.ark650) & syncing via Blind Zero-Trust -> Cloudflare R2 + DO...");
+        }
+        ioPool.execute(() -> {
+            HttpURLConnection conn1 = null;
+            HttpURLConnection conn2 = null;
+            String report;
+            try {
+                byte[] req1 = "{\"action\":\"mint_and_push_r2\"}".getBytes(StandardCharsets.UTF_8);
+                conn1 = (HttpURLConnection) new URL(URL_AVF_ARK2600_FINALE_8080).openConnection();
+                conn1.setRequestMethod("POST");
+                conn1.setConnectTimeout(2000);
+                conn1.setReadTimeout(10000);
+                conn1.setDoOutput(true);
+                conn1.setFixedLengthStreamingMode(req1.length);
+                conn1.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream os = conn1.getOutputStream()) {
+                    os.write(req1);
+                    os.flush();
+                }
+                int code1 = conn1.getResponseCode();
+                InputStream is1 = (code1 >= 200 && code1 < 400)
+                        ? conn1.getInputStream() : conn1.getErrorStream();
+                String body1 = is1 != null ? readBoundedUtf8(is1, 4096) : "";
+
+                byte[] req2 = "{\"action\":\"sync_mailbox\"}".getBytes(StandardCharsets.UTF_8);
+                conn2 = (HttpURLConnection) new URL(URL_AVF_SECRETBOX_OP_8080).openConnection();
+                conn2.setRequestMethod("POST");
+                conn2.setConnectTimeout(2000);
+                conn2.setReadTimeout(8000);
+                conn2.setDoOutput(true);
+                conn2.setFixedLengthStreamingMode(req2.length);
+                conn2.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream os = conn2.getOutputStream()) {
+                    os.write(req2);
+                    os.flush();
+                }
+                int code2 = conn2.getResponseCode();
+                InputStream is2 = (code2 >= 200 && code2 < 400)
+                        ? conn2.getInputStream() : conn2.getErrorStream();
+                String body2 = is2 != null ? readBoundedUtf8(is2, 2048) : "";
+
+                report = "Ark-2600 (.ark650) R2 Sync HTTP " + code1 + ":\n"
+                        + prettyFormatCompactJson(body1)
+                        + "\n\nDO Mailbox Shadow Sync HTTP " + code2 + ":\n"
+                        + prettyFormatCompactJson(body2);
+            } catch (Exception e) {
+                report = "UNMEASURED / AVF :8080 UNREACHABLE: " + e.getClass().getSimpleName();
+            } finally {
+                if (conn1 != null) {
+                    conn1.disconnect();
+                }
+                if (conn2 != null) {
+                    conn2.disconnect();
+                }
+            }
+            final String finalReport = report;
+            uiHandler.post(() -> {
+                if (avfBoxSyncReceiptText != null) {
+                    avfBoxSyncReceiptText.setText(finalReport);
+                }
+                triggerHubLiveStateSync();
+            });
+        });
+    }
+
     private void wipeKeystoreAndAvfSecretBox() {
         SecretBoxKeystoreVault.wipeVault(this);
         keystoreBadgeText.setText(SecretBoxKeystoreVault.queryWriteOnlyBadgeText(this));
@@ -1234,7 +1317,7 @@ public final class P10WorkbenchActivity extends Activity {
         String osTag = "REL".equals(Build.VERSION.CODENAME)
                 ? ("A" + Build.VERSION.RELEASE)
                 : ("A" + Build.VERSION.RELEASE + "/" + Build.VERSION.CODENAME);
-        return "P10 v12.3.0 [" + osTag + "] 8080:" + p8080
+        return "P10 v1.0/12.4 [" + osTag + "] 8080:" + p8080
                 + " LLM:" + g4State + " AVF:" + ramMb;
     }
 

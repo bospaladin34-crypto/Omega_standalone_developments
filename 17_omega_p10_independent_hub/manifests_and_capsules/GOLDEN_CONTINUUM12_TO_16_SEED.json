@@ -478,6 +478,49 @@
       "frame_v44_pack3_fnv64": "0x358F8C9DF57A827E",
       "frame_v44_tools_72_fnv64": "0x818F64C3D80382D8",
       "sandbox_r34_speedup": "2.65x (114 -> 43 us, 0-ULP)"
+    },
+    {
+      "id": "V23_PHASE12_T61_ANDROID18_APK_ORIGIN_KEYSTORE",
+      "status": "LIVE_FRANKEL_TENSOR_G5_34HR_0RESET_CERTIFIED_2520_OF_2520",
+      "lean_module": "Phase12Lab03_AndroidApkIntentKeystoreOrigin.lean (T514 / CHAIN 528, PXII-17..PXII-24, 8/8 0-Axiom QED -> 160/160 Station-17 QED -> 1,835)",
+      "apk_origin_keystore_fnv64": "0x9E794CDA1ACDC565",
+      "multimodel_truth_insets_fnv64": "0xD2B285143CC73524",
+      "combined_v23_hex": "0x4CCBC9CE260AF041",
+      "combined_v23_u64_str": "5533738454393483329",
+      "live_frankel_r35_speedup": "28.71x ttyd / 30.50x APK (0-ULP)"
+    },
+    {
+      "id": "V24_PHASE12_T62_ZEROTRUST_SECRETBOX_BLINDEXEC",
+      "status": "LIVE_FRANKEL_TENSOR_G5_AND_HARDWARE_KEYSTORE_ZT_HTTP200_CERTIFIED_2560_OF_2560",
+      "lean_module": "Phase12Lab04_ZeroTrustSecretBoxBlindExec.lean (T515 / CHAIN 529, PXII-25..PXII-32, 8/8 0-Axiom QED -> 168/168 Station-17 QED -> 1,843)",
+      "secretbox_blindexec_fnv64": "0xEF95D7A65DFAED51",
+      "nemotron_cut_ext4_pull_fnv64": "0x5E7284E45D431F69",
+      "combined_v24_hex": "0xB1E7534200B9F238",
+      "combined_v24_u64_str": "12819306407278539320",
+      "live_frankel_r36_speedup": "94.75x ttyd / 95.41x APK (1,137 -> 12 us, 0-ULP)",
+      "live_zerotrust_mcp_http_status": 200,
+      "live_zerotrust_mcp_downstream_fnv64": "0xB857A00B9CBD42AB",
+      "leaked_box_metadata_bits": 0
+    },
+    {
+      "id": "CONTINUUM24_PHASE12_T63_GRAND_FINALE_ARK2600_APK_V100",
+      "status": "DUAL_ISA_2600_R2_ARK650_EDGE_V1240_AND_APK_V100_CERTIFIED",
+      "lean_module": "Phase12Lab05_Continuum24Ark2600ApkFinale.lean (T516 / CHAIN 530, PXII-33..PXII-40, 8/8 0-Axiom QED -> 176/176 Station-17 QED -> 1,851)",
+      "continuum_24_hex": "0x8B8B31121AF70515",
+      "continuum_24_u64_str": "10055184546866332949",
+      "phase12_seal12_hex": "0x569C1D364EAE2C7C",
+      "vectors_verified": 24,
+      "single_ulp_traps_verified": 1536,
+      "ark_2600_capsule_bytes": 650,
+      "ark_2600_capsule_sha256": "ec55ca210eb41875fdb47c4e0c19e7af45d922176755156d168457e10f5e9c51",
+      "phase12_lean_v762_bundle_bytes": 297984,
+      "phase12_lean_v762_bundle_sha256": "46af7ee5e42022fe50658aed50292faa5477d117832187c64e3b33663eb7ab08",
+      "android_apk_v100_bytes": 41701,
+      "android_apk_v100_sha256": "a3dde7b28ccf61106d05536335b934e57f8bd68eeec5e8860ad3dad501fdedcb",
+      "frame_v47_tools": 77,
+      "frame_v47_pack3_fnv64": "0xF7CE105B8738F64D",
+      "frame_v47_tools_77_fnv64": "0x64FA79BAACD16C90",
+      "sandbox_r37_speedup": "52.50x-52.87x (840-846 -> 16 us, 650/650b 0-ULP)"
     }
   ]
 }

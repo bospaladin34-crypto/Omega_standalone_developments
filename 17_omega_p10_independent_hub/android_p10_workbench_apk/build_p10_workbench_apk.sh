@@ -1,6 +1,6 @@
 #!/bin/sh
-# Station 17 Phase XII Track 62 (P10-BA / Super-Hub v12.3.0 -> 2,560 / 2,560 Gates)
-# Reproducible Zero-Gradle, Zero-Python POSIX Android 18 Beta 1 APK Builder
+# Station 17 Phase XII Track 63 Grand Finale (P10-BB / Super-Hub v12.4.0 -> 2,600 / 2,600 Gates)
+# Reproducible Zero-Gradle, Zero-Python POSIX Android 18 Beta 1 Signed APK v1.0.0 Builder
 # Target: com.actomega.p10workbench (Side-by-Side; 0 touches to com.actomega.manifold)
 # Enforces 16 KB ELF/Page Alignment (zipalign -f -P 16 4) + APK Signature Scheme v2 + v3
 # Zero private keystores committed to Git (external-only ~/.cache/omega_p10_apk_dev 0700/0600).
@@ -18,7 +18,7 @@ D8_BIN="${ANDROID_D8_BIN:-$ANDROID_SDK/cmdline-tools/latest/bin/d8}"
 
 OUT_DIR="$SCRIPT_DIR/dist"
 OUT_APK="$OUT_DIR/ACT-Omega-P10-Workbench.apk"
-TMP_BUILD="$(mktemp -d /tmp/omega_p10ba_apk_build.XXXXXX)"
+TMP_BUILD="$(mktemp -d /tmp/omega_p10bb_apk_build.XXXXXX)"
 
 cleanup() {
     rm -rf "$TMP_BUILD"

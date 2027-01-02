@@ -1,9 +1,9 @@
 {
-  // Station 17 Phase XII Track 60 (P10-AY / v12.1.0 -> 2,480/2,480 Gates, 1,827 QED): Zero-Key WebSearch + Reader + ModelBay/mmproj + 4MB Integrated SharedFS + Remote MCP + DO + R2 Bridge
+  // Station 17 Phase XII Track 63 Grand Finale (P10-BB / v12.4.0 -> 2,600/2,600 Gates, 1,851 QED): Continuum-24 + Ark-2600 (.ark650) + Signed Android 18 APK v1.0.0 + Zero-Echo SecretBox + Remote MCP + DO + R2 Bridge
   // Account & Zone IDs remain strictly externalized (zero_hardcoded_cf_ids = true).
   "name": "omega-p10-frankel-bridge",
   "main": "src/omega_p10_frankel_bridge.mjs",
-  "compatibility_date": "2026-12-25",
+  "compatibility_date": "2027-01-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "observability": {

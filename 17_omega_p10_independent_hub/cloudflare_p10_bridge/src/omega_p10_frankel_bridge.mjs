@@ -1,5 +1,5 @@
-// Station 17 Phase XII Track 60 (P10-AY / Super-Hub v12.1.0 -> 2,480 / 2,480 Gates, 1,827 QED)
-// Isolated Cloudflare Worker + SQLite DO + Remote MCP (2025-03-26) + Zero-Key WebSearch/Reader + ModelBay/mmproj + 4MB Integrated SharedFS + .ark600 R2 Vault
+// Station 17 Phase XII Track 63 Grand Finale (P10-BB / Super-Hub v12.4.0 -> 2,600 / 2,600 Gates, 1,851 QED)
+// Isolated Cloudflare Worker + SQLite DO + Remote MCP (2025-03-26) + Continuum-24 + Hybrid 216xGolay-24 + 1xTAIL16 .ark650 R2 Vault + Zero-Echo SecretBox Bridge
 // Worker: omega-p10-frankel-bridge | Route: p10.act-omega-net.dev/* (0 mainline edits)
 // Zero hardcoded Cloudflare Account/Zone IDs; Zero hardcoded secrets; Web Crypto RS256 Access JWT Guard.
 
@@ -7,13 +7,15 @@ import { DurableObject } from "cloudflare:workers";
 
 const R2_ISOLATED_PREFIX = "p10_phase11_isolated/";
 const MAX_PAYLOAD_BYTES = 262144; // 256 KiB hard bound per job/shadow payload
-const MAX_CAPSULE_BYTES = 8388608; // 8 MiB hard bound per .ark600/.ark550/.arkmem capsule
+const MAX_CAPSULE_BYTES = 8388608; // 8 MiB hard bound per .ark650/.ark600/.ark550/.arkmem capsule
+const ARK650_EXACT_BYTES = 650; // 216 [24,12,8] Golay-24 codewords (648B) + 1 [16,8,5] TAIL16 codeword (2B) = 2,600 gate bits
 const ARK600_EXACT_BYTES = 600; // 200 exact [24,12,8] Golay-24 codewords = 2,400 gate bits (0 tail padding)
 const MCP_PROTOCOL_VERSION = "2025-03-26";
 const GOLAY_B_ROWS = [
   0x7ff, 0xd1d, 0xe8e, 0xb47, 0xda3, 0xed1,
   0xf68, 0xbb4, 0x9da, 0x8ed, 0xc76, 0xa3b,
 ];
+const TAIL16_PARITY_ROWS = [0x6c, 0xf6, 0x53, 0x9f, 0xe1, 0xea, 0xbc, 0xd9];
 
 const REMOTE_MCP_TOOLS = [
   {
@@ -57,7 +59,7 @@ const REMOTE_MCP_TOOLS = [
   {
     name: "p10_list_r2_capsules",
     description:
-      "List Golay-24 and SHA-256 verified .ark600 / .ark550 / .arkmem capsules indexed under p10_phase11_isolated/capsules/.",
+      "List Golay-24/TAIL16 and SHA-256 verified .ark650 / .ark600 / .ark550 / .arkmem capsules indexed under p10_phase11_isolated/capsules/.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -740,6 +742,24 @@ function verifyGolay24CodewordsPrefix(rawBytes, codewordsToVerify) {
   return { ok: true, codewords_verified: codewordsToVerify };
 }
 
+function verifyTail16ZeroSyndrome(dataByte, parityByte) {
+  let expP = 0;
+  for (let b = 0; b < 8; b++) {
+    if (((dataByte >>> b) & 1) !== 0) {
+      expP ^= TAIL16_PARITY_ROWS[b];
+    }
+  }
+  const syndrome8 = (expP ^ parityByte) & 0xff;
+  if (syndrome8 !== 0) {
+    return {
+      ok: false,
+      error: "EDGE_TAIL16_SYNDROME_NONZERO",
+      syndrome_hex: "0x" + syndrome8.toString(16).toUpperCase().padStart(2, "0"),
+    };
+  }
+  return { ok: true, tail16_blocks_verified: 1 };
+}
+
 async function commitVerifiedCapsuleToR2(env, stub, authPrincipal, name, rawBytes, expectedSha, golayVerified) {
   if (!rawBytes || rawBytes.byteLength === 0) {
     return { ok: false, status: 400, error: "EMPTY_CAPSULE_PAYLOAD" };
@@ -751,7 +771,27 @@ async function commitVerifiedCapsuleToR2(env, stub, authPrincipal, name, rawByte
     return { ok: false, status: 422, error: "CAPSULE_GOLAY24_UNVERIFIED_QUARANTINED" };
   }
   let edgeGolayCodewordsVerified = 0;
-  if (name.endsWith(".ark600")) {
+  let edgeTail16BlocksVerified = 0;
+  if (name.endsWith(".ark650")) {
+    if (rawBytes.byteLength !== ARK650_EXACT_BYTES) {
+      return {
+        ok: false,
+        status: 422,
+        error: "ARK650_INVALID_BYTE_LENGTH_EXPECTED_650",
+        actual_bytes: rawBytes.byteLength,
+      };
+    }
+    const gCheck = verifyGolay24CodewordsPrefix(rawBytes, 216);
+    if (!gCheck.ok) {
+      return { ok: false, status: 422, ...gCheck };
+    }
+    const tCheck = verifyTail16ZeroSyndrome(rawBytes[648], rawBytes[649]);
+    if (!tCheck.ok) {
+      return { ok: false, status: 422, ...tCheck };
+    }
+    edgeGolayCodewordsVerified = gCheck.codewords_verified;
+    edgeTail16BlocksVerified = tCheck.tail16_blocks_verified;
+  } else if (name.endsWith(".ark600")) {
     if (rawBytes.byteLength !== ARK600_EXACT_BYTES) {
       return {
         ok: false,
@@ -799,6 +839,7 @@ async function commitVerifiedCapsuleToR2(env, stub, authPrincipal, name, rawByte
       sha256: computedSha,
       golay_verified: "true",
       edge_golay24_codewords: String(edgeGolayCodewordsVerified),
+      edge_tail16_blocks: String(edgeTail16BlocksVerified),
       principal: authPrincipal,
     },
   });
@@ -813,6 +854,7 @@ async function commitVerifiedCapsuleToR2(env, stub, authPrincipal, name, rawByte
     ok: true,
     status: 200,
     edge_golay24_codewords_verified: edgeGolayCodewordsVerified,
+    edge_tail16_blocks_verified: edgeTail16BlocksVerified,
     ...indexed,
   };
 }
@@ -850,10 +892,10 @@ async function handleMcpJsonRpcSingle(msg, env, stub, principal) {
           },
           serverInfo: {
             name: "omega-p10-frankel-remote-mcp",
-            version: "12.1.0",
+            version: "12.4.0",
           },
           instructions:
-            "Isolated Station-17 Phase XII Track 60 (P10-AY) Remote MCP bridge for Google Pixel 10 (frankel Tensor G5) via SQLite DO P10FrankelMailboxDO, Gemma 4 HyperDrive 16K/32K + 8,192-Token SSE Auto-Stitch, Zero-Key Native WebSearch + Clean Markdown Reader, Multi-Model & mmproj-Q8_0 Hot-Swap Bay, 4 MiB Integrated /mnt/shared/Download Omega-SharedFS, Pure 200-Codeword Golay-24 .ark600 R2 Vault, and Omega-Code-P10 jailed ARMv9.2 rustc harness.",
+            "Isolated Station-17 Phase XII Track 63 Grand Finale (P10-BB, 2,600/2,600 Gates, 1,851 Lean 4 QED) Remote MCP bridge for Google Pixel 10 (frankel Tensor G5) via SQLite DO P10FrankelMailboxDO, Continuum-24 (1,536-Bit Cross-ISA 0-ULP Matrix), Hybrid 216xGolay-24 + 1xTAIL16 .ark650 R2 Vault, Signed Android 18 16KB APK v1.0.0-p10bb with Hardware KeyStore Zero-Echo SecretBox, Gemma 4 HyperDrive 16K/32K + 8,192-Token SSE Auto-Stitch, Zero-Key WebSearch/Reader, 5-Profile Nemotron-Free ModelBay, 4 MiB /mnt/shared/Download Omega-SharedFS, and Omega-Code-P10 jailed ARMv9.2 rustc harness.",
         },
       },
     };
@@ -969,15 +1011,16 @@ export default {
         return Response.json({
           ok: true,
           worker: "omega-p10-frankel-bridge",
-          phase: "Phase XII Track 60 (P10-AY)",
-          super_hub_target: "12.1.0",
-          cumulative_gates_target: 2480,
-          cumulative_qed_target: 1827,
-          continuum_target: "CONTINUUM_20_CROSS_ISA_0ULP_PLUS_GOLDEN_V21_V22",
-          ark_capsule_target: "ARK2400_600B_PURE_200_GOLAY24_CODEWORDS",
-          gemma4_profile_target: "GEMMA4_HYPERDRIVE_WEBSEARCH_READER_MODELBAY_MMPROJ_SHAREDFS_4MB",
+          phase: "Phase XII Track 63 Grand Finale (P10-BB)",
+          super_hub_target: "12.4.0",
+          cumulative_gates_target: 2600,
+          cumulative_qed_target: 1851,
+          continuum_target: "CONTINUUM_24_CROSS_ISA_0ULP_1536_TRAPS",
+          ark_capsule_target: "ARK2600_650B_216_GOLAY24_PLUS_1_TAIL16",
+          android_apk_target: "ACT_OMEGA_P10_WORKBENCH_V1_0_0_P10BB_ANDROID18_16KB_KEYSTORE_ZT",
+          gemma4_profile_target: "GEMMA4_HYPERDRIVE_WEBSEARCH_READER_5MODEL_NEMOTRON_FREE_SHAREDFS_4MB",
           omega_sharedfs_policy: "INTEGRATED_PROMPT_DOCK_4MB_PAGED_DOWNLOADS_OPT_IN_ROOT_RING0_SECRETBOX_VETO",
-          omega_websearch_modelbay: "ZERO_KEY_HTTPS_READER_SSRF403_AND_6PROFILE_GGUF_MMPROJ_HOTSWAP",
+          omega_websearch_modelbay: "ZERO_KEY_HTTPS_READER_SSRF403_SELECT_STRIP_AND_5PROFILE_NEMOTRON_FREE_HOTSWAP",
           omega_code_p10_harness: "JAILED_ARMV92_RUSTC_STRIP_SELF_REPAIR_ARKMEM_ROLLBACK",
           day1_garlock00_dual_ingest_ready: true,
           isolated_hostname: "p10.act-omega-net.dev",
@@ -1000,15 +1043,16 @@ export default {
         return Response.json({
           ok: true,
           worker: "omega-p10-frankel-bridge",
-          phase: "Phase XII Track 60 (P10-AY)",
-          super_hub_target: "12.1.0",
-          cumulative_gates_target: 2480,
-          cumulative_qed_target: 1827,
-          continuum_target: "CONTINUUM_20_CROSS_ISA_0ULP_PLUS_GOLDEN_V21_V22",
-          ark_capsule_target: "ARK2400_600B_PURE_200_GOLAY24_CODEWORDS",
-          gemma4_profile_target: "GEMMA4_HYPERDRIVE_WEBSEARCH_READER_MODELBAY_MMPROJ_SHAREDFS_4MB",
+          phase: "Phase XII Track 63 Grand Finale (P10-BB)",
+          super_hub_target: "12.4.0",
+          cumulative_gates_target: 2600,
+          cumulative_qed_target: 1851,
+          continuum_target: "CONTINUUM_24_CROSS_ISA_0ULP_1536_TRAPS",
+          ark_capsule_target: "ARK2600_650B_216_GOLAY24_PLUS_1_TAIL16",
+          android_apk_target: "ACT_OMEGA_P10_WORKBENCH_V1_0_0_P10BB_ANDROID18_16KB_KEYSTORE_ZT",
+          gemma4_profile_target: "GEMMA4_HYPERDRIVE_WEBSEARCH_READER_5MODEL_NEMOTRON_FREE_SHAREDFS_4MB",
           omega_sharedfs_policy: "INTEGRATED_PROMPT_DOCK_4MB_PAGED_DOWNLOADS_OPT_IN_ROOT_RING0_SECRETBOX_VETO",
-          omega_websearch_modelbay: "ZERO_KEY_HTTPS_READER_SSRF403_AND_6PROFILE_GGUF_MMPROJ_HOTSWAP",
+          omega_websearch_modelbay: "ZERO_KEY_HTTPS_READER_SSRF403_SELECT_STRIP_AND_5PROFILE_NEMOTRON_FREE_HOTSWAP",
           omega_code_p10_harness: "JAILED_ARMV92_RUSTC_STRIP_SELF_REPAIR_ARKMEM_ROLLBACK",
           day1_garlock00_dual_ingest_ready: true,
           transport: "MCP_STREAMABLE_HTTP",

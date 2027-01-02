@@ -1,0 +1,60 @@
+{
+  "bundle": "Phase12Lab05_Continuum24Ark2600ApkFinale_Museum_v2",
+  "track": "Phase XII Track 63 Grand Finale (P10-BB / Super-Hub v12.4.0 -> 2,600 / 2,600 Gates)",
+  "tool_allocation": "T516 / CHAIN 530",
+  "lean_module": "Phase12Lab05_Continuum24Ark2600ApkFinale.lean",
+  "rust_twin": "phase12_lab05_continuum24_ark2600_apk_finale.rs",
+  "permitted_axioms": [],
+  "station17_pure_core_qed": 176,
+  "cumulative_mainline_qed": 1851,
+  "exhibits": [
+    {
+      "id": "PXII-33",
+      "theorem": "pxii33_continuum24_xor_or_zero_iff_all_24_lanes_equal",
+      "domain": "Continuum-24 Cross-ISA SWAR XOR-OR 0-ULP Equivalence (V1..V24 = 1,536 Bits)",
+      "honest_scope": "Proves across any equal-shape multi-lane Continuum-24 matrix spanning Phases I-XII that continuum24HasDrift evaluates to false (0 drift) if and only if every bit of every lane (V1..V24) is 0-ULP identical."
+    },
+    {
+      "id": "PXII-34",
+      "theorem": "pxii34_continuum24_single_bit_1ulp_flip_always_traps",
+      "domain": "Continuum-24 Exhaustive Single-Bit 1-ULP Mutation Trap (1,536 / 1,536 Bits)",
+      "honest_scope": "Proves by structural induction that flipping any single bit (1-ULP) at any valid (laneIdx, bitIdx) across the 24-vector golden continuum unconditionally forces continuum24HasDrift = true."
+    },
+    {
+      "id": "PXII-35",
+      "theorem": "pxii35_ark2600_hybrid_216_golay24_plus_1_tail16_exact_bijection",
+      "domain": "Ark-2600 (.ark650) Hybrid 216xGolay-24 [24,12,8] + 1xTAIL16 [16,8,5] Exact Bijection",
+      "honest_scope": "Proves every hybrid (golayPairs, tail16Blocks) Ark vault maintains exact rate-1/2 byte expansion and 1-healed-bit-per-byte conservation, specializing at (108, 1) to 216 Golay-24 codewords + 1 TAIL16 block = 2,600 gate bits, 325 payload B, and 650 capsule B."
+    },
+    {
+      "id": "PXII-36",
+      "theorem": "pxii36_golay24_dmin8_and_tail16_dmin5_joint_burst_coset_separation",
+      "domain": "Joint Golay-24 (d_min = 8) & TAIL16 (d_min = 5) Unique Burst Coset Separation",
+      "honest_scope": "Proves constructively via Hamming-weight XOR triangle inequality that any two distinct <= 3-bit Golay-24 errors satisfy 1 <= wt < 8 and any two distinct <= 2-bit TAIL16 errors satisfy 1 <= wt < 5, guaranteeing unique 650/650-bit burst recovery."
+    },
+    {
+      "id": "PXII-37",
+      "theorem": "pxii37_html_form_select_strip_eliminates_dropdown_noise_preserves_prose",
+      "domain": "Track 62 Fold-In #1: HTML <select>/<option>/<form> Strip Eliminates Dropdown Noise",
+      "honest_scope": "Proves Clean-Markdown DOM extraction strips 100% of <select>/<option> region dropdowns and form chrome (0 leaked dropdown tokens) while preserving pure semantic prose and citation anchors idempotently."
+    },
+    {
+      "id": "PXII-38",
+      "theorem": "pxii38_state_json_ui_schema_total_projection_zero_undefined",
+      "domain": "Track 62 Fold-In #2: Total Zero-Undefined UI Telemetry Projection (0 Leaked Secret Bits)",
+      "honest_scope": "Proves aligning build_state_json (p10ba.secret_box_configured, ext4_purged_files_total) and WebSearch JSON keys eliminates every undefined UI slot while preserving leakedSecretBits = 0."
+    },
+    {
+      "id": "PXII-39",
+      "theorem": "pxii39_frame_v47_77tool_4pack_prefix_cap_and_apk_v100_16kb_seal",
+      "domain": "FRAME.md v4.7 (77 Tools <= 2,040 B) + Signed Android 18 16KB APK v1.0.0 Seal",
+      "honest_scope": "Proves FRAME.md v4.7 + APK v1.0.0 admission enforces root <= Pack0 <= Pack1 <= Pack2 <= Pack3 <= 255 words8 (2,040 B), 77 strictly sorted tool IDs, 16 KB alignment remainder 0, valid APK Sig v2+v3, and 0 Git-tracked keystores."
+    },
+    {
+      "id": "PXII-40",
+      "theorem": "pxii40_day1_garlock00_v762_triple_git_r2_keystore_graduation_soundness",
+      "domain": "Day-1 (~Jan 6, 2027) garlock00 Triple-Vault (Git + Cloudflare R2 + Downloads) v76.2.0 Graduation Gate",
+      "honest_scope": "Proves Day-1 garlock00 graduation promotes to v76.2.0 mainline iff all 6 thermal, Continuum-24 0-ULP, .ark650 zero-syndrome, 176-QED 0-axiom, APK v1.0.0 16KB, and isolation invariants hold AND Git .ark650 == Cloudflare R2 .ark650 == Shared Downloads .ark650."
+    }
+  ]
+}
